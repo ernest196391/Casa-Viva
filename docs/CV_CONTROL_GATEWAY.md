@@ -1,0 +1,8 @@
+# CV Control Gateway — fase 1
+No desplegado. Desactivado salvo constante booleana CV_CONTROL_GATEWAY_READONLY=true en configuración privada. Revocar desactivando constante o revocando sesión/capacidad WordPress. Reutiliza propietarios autorizados de Control OS, HTTPS y snapshot existente; no crea identidad ni credenciales. GET /control/?action=gateway-status devuelve únicamente fecha y estados permitidos de tres servicios. Datos vencidos no certifican salud. GET repetido no crea tareas; cada intento autenticado que alcanza la ruta registra actor y código HTTP en log existente. No registra cuerpo, token ni datos de clientes. La auditoría de accesos rechazados antes de la ruta depende del servidor existente.
+ 
+## Límites
+No es todavía un servidor MCP ni un conector instalado en ChatGPT. No exportar cookies ni nonces. La fase siguiente requiere transporte autenticado y acotado compatible con el cliente, revisión independiente y autorización explícita. No usar application passwords de administrador como atajo. No modificar cola, Dev Worker, Ops Bridge, Guardian, Hermes o VivaBot. No nuevos servicios, SQL ni dependencias.
+ 
+## Certificación pendiente
+CI, revisión independiente del HEAD, pruebas de integración WordPress (sesión ausente, usuario no autorizado, HTTPS, revocación, logs), comprobación de que el empaquetado Control OS incluye gateway-policy.php, verificación del transporte cliente y prueba Android con PC apagada. No activar ni desplegar antes de certificar. Reversión: desactivar constante y restaurar artefacto anterior autorizado. El piloto de lectura no ejecuta una tarea remota.
