@@ -67,6 +67,8 @@ jobs:
           python3 scripts/ops/tests/opencode-demo-e2e.test.py
           php -l scripts/ops/control-web/index.php
           php scripts/ops/tests/control-web-access.php
+          php -l scripts/ops/control-web/gateway-policy.php
+          php scripts/ops/tests/control-gateway.test.php
           node --check scripts/ops/control-web/app.js
 
       - name: Validar panel de contenido y protección de fotos
