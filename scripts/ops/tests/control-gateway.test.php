@@ -57,3 +57,11 @@ check($run(array_replace($request,['method'=>'GET']),$config,$token)[0]===405,'H
 check($run(array_replace($request,['route'=>'metadata','method'=>'GET']),$config,$token)[2]['resource']===$config['resource'],'HTTP discovery metadata');
 check(!str_contains(json_encode($events),'synthetic'),'audit excludes token');
 check($reads===0,'rejected requests never read snapshot');
+
+check($run(array_replace($request,['origin'=>'https://evil.example']),$config,$token)[0]===403,'HTTP rejects hostile Origin');
+$bad=array_replace($request,['body'=>json_encode(['jsonrpc'=>'2.0','id'=>2,'method'=>'tools/call','params'=>['name'=>'deploy']])]);
+check($run($bad,$config,$token)[0]===200 && $reads===0,'unknown tool never reads snapshot');
+$good=array_replace($request,['body'=>json_encode(['jsonrpc'=>'2.0','id'=>3,'method'=>'tools/call','params'=>['name'=>'cv_status']])]);
+$answer=$run($good,$config,$token);
+check($answer[0]===200 && $answer[2]['result']['isError']===false && $reads===1,'HTTP authenticated status integration');
+check(end($events)===['fixture-owner',200],'audit actor and status');
