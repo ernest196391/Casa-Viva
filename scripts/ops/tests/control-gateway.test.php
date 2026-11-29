@@ -88,3 +88,12 @@ foreach(['aud'=>'wrong','client_id'=>'wrong','sub'=>'unknown','exp'=>$n,'scope'=
 check(cv_gateway_jwt($sign($claims,['alg'=>'none','kid'=>'fixture']),$jwks,$cfg,$live,$n)['active']===false,'JWT rejects algorithm');
 check(cv_gateway_jwt($jwt,['keys'=>[]],$cfg,$live,$n)['active']===false,'JWT unknown key');
 check(cv_gateway_jwt($jwt,$jwks,array_replace($cfg,['owners'=>[]]),$live,$n)['active']===false,'JWT owner removed');
+
+$reqjwt=array_replace($good,['authorization'=>'Bearer '.$jwt]);
+$readcount=0;
+$readfn=function()use(&$readcount,$s){$readcount++;return $s;};
+$noop=fn($actor,$status)=>null;
+$invoke=fn($session)=>cv_gateway_supabase_http($reqjwt,$cfg,$session,fn($sub)=>$sub==='fixture-owner',$readfn,$noop,$n,fn($c)=>$jwks);
+check($invoke($live)[0]===200 && $readcount===1,'signed HTTP full flow');
+check($invoke(fn()=>false)[0]===401 && $readcount===1,'revoked signed HTTP no read');
+check(cv_gateway_jwks(['issuer'=>'https://example.test/auth/v1'])===[],'JWKS refuses non Supabase host');
