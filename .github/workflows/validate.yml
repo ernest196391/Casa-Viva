@@ -161,6 +161,11 @@ jobs:
         with:
           node-version: 24
 
+      - name: Validar PWA móvil de Control OS (CV-MOBILE-001)
+        run: |
+          php scripts/ops/tests/control-pwa.test.php
+          node scripts/ops/tests/control-pwa-sw.test.mjs
+
       - name: Instalar dependencias
         run: npm install
 

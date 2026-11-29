@@ -119,6 +119,7 @@ function render(data){
  if(!data.decisions.length)empty($('decisions-list'),data.approval_complete?'No hay aprobaciones formales pendientes en esta consulta.':'No se puede certificar la lista de aprobaciones.');
  $('approval-integrity').textContent=data.approval_complete?'Consulta de aprobaciones dentro del límite comprobado.':'Auditoría incompleta: no se habilitan decisiones web.';
  renderOperationalViews(data);
+ renderHoy(data);
  renderTasks();
  const l=Array.isArray(data.lennys)?data.lennys:[];$('lennys-list').replaceChildren(...l.map(lennysCard));
  if(!l.length)empty($('lennys-list'),'No hay mensajes anteriores en esta muestra.');
@@ -177,5 +178,52 @@ document.querySelectorAll('[data-group]').forEach(b=>b.addEventListener('click',
 function toggleAssistant(open){$('assistant-panel').hidden=!open;document.querySelectorAll('.cv-assistant-toggle').forEach(b=>b.setAttribute('aria-expanded',String(open)));if(open){$('assistant-panel').scrollIntoView({block:'nearest'});if(canWrite)$('task-text').focus();}}
 document.querySelectorAll('.cv-assistant-toggle').forEach(b=>b.addEventListener('click',()=>toggleAssistant($('assistant-panel').hidden)));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('assistant-panel').hidden)toggleAssistant(false);});
-showTab('home');refresh();setInterval(refresh,15000);
+// CV-MOBILE-001 · Pantalla HOY: resumen móvil con los mismos datos de ?action=state.
+const STALE_MS=180000;
+function hoyAge(at){
+ const t=Date.parse(at);if(!Number.isFinite(t))return 'Sin fecha verificable';
+ const m=Math.max(0,Math.round((Date.now()-t)/60000));
+ return m<1?'hace menos de 1 min':m<60?'hace '+m+' min':m<1440?'hace '+Math.round(m/60)+' h':'hace '+Math.round(m/1440)+' d';
+}
+function hoyRow(title,detail,cls=''){const a=el('article','','hoy-row '+cls);a.append(el('strong',title));if(detail)a.append(el('span',detail));return a;}
+function hoyFill(id,rows,emptyText){const t=$(id);if(rows.length)t.replaceChildren(...rows);else empty(t,emptyText);}
+function firstLine(v,max=180){const s=String(v||'').split('\n').find(x=>x.trim())||'';return s.length>max?s.slice(0,max-1)+'…':s;}
+function updateHoyFreshness(){
+ const at=state.data?.at;const stale=!at||!Number.isFinite(Date.parse(at))||Date.now()-Date.parse(at)>STALE_MS;
+ const age=$('hoy-age'),banner=$('hoy-stale');if(!age||!banner)return;
+ age.textContent=at?'Estado '+hoyAge(at):'Sin estado recibido';age.classList.toggle('bad',stale);
+ banner.hidden=!stale;
+ if(stale)banner.textContent=at?'Información desactualizada: el último estado verificado es de '+stamp(at)+' ('+hoyAge(at)+'). No tomes decisiones con estos datos sin actualizar.':'Todavía no hay un estado verificado.';
+}
+function renderHoy(data){
+ const tasks=Array.isArray(data.tasks)?data.tasks:[];
+ const local=data.infrastructure;const useLocal=fresh(local?.at)&&Date.parse(local.at)>Date.parse(data.at);
+ const sys=useLocal?local:(data.system||{});const stale=!fresh(data.at)&&!useLocal;
+ const names={online:'En ejecución',active:'Activo',stopped:'Detenido',inactive:'Inactivo',failed:'Falló',offline:'Desconectado'};
+ const good=new Set(['online','active']);
+ const services=[['VivaBot',sys.vivabot?.status],['Receptor',sys.receiver?.status],['Puente',sys.bridge?.status],['Sincronización',data.system?.control_sync?.status]];
+ $('hoy-services').replaceChildren(...services.map(([n,st])=>{const a=el('article','','hoy-service '+(stale?'unknown':good.has(st)?'ok':st?'bad':'unknown'));a.append(el('small',n),el('strong',stale?'Sin estado reciente':names[st]||'Sin comprobar'));return a;}));
+ const running=tasks.filter(x=>['running','verifying','waiting_ai'].includes(x.status)).sort((a,b)=>Date.parse(b.created_at||b.at)-Date.parse(a.created_at||a.at)).slice(0,5);
+ hoyFill('hoy-running',running.map(x=>hoyRow('#'+x.id+' · '+(x.title||'Tarea'),(statusLabel[x.status]||x.status)+(x.executor?' · '+x.executor:''))),data.pending_complete===true?'No hay tareas en ejecución.':'Muestra parcial: no se puede certificar que no haya tareas en ejecución.');
+ const findings=Array.isArray(data.findings)?data.findings:null;
+ hoyFill('hoy-incidents',(findings||[]).slice(0,3).map(x=>hoyRow(x.title||'Incidencia',String(x.priority||'Sin prioridad'),'warn')),findings?'Sin incidencias en la muestra recibida.':'Fuente de incidencias no disponible.');
+ const decisions=Array.isArray(data.decisions)?data.decisions:[];
+ hoyFill('hoy-approvals',decisions.slice(0,3).map(x=>hoyRow('Tarea #'+(x.task_id||'—')+' · '+(x.title||'Decisión'),'Requiere decisión','warn')),data.approval_complete===true?'No hay aprobaciones pendientes.':'No se puede certificar la lista de aprobaciones.');
+ const results=tasks.filter(x=>['done','failed'].includes(x.status)).sort((a,b)=>Date.parse(b.updated_at||b.created_at||b.at)-Date.parse(a.updated_at||a.created_at||a.at)).slice(0,5);
+ hoyFill('hoy-results',results.map(x=>hoyRow('#'+x.id+' · '+(x.title||'Tarea')+' · '+(statusLabel[x.status]||x.status),[x.executor,firstLine(x.summary||x.detail)].filter(Boolean).join(' · '),x.status==='failed'?'bad':'')),'Sin resultados recientes en la muestra.');
+ updateHoyFreshness();
+}
+document.querySelectorAll('[data-tab-link]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tabLink)));
+$('hoy-form')?.addEventListener('submit',e=>{
+ // Reutiliza el formulario existente (?action=task, nonce y mensajes); no hay otro endpoint.
+ e.preventDefault();if(!canWrite)return;$('task-text').value=$('hoy-text').value;$('hoy-text').value='';$('task-form').requestSubmit();
+});
+// Actualización automática: cada 15 s solo con la pantalla visible; al volver o recuperar red, al momento.
+function autoRefresh(){if(!document.hidden&&navigator.onLine!==false)refresh();}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){autoRefresh();updateHoyFreshness();}});
+window.addEventListener('online',autoRefresh);
+window.addEventListener('offline',()=>{$('freshness').textContent='Sin conexión · último estado '+(state.data?stamp(state.data.at):'no recibido');$('connection').classList.add('bad');updateHoyFreshness();});
+// PWA: el service worker solo guarda style.css y app.js; nunca datos ni páginas autenticadas.
+if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',()=>{navigator.serviceWorker.register('./?action=pwa-sw',{scope:'./'}).catch(()=>{});});}
+showTab('home');refresh();setInterval(autoRefresh,15000);setInterval(updateHoyFreshness,30000);
 
