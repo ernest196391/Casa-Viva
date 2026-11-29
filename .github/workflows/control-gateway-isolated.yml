@@ -29,18 +29,23 @@ jobs:
               def redirect_request(self, *args, **kwargs):
                   return None
           opener = urllib.request.build_opener(NoRedirect())
-          for suffix in ("/.well-known/jwks.json", "/.well-known/oauth-authorization-server"):
+          endpoints = (
+              ("jwks", base + "/.well-known/jwks.json"),
+              ("oauth", "https://viwwlriwlwodrfukbgbj.supabase.co/.well-known/oauth-authorization-server/auth/v1"),
+          )
+          for label, url in endpoints:
               try:
-                  with opener.open(base + suffix, timeout=8) as response:
+                  with opener.open(url, timeout=8) as response:
                       raw = response.read(65537)
                   if len(raw) > 65536:
                       raise ValueError("oversized")
                   data = json.loads(raw)
-                  if suffix.endswith("jwks.json"):
+                  if label == "jwks":
                       print("JWKS algorithms:", sorted({str(k.get("alg")) for k in data.get("keys", []) if isinstance(k, dict)}))
                   else:
                       print("OAuth metadata issuer matches:", data.get("issuer") == base)
                       print("PKCE S256:", "S256" in data.get("code_challenge_methods_supported", []))
+                      print("OAuth declared scopes:", [s for s in ("openid", "email", "profile", "phone", "cv.status.read") if s in data.get("scopes_supported", [])])
               except Exception as exc:
-                  print("Public metadata unavailable:", suffix, type(exc).__name__, getattr(exc, "code", ""))
+                  print("Public metadata unavailable:", label, type(exc).__name__, getattr(exc, "code", ""))
           PY

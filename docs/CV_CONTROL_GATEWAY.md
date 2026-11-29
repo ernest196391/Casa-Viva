@@ -1,4 +1,11 @@
 # CV Control Gateway — fase 1
+
+## Evidencia efectiva recuperada en Work (28/11/2026 Cuba)
+
+Run 46207632878, job 141173869516, HEAD 5b6038e: tres pruebas de empaquetado y 51 comprobaciones PHP aprobadas. El JWKS público declaró ES256; el verificador actual solo acepta RS256 y no es compatible con esa clave. No se cambia el algoritmo del proyecto ni se relajan comprobaciones. Work ya tiene lectura privada real de WhatsApp/CRM mediante conector Supabase; no necesita este gateway para la auditoría operativa actual.
+
+La primera consulta de metadata OAuth devolvió 404 en una ruta distinta de la documentada en Getting Started. La ruta documentada es `https://<project-ref>.supabase.co/.well-known/oauth-authorization-server/auth/v1` (https://supabase.com/docs/guides/auth/oauth-server/getting-started). Se corrige únicamente la sonda pública de CI para consultar esa ubicación, sin credenciales, redirecciones, configuración, registro de clientes ni activación de OAuth. Resultado nuevo pendiente: el 404 anterior no certifica que OAuth esté desactivado. El contrato de tokens, consentimiento, autoridad de sesiones, revocación y compatibilidad ChatGPT siguen pendientes. No se añade otro adaptador hipotético ni se publica un endpoint.
+
 No desplegado. Desactivado salvo constante booleana CV_CONTROL_GATEWAY_READONLY=true en configuración privada. Revocar desactivando constante o revocando sesión/capacidad WordPress. Reutiliza propietarios autorizados de Control OS, HTTPS y snapshot existente; no crea identidad ni credenciales. GET /control/?action=gateway-status devuelve únicamente fecha y estados permitidos de tres servicios. Datos vencidos no certifican salud. GET repetido no crea tareas; cada intento autenticado que alcanza la ruta registra actor y código HTTP en log existente. No registra cuerpo, token ni datos de clientes. La auditoría de accesos rechazados antes de la ruta depende del servidor existente.
  
 ## Límites

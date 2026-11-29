@@ -1,4 +1,10 @@
-# CURRENT — P0 preservar ofertas al editar pedidos (2026-11-21)
+# CURRENT — CV Control Gateway: contrato real de Supabase (2026-11-28)
+
+- PR #331 base de este bloque `5b6038e`: CI 7/7 SUCCESS; logs del job 141173869516 confirman tres pruebas de empaquetado, 51 PHP y JWKS ES256. El adaptador RS256 no admite la clave real. Lecturas privadas de WhatsApp/CRM ya funcionan en Work con el conector Supabase.
+- Sonda pública OAuth corregida a la ubicación documentada `/.well-known/oauth-authorization-server/auth/v1`; el 404 anterior consultaba otra ruta y no demuestra ausencia de OAuth. Resultado del nuevo CI pendiente. Sin credenciales ni cambios de Auth/clientes/claims, sin otro adaptador, sin activar gateway, SQL, despliegue ni reinicios. Autoridad de sesión, revocación, tokens y transporte ChatGPT pendientes.
+- Tres pruebas locales de empaquetado aprobadas; PHP local no disponible, no se afirma ejecución local. Continuar desde resultado real del probe antes de más código. Cero gastos.
+
+# PREVIOUS — P0 preservar ofertas al editar pedidos (2026-11-21)
 
 ## Infraestructura VPS durante HTTP 402 (2026-11-23)
 
