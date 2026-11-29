@@ -1,4 +1,17 @@
-# CURRENT — P0 preservar ofertas al editar pedidos (2026-11-21)
+# CURRENT — CV-AUTO-002 verificación aislada en VPS (2026-11-29)
+
+- Terminal Hostinger recuperada. Bridge/sync/worker activos; VivaBot y nexofirma online, receptor recovery detenido. Flags efectivos release=0, contingency=1, SQL ausente. Módulo b6a58d8 y worker b1fbc92 preservados. VivaBot HEAD6311a659 limpio; tres fuentes afectadas idénticas a base69f7c944.
+- Pruebas aisladas en host: PR94/95 127/127, PR3332248f0c 123/123 sin omisiones; candidato histórico ca49 separado48/48. Preservación contra código instalado, sintaxis y respaldo de cinco originales verificados. No instalar, activar flags, repetir órdenes ni reiniciar. Falta revisión independiente de PR333, integración protegida y Guardian postmerge. Detalle y hashes: docs/evidence/CV_AUTO_002_VPS_2026_11_29.md. Costo nuevo0.
+
+# PREVIOUS — reconciliación candidata
+
+# CURRENT — CV-AUTO-002 reconciliación de Hermes (2026-11-28)
+
+- Base PR330 `6feeeb0`, rama `cv-auto-002-hermes-preserved`. Reconciliación candidata de github_contingency.py: conserva seis funciones/once constantes de Hermes blob `b6a58d8` y acciones/guardas nuevas de main, flags desactivados por defecto, health_only y recibos/idempotencia de PR330. No modifica worker, preflight ni puerta de release.
+- Pruebas locales: 123 casos (121 aprobados, dos fixtures root omitidos), incluidas cinco nuevas de compatibilidad y manifiesto de fuentes preservadas. CI y revisión independiente pendientes; ver `CV_AUTO_002_HERMES_RECONCILIATION.md`. No instalado: el hash en disco y permisos del candidato VPS histórico no se verificaron en esta sesión. Mantener release=0, sin reenviar solicitudes antiguas ni reiniciar VivaBot/Hermes.
+- Operación real: lectura privada WhatsApp/CRM por Supabase disponible; VivaBot PR94 y PR95 tienen CI2/2 aprobada cada uno, no desplegados. PWA PR3328431f97 tiene CI3/3 aprobada, borradores preservados; idempotencia durable/Android real pendientes. PR3315b6038e: ES256 real, adaptador RS256 incompatible y autoridad de sesión no conectada. Health7248595704 confirma puente activo/VivaBot online, sin certificar versiones. Cero gasto adicional.
+
+# PREVIOUS — P0 preservar ofertas al editar pedidos (2026-11-21)
 
 ## Infraestructura VPS durante HTTP 402 (2026-11-23)
 

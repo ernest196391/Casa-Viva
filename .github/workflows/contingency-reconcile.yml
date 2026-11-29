@@ -1,0 +1,26 @@
+name: Preserve Hermes contingency compatibility
+on:
+  pull_request:
+    paths:
+      - 'scripts/ops/github_contingency.py'
+      - 'scripts/ops/tests/hermes-*.test.py'
+      - 'scripts/ops/tests/contingency-*'
+      - '.github/workflows/contingency-reconcile.yml'
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preserve main and Hermes contracts without remote calls
+        run: |
+          python3 scripts/ops/tests/github-contingency.test.py
+          python3 scripts/ops/tests/contingency-reconcile.test.py
+          python3 scripts/ops/tests/hermes-probe.test.py
+          python3 scripts/ops/tests/hermes-offline.test.py
+          python3 scripts/ops/tests/hermes-catalog.test.py
+          python3 scripts/ops/tests/hermes-caja-crm.test.py

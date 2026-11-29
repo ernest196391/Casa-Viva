@@ -1,0 +1,37 @@
+{
+  "hermes": {
+    "git_blob": "b6a58d8a53c8d2ffdb939b31bf1e8aad98528968",
+    "functions": {
+      "hermes_probe_card": "7756f773c9bcdd2dc9bf1a61b33ef4d52d700ae252bd07547648e2e9a90bbefe",
+      "hermes_offline_tests": "5107de55ba0774bb074cea856c3835505c025caeffd5fbb69481ab92e8048483",
+      "hermes_fin_contract": "9b32a882efad1395ad8d928eb0dca8e41903aac0a8d1f2ec3d1d68db275c6e48",
+      "hermes_caja_probe": "e317d19fce945697c6109aeec65f6cf3428a3665e4bd2957b4186cad086efb10",
+      "hermes_crm_writer_audit": "cf2519a57d08e36ea258ca979f9d869ff82269d093de10c86cfb1bb3630d96a3",
+      "hermes_crm_sync_status": "1d355255c5b0110c3cdf8b8074bd324c4d4139ddf64bcb455481e0fd0f7a91a4"
+    },
+    "constants": {
+      "OFFLINE_COMMIT": "f4bd820377587d7eeda1bedaeb3d1de8c3f4d682c0575201c73d1caf2f90c055",
+      "OFFLINE_FILES": "843d1ae949b4c48a2a7da71316361c014bc612b2f6b706970b5767768544514f",
+      "DIALOG_COMMIT": "6ea173445260a65f29cff01d40813896a17537c92ef58e324755784df830dfe1",
+      "DIALOG_FILES": "384a86fa1e5b5ad5d2419a3dbd1dd2015e71114c6939ace112952c708d9ebef9",
+      "FIN_SOURCE": "fd09c99b55314ddc5be8ca06e2043077c583481652012550d0df1bd96f9e4071",
+      "FIN_RENDERER": "5b94d1356b1c81a497f41bf9118219afb39d94f60c5944e687571848aa5dba97",
+      "CAJA_PROBES": "3aae285467a59baf5d7a2f8e68719e78e68d13566df6735d6c687ff04d16a00b",
+      "CRM_RECEIVER": "ef1423bdf0b60f427f35c3a2bde61726e87c9d2e26e956ed76f9723a9fe21d08",
+      "CRM_ORIGINAL": "bf9c20e8b148d4a57f2ce4c58637aa1859e4fe857fb82656d395b29e4b9746c8",
+      "CRM_MARKERS": "4586fdf689b2953413ad332ce3db1ba7ec1cadcd971eb898b2ede865ed3b7ac0",
+      "CRM_SYNC_SQL": "e10cec413d100a87028003633073cbc8ee72fadf613c063f8ada672b7d5af390"
+    }
+  },
+  "main": {
+    "git_blob": "9639da31af48ff417cfd28a94e5a2923882ee3d0",
+    "functions": {
+      "reserve": "12caff2c12936258f125f958243862eff822836f9c5d6801f79dc85dc49aff8d",
+      "private_dir": "de3e348fd3ad90a18874047da7ecf3e4046400ef2e66792e6464d42d22857681",
+      "private_bytes": "763cf0ee3ed60314aa658020fbab81e7bc5c3b29a99729f78c7b25d3bc7f2b62",
+      "local_sql_reconcile": "77523bdcfd056e92729a06eca9c7d318f0f7085231b9903fcab933cd6f37c3c7",
+      "guardian_runtime_evidence": "48881765c9ac03416a4cc90fb44a2b4f5a64327c4e91431de951386dce53d1bc",
+      "wa_incident_digest": "361371b197a5639a5ea59bc74a8e5e98ad1cf531570aacdc7d2ab386801558c6"
+    }
+  }
+}
