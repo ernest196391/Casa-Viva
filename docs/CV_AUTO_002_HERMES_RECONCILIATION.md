@@ -1,6 +1,6 @@
 # CV-AUTO-002 — reconciliar sin perder Hermes
 
-Estado: candidato aislado de repositorio, no instalado. Base: PR330 `6feeeb02b283e245785c9dd8fdf76c8becd44d6f`; se apila sobre ese PR y no lo sustituye ni modifica. Decisión del propietario: Registro Maestro7248353462; revisión independiente Grok6100759778.
+Estado: candidato aislado de repositorio, no instalado. La rama deriva de PR330 y el PR apunta a main para ejecutar también los checks generales; coordinar ambos antes de integrar. Base: PR330 `6feeeb02b283e245785c9dd8fdf76c8becd44d6f`; se apila sobre ese PR y no lo sustituye ni modifica. Decisión del propietario: Registro Maestro7248353462; revisión independiente Grok6100759778.
 
 ## Problema
 
@@ -19,7 +19,7 @@ No se modifica cv-ops-bridge.py, el hash del preflight, github_release_gate.py, 
 - 68 pruebas del módulo y worker principal; cinco nuevas de reconciliación; 47 de Hermes (12 probe,12 offline,10 catálogo,13 caja/CRM); tres del digest: 123 casos, 121 aprobados y dos omitidos por exigir fixtures propiedad de root. Esas omisiones no certifican el filesystem productivo.
 - Compatibilidad nueva: ambas familias de acciones; TTL de Hermes; autor/argumentos; defaults sin nonce ni ejecución; health_only no consume release; rechazo idempotente tras un cambio de flag; Guardian/digest sobreviven con SQL desactivado.
 - Ajuste de fixture principal: Stat también declara st_uid. La prueba fallaba igualmente en main bajo el Python local porque Path.lstat delega en Path.stat y el doble incompleto no tenía propietario; no se modifica producción ni se omite la comprobación.
-- Compilación Python y diff sin errores. CI remoto y revisión independiente del SHA final pendientes. No se han ejecutado estas acciones sobre el VPS.
+- Compilación Python y diff sin errores. CI inicial de compatibilidad, digest y pruebas Guardian aprobada sobre 50f41a2; el job evidence productivo quedó omitido por ser PR. El SHA documental final requiere todos los checks generales y revisión independiente. No se han ejecutado estas acciones sobre el VPS.
 
 El candidato VPS histórico `ca49ff67a5d22f0594a723577c5bebd1b0de6db9c4e4efcf0157a119a3b7b78d` es otro artefacto: parte del instalado y solo añade recibos/booleano. Este PR parte del repositorio y preserva además las acciones nuevas de main. Ninguno sustituye la verificación del hash en disco, proceso efectivo, permisos, flags ni rollback real.
 
