@@ -63,7 +63,7 @@ check( $tomorrow === $GLOBALS['order']->meta['_billing_cvd_delivery_date'], 'for
 $r = call_change( array( 'when'=>'mañana','dry'=>true ) );
 check( 'quote' === $r['result'] && $tomorrow === $r['deliveryWhen']['date'], 'la cotización no valida el día' );
 check( 'pickup' === $GLOBALS['order']->meta['_cvd_fulfillment_type'] && 0 === $GLOBALS['order']->saves && ! CVD_Delivery::$snapshots, 'dry escribió o repartió' );
-foreach ( array( 'ayer','1900-01-01','un día cualquiera' ) as $invalid ) {
+foreach ( array( 'ayer','1900-01-01','un día cualquiera','ayer por la tarde','1900-01-01 por la tarde','un día cualquiera por la tarde' ) as $invalid ) {
  $r = call_change( array( 'when'=>$invalid ) );
  check( 'invalid_when' === $r['result'], 'aceptó fecha inválida' );
  check( 0 === $GLOBALS['order']->saves && ! CVD_Delivery::$snapshots, 'fecha inválida cambió el pedido' );
@@ -74,4 +74,6 @@ $r = call_change( array() );
 check( 'changed' === $r['result'] && ! isset( $GLOBALS['order']->meta['_cvd_delivery_date'] ), 'inventó fecha sin pedirla' );
 $r = call_change( array( 'when'=>'por la mañana' ) );
 check( 'changed' === $r['result'] && 'morning' === $GLOBALS['order']->meta['_cvd_delivery_window'], 'no aceptó solo franja' );
+$r = call_change( array( 'when'=>$tomorrow . ' por la tarde' ) );
+check( 'changed' === $r['result'] && $tomorrow === $GLOBALS['order']->meta['_cvd_delivery_date'] && 'afternoon' === $GLOBALS['order']->meta['_cvd_delivery_window'], 'no aceptó fecha explícita con franja' );
 echo 'OK: ' . $runs . ' comprobaciones de fecha y ausencia de efectos indebidos.' . PHP_EOL;

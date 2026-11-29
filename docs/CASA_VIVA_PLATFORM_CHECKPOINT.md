@@ -1,6 +1,6 @@
 # CURRENT — CV-INC-DISPATCH-DATE-1129 (29-nov-2026)
 
-Base main b8c719b4a589f55864bf79b030c886ec9ab8a542. Petición de cambio a domicilio con «mañana» no persistía fecha: corrección mínima en CVD_Bot_Delivery_Change reutiliza CVD_Delivery_When y valida dry sin efectos. 16/16 comprobaciones PHP8.2.36 en temporales privados sin cargar WP productivo; CI/revisión/Guardian pendientes. Sin instalar, reinicios ni nuevos permisos. Detalle: docs/CV_INC_DISPATCH_DATE_1129.md. No confundir la fecha efectiva con una nota ni estado offered con comprobante WhatsApp. Recepción parcial en backlog separado; conservar hotfixes328/334/335 y bot94–99.
+Base main b8c719b4a589f55864bf79b030c886ec9ab8a542. Petición de cambio a domicilio con «mañana» no persistía fecha: corrección mínima en CVD_Bot_Delivery_Change reutiliza CVD_Delivery_When y valida dry sin efectos. 23/23 comprobaciones PHP8.2.36 en temporales privados sin cargar WP productivo; CI/revisión/Guardian pendientes. Sin instalar, reinicios ni nuevos permisos. Detalle: docs/CV_INC_DISPATCH_DATE_1129.md. No confundir la fecha efectiva con una nota ni estado offered con comprobante WhatsApp. Recepción parcial en backlog separado; conservar hotfixes328/334/335 y bot94–99.
 
 # CURRENT — CV-INC-CAT-001 (2026-11-29)
 

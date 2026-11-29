@@ -70,7 +70,13 @@ final class CVD_Bot_Delivery_Change {
 		if ( '' !== $when ) {
 			if ( ! class_exists( 'CVD_Delivery_When' ) ) { return self::out( array( 'result' => 'invalid_when' ) ); }
 			$delivery_when = CVD_Delivery_When::from_voucher( $when, $when );
-			if ( '' === $delivery_when['date'] && '' === $delivery_when['window'] ) {
+			// Una franja no debe ocultar un día inválido, por ejemplo «ayer por la tarde».
+			if ( preg_match( '/(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?)(?!\d)/', $when, $date_match ) ) {
+				$delivery_when['date'] = CVD_Delivery_When::normalize( $date_match[1] );
+				if ( '' === $delivery_when['date'] ) { return self::out( array( 'result' => 'invalid_when' ) ); }
+			}
+			$slot_only = preg_match( '/^(?:(?:por|en|de)\s+la\s+(?:manana|tarde)|temprano)$/', strtolower( remove_accents( trim( $when ) ) ) );
+			if ( '' === $delivery_when['date'] && ( '' === $delivery_when['window'] || ! $slot_only ) ) {
 				return self::out( array( 'result' => 'invalid_when' ) );
 			}
 		}
