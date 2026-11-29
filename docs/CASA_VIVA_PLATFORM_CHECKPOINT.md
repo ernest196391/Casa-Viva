@@ -1,3 +1,11 @@
+# CURRENT — CV-INC-CASH-REFERENCE-1129 (2026-11-29)
+
+- Base main0e54668a, rama cv01/payout-cash-reference-1129. Historial administrativo exigía referencia bancaria aun en efectivo; transition bloqueaba el mismo caso. Candidato reutiliza view.cash, guarda referencia documental, conserva recogida posterior y reglas financieras. Transferencias/otros mantienen referencia; rechazar no depende de validación HTML del campo. Fuente instalada verificada y base reproducida;45/45 regresiones sintéticas en PHP remoto. Integración previa ampliada, CI/revisión/instalación pendientes. Ver docs/CV_INC_CASH_REFERENCE_1129.md; no ejecutar pagos reales.
+- PR334 integrado0e54668a, revisión independiente sin hallazgos, CI/Guardian posteriores SUCCESS e instalado el29-nov15:05:47Z: programa SHA25679762589d54b3a2984e454e05cc734ad203c0c7f00d4e47faeaa08d4ec8c5d56, respaldo privado/hash, lint y15/15 postinstalación, Woo GET200. Registro Maestro7257824966. No se ejecutó cierre/cálculo/pago real ni cambiaron puntos. Core completo/PR328 no desplegados.
+- VivaBot97 parser multimedia CI2/2SUCCESS, sin instalar; PR94/95/96 REVIEW preservados y puente333 pendiente revisión independiente. Cero gastos, flags preservadas y servicios activos.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-INC-PROGRAMA-1129: cron bloqueado por formulario (2026-11-29)
 
 - Rama cv01/programa-nightly-1129, base mainf8b79ba. nightly() tenía interfaz y llamada a $form no definida antes del cierre mensual; fuente instalada SHA256df6c46e9 coincide con main. Se traslada bloque literal a page() tras definir su helper; permisos/nonce y reglas financieras preservados. No cambiar saldos ni ejecutar cron real.
