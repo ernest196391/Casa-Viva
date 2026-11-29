@@ -145,7 +145,7 @@ ok(/<\?php if \(\$canWrite\) \{ \?>\s*<form id="hoy-form">/.test(php), 'instruct
 ok(app.includes("navigator.serviceWorker.register('./?action=pwa-sw',{scope:'./'})"), 'SW registration');
 ok(/visibilitychange/.test(app) && /document\.hidden/.test(app), 'auto refresh respects visibility');
 ok(/function renderHoy\(data\)/.test(app) && /renderHoy\(data\);/.test(app), 'HOY rendered from state');
-ok(/\$\('task-form'\)\.requestSubmit\(\)/.test(app.slice(app.indexOf('hoy-form'))), 'HOY instruction reuses existing task queue');
+ok(/submitTask\(\$\('hoy-text'\)\.value,'hoy'\)/.test(app) && app.includes("fetch('./?action=task'") && (app.match(/fetch\('\.\/\?action=task'/g) || []).length === 1, 'HOY instruction reuses the single existing task endpoint (shared submitTask)');
 const hoyCode = app.slice(app.indexOf('// CV-MOBILE-001'));
 ok(!/innerHTML|insertAdjacentHTML|eval\(/.test(hoyCode), 'HOY renders with textContent only');
 

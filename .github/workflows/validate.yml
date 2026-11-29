@@ -165,6 +165,7 @@ jobs:
         run: |
           php scripts/ops/tests/control-pwa.test.php
           node scripts/ops/tests/control-pwa-sw.test.mjs
+          node scripts/ops/tests/control-pwa-hoy.test.mjs
 
       - name: Instalar dependencias
         run: npm install

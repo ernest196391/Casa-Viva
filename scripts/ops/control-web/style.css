@@ -44,3 +44,4 @@ button,a.primary,summary{min-height:44px}a.primary{display:inline-flex;align-ite
 .hoy-links{margin:16px 0 0}.hoy-links .primary{background:var(--green);color:var(--onprimary,#fff)}
 @media(min-width:760px){.hoy-services{grid-template-columns:repeat(4,minmax(0,1fr))}.hoy-instruction .primary{width:auto}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.hoy-feedback{min-height:16px;margin:8px 0 0;font-size:12px;color:var(--ink);overflow-wrap:anywhere}

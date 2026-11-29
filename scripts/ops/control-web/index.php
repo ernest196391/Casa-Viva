@@ -279,7 +279,7 @@ if ($action !== '') { wp_send_json_error(['message' => 'Acción desconocida.'], 
     <section class="hoy-block" aria-labelledby="hoy-results-title"><h3 id="hoy-results-title">Resultados de los agentes</h3><div id="hoy-results" class="hoy-list"></div></section>
     <section class="hoy-block hoy-instruction" aria-labelledby="hoy-instruction-title"><h3 id="hoy-instruction-title">Instrucción</h3>
 <?php if ($canWrite) { ?>
-      <form id="hoy-form"><label class="sr-only" for="hoy-text">Escribe una instrucción en lenguaje natural</label><textarea id="hoy-text" minlength="8" maxlength="6000" rows="2" required placeholder="Escribe lo que necesitas, por ejemplo: revisa los errores del bot"></textarea><button type="submit" class="primary">Enviar a la cola</button></form>
+      <form id="hoy-form"><label class="sr-only" for="hoy-text">Escribe una instrucción en lenguaje natural</label><textarea id="hoy-text" minlength="8" maxlength="6000" rows="2" required placeholder="Escribe lo que necesitas, por ejemplo: revisa los errores del bot"></textarea><button type="submit" class="primary">Enviar a la cola</button><p id="hoy-feedback" class="hoy-feedback" role="status" aria-live="polite"></p></form>
       <p class="section-copy">Se guarda en la misma cola de Control OS. No ejecuta ni despliega nada por sí sola.</p>
 <?php } else { ?>
       <p class="section-copy">Tu acceso es de consulta. Solicita cambios y aprueba por WhatsApp.</p>

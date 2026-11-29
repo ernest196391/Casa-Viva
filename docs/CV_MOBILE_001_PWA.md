@@ -40,9 +40,16 @@ detrás de la autenticación y permisos existentes de WordPress (usuarios 1 y 14
   refresca al momento. Ahorra batería y datos en teléfonos como el Redmi 9A.
 - Indicador “Estado hace N min” y aviso rojo si el snapshot supera 3 minutos (mismo umbral que
   `fresh()` y `cv_control_approval_linked`). Con datos viejos, servicios = “Sin estado reciente”.
-- La instrucción en lenguaje natural reutiliza el formulario existente (`?action=task`, nonce,
-  cola `requests.jsonl`). Solo aparece con permiso de escritura (Ernesto). No ejecuta ni
-  despliega nada por sí sola.
+- La instrucción en lenguaje natural usa el mismo endpoint (`?action=task`, nonce, cola
+  `requests.jsonl`) mediante una función única `submitTask()`. Solo aparece con permiso de
+  escritura (Ernesto). No ejecuta ni despliega nada por sí sola. Una sola petición en vuelo
+  (botones deshabilitados y guarda compartida con el asistente); el texto se conserva hasta que
+  el servidor confirma la recepción; el error o la confirmación se ven en HOY (`#hoy-feedback`).
+  Si no se puede confirmar la recepción, el texto sigue ahí y se pide revisar la lista antes de
+  reenviar (el servidor no deduplica: un reenvío explícito crea otra solicitud).
+- Sincronización: se evalúa con `control_sync.at` propio y con la vigencia del snapshot
+  principal; los diagnósticos recientes del VPS (`infrastructure.json`) no la validan. Sin
+  evidencia propia vigente se muestra «Sin estado reciente» o «Sin comprobar», nunca verde.
 - Sin frameworks, imágenes ni fuentes externas: ~5 KB extra de JS y ~2 KB de CSS.
 
 ## Pruebas
@@ -52,6 +59,7 @@ php -l scripts/ops/control-web/index.php
 php scripts/ops/tests/control-web-access.php     # existentes, sin cambios
 php scripts/ops/tests/control-pwa.test.php       # manifest, iconos, frontera pública
 node scripts/ops/tests/control-pwa-sw.test.mjs   # SW real con dobles de red/caché + contrato HOY
+node scripts/ops/tests/control-pwa-hoy.test.mjs  # app.js real: envío de HOY y vigencia de Sincronización
 node --check scripts/ops/control-web/app.js
 ```
 

@@ -131,13 +131,13 @@ function render(data){
 $('system-badge').textContent=infraStale?'Sin estado reciente':sys.ok?'Procesos operativos':'Revisar conexión';
  $('system-badge').classList.toggle('bad',infraStale||!sys.ok);
  const labels={online:'En ejecución',stale:'Sin estado reciente',active:'Activo',offline:'Desconectado',stopped:'Detenido',inactive:'Inactivo'};
- const rows=[['Receptor VivaBot',sys.receiver?.status],['VivaBot principal',sys.vivabot?.status],['Puente de operaciones',sys.bridge?.status],['Sincronización del panel',stale?'stale':data.system?.control_sync?.status]];
+ const rows=[['Receptor VivaBot',sys.receiver?.status],['VivaBot principal',sys.vivabot?.status],['Puente de operaciones',sys.bridge?.status],['Sincronización del panel',stale?'stale':syncStatus(data)]];
  $('system-grid').replaceChildren(...rows.map(([name,status])=>{const a=el('article','', 'system-card');a.append(el('small',name),el('strong',(infraStale?'Sin estado reciente':labels[status])||'Sin comprobar'));return a;}));
  const act=Array.isArray(data.activity)?data.activity:[];$('activity-list').replaceChildren(...act.map(activityCard));
  if(state.pending){
   const task=(data.tasks||[]).find(x=>x.request_id===state.pending.id);
-  if(task){$('task-feedback').textContent='Solicitud #'+task.id+' · '+(statusLabel[task.status]||'Recibida')+'. '+(closed.has(task.status)?'Resultado disponible abajo.':'Puedes seguir su estado abajo.');if(closed.has(task.status))state.pending=null;}
-  else $('task-feedback').textContent='Solicitud recibida. Esperando que la cola asigne su número; no hace falta enviarla otra vez.';
+  if(task){setTaskFeedback('Solicitud #'+task.id+' · '+(statusLabel[task.status]||'Recibida')+'. '+(closed.has(task.status)?'Resultado disponible abajo.':'Puedes seguir su estado abajo.'));if(closed.has(task.status))state.pending=null;}
+  else setTaskFeedback('Solicitud recibida. Esperando que la cola asigne su número; no hace falta enviarla otra vez.');
  }
 }
 let loading=false,readFailures=0;
@@ -168,12 +168,28 @@ $('decisions-list').addEventListener('click',async e=>{
  try{const r=await fetch('./?action=decision',{method:'POST',headers:{'Content-Type':'application/json','X-CV-Nonce':document.querySelector('meta[name=cv-nonce]').content},body:JSON.stringify({approval_id:approval,decision})});const b=await r.json();if(!r.ok||!b.success)throw Error(b.data?.message||'No se pudo guardar la decisión.');feedback.textContent='Decisión recibida. Esperando confirmación del registro; no implica un despliegue.';setTimeout(refresh,12000);}
  catch(err){feedback.textContent=err.message;card.querySelectorAll('[data-decision]').forEach(x=>x.disabled=false);}
 });
-$('task-form').addEventListener('submit',async e=>{
- e.preventDefault();const buttons=[$('task-form').querySelector('button'),...document.querySelectorAll('[data-query]')];buttons.forEach(b=>b.disabled=true);$('task-feedback').textContent='Enviando solicitud…';
- try{const r=await fetch('./?action=task',{method:'POST',headers:{'Content-Type':'application/json','X-CV-Nonce':document.querySelector('meta[name=cv-nonce]').content},body:JSON.stringify({text:$('task-text').value})});const b=await r.json();if(!r.ok||!b.success)throw Error(b.data?.message||'No se pudo guardar.');state.pending={id:b.data.id};$('task-feedback').textContent='Solicitud recibida. Asignando número…';$('task-text').value='';$('task-search').value='';showTab('work');setFilter('new');refresh();setTimeout(refresh,4000);setTimeout(refresh,12000);}
- catch(err){$('task-feedback').textContent=err instanceof TypeError?'No pude confirmar la recepción. Pulsa Actualizar y revisa la lista antes de reenviar.':err.message;}
- finally{buttons.forEach(b=>b.disabled=false);}
-});
+// Envío único y compartido (asistente, consultas rápidas y HOY): una sola petición en vuelo,
+// el texto se conserva hasta que el servidor confirma la recepción y el resultado queda visible.
+let taskInFlight=false;
+function setTaskFeedback(msg){['task-feedback','hoy-feedback'].forEach(id=>{const n=$(id);if(n)n.textContent=msg;});}
+function taskButtons(){return[$('task-form')?.querySelector('button[type=submit]'),$('hoy-form')?.querySelector('button[type=submit]'),...document.querySelectorAll('[data-query]')].filter(Boolean);}
+async function submitTask(text,origin){
+ if(taskInFlight||!canWrite)return false;
+ taskInFlight=true;const buttons=taskButtons();buttons.forEach(b=>b.disabled=true);setTaskFeedback('Enviando solicitud…');
+ let confirmed=false;
+ try{
+  const r=await fetch('./?action=task',{method:'POST',headers:{'Content-Type':'application/json','X-CV-Nonce':document.querySelector('meta[name=cv-nonce]').content},body:JSON.stringify({text})});
+  const b=await r.json();if(!r.ok||!b.success)throw Error(b.data?.message||'No se pudo guardar.');
+  confirmed=true;state.pending={id:b.data.id};
+  $('task-text').value='';if($('hoy-text'))$('hoy-text').value='';$('task-search').value='';
+  setTaskFeedback('Solicitud recibida. Asignando número…');
+  if(origin!=='hoy'){showTab('work');setFilter('new');}
+  refresh();setTimeout(refresh,4000);setTimeout(refresh,12000);
+ }catch(err){setTaskFeedback(err instanceof TypeError?'No pude confirmar la recepción. Tu texto sigue aquí. Pulsa Actualizar y revisa la lista antes de reenviar.':err.message+' Tu texto sigue aquí.');}
+ finally{taskInFlight=false;buttons.forEach(b=>b.disabled=false);}
+ return confirmed;
+}
+$('task-form').addEventListener('submit',e=>{e.preventDefault();submitTask($('task-text').value,'assistant');});
 document.querySelectorAll('[data-group]').forEach(b=>b.addEventListener('click',()=>{const first=document.querySelector('[data-nav-group="'+b.dataset.group+'"] [data-tab]');if(first)showTab(first.dataset.tab);}));
 function toggleAssistant(open){$('assistant-panel').hidden=!open;document.querySelectorAll('.cv-assistant-toggle').forEach(b=>b.setAttribute('aria-expanded',String(open)));if(open){$('assistant-panel').scrollIntoView({block:'nearest'});if(canWrite)$('task-text').focus();}}
 document.querySelectorAll('.cv-assistant-toggle').forEach(b=>b.addEventListener('click',()=>toggleAssistant($('assistant-panel').hidden)));
@@ -195,14 +211,24 @@ function updateHoyFreshness(){
  banner.hidden=!stale;
  if(stale)banner.textContent=at?'Información desactualizada: el último estado verificado es de '+stamp(at)+' ('+hoyAge(at)+'). No tomes decisiones con estos datos sin actualizar.':'Todavía no hay un estado verificado.';
 }
+function syncStatus(data){
+ // 'stale' = sin evidencia vigente propia. Solo cuenta control_sync.at (no infrastructure.at ni data.at del VPS).
+ const own=data?.system?.control_sync;
+ if(!own||typeof own.status!=='string'||!own.status)return undefined;
+ return fresh(own.at)&&fresh(data.at)?own.status:'stale';
+}
 function renderHoy(data){
  const tasks=Array.isArray(data.tasks)?data.tasks:[];
  const local=data.infrastructure;const useLocal=fresh(local?.at)&&Date.parse(local.at)>Date.parse(data.at);
  const sys=useLocal?local:(data.system||{});const stale=!fresh(data.at)&&!useLocal;
  const names={online:'En ejecución',active:'Activo',stopped:'Detenido',inactive:'Inactivo',failed:'Falló',offline:'Desconectado'};
  const good=new Set(['online','active']);
- const services=[['VivaBot',sys.vivabot?.status],['Receptor',sys.receiver?.status],['Puente',sys.bridge?.status],['Sincronización',data.system?.control_sync?.status]];
- $('hoy-services').replaceChildren(...services.map(([n,st])=>{const a=el('article','','hoy-service '+(stale?'unknown':good.has(st)?'ok':st?'bad':'unknown'));a.append(el('small',n),el('strong',stale?'Sin estado reciente':names[st]||'Sin comprobar'));return a;}));
+ const services=[['VivaBot',sys.vivabot?.status],['Receptor',sys.receiver?.status],['Puente',sys.bridge?.status],['Sincronización',syncStatus(data)]];
+ $('hoy-services').replaceChildren(...services.map(([n,st])=>{
+  // La sincronización se evalúa con su propia evidencia; los diagnósticos recientes del VPS no la validan.
+  const own=n==='Sincronización';const old=own?st==='stale':stale;
+  const a=el('article','','hoy-service '+(old?'unknown':good.has(st)?'ok':st?'bad':'unknown'));
+  a.append(el('small',n),el('strong',old?'Sin estado reciente':names[st]||'Sin comprobar'));return a;}));
  const running=tasks.filter(x=>['running','verifying','waiting_ai'].includes(x.status)).sort((a,b)=>Date.parse(b.created_at||b.at)-Date.parse(a.created_at||a.at)).slice(0,5);
  hoyFill('hoy-running',running.map(x=>hoyRow('#'+x.id+' · '+(x.title||'Tarea'),(statusLabel[x.status]||x.status)+(x.executor?' · '+x.executor:''))),data.pending_complete===true?'No hay tareas en ejecución.':'Muestra parcial: no se puede certificar que no haya tareas en ejecución.');
  const findings=Array.isArray(data.findings)?data.findings:null;
@@ -215,8 +241,8 @@ function renderHoy(data){
 }
 document.querySelectorAll('[data-tab-link]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tabLink)));
 $('hoy-form')?.addEventListener('submit',e=>{
- // Reutiliza el formulario existente (?action=task, nonce y mensajes); no hay otro endpoint.
- e.preventDefault();if(!canWrite)return;$('task-text').value=$('hoy-text').value;$('hoy-text').value='';$('task-form').requestSubmit();
+ // Misma cola y mismo endpoint (?action=task); el texto de HOY no se borra hasta confirmar recepción.
+ e.preventDefault();submitTask($('hoy-text').value,'hoy');
 });
 // Actualización automática: cada 15 s solo con la pantalla visible; al volver o recuperar red, al momento.
 function autoRefresh(){if(!document.hidden&&navigator.onLine!==false)refresh();}
