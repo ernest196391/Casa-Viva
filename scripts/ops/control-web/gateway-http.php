@@ -78,3 +78,21 @@ function cv_gateway_jwt(string $jwt, array $jwks, array $config, callable $live,
     if($live($claims['sub'],$claims['session_id'],$config['client_id'],$owners[$claims['sub']])!==true)return $deny;
     return array_merge($claims,['active'=>true]);
 }
+
+/** Public JWKS only: no token, no redirects, bounded response. */
+function cv_gateway_jwks(array $config): array {
+    $issuer=$config['issuer']??'';
+    if(!is_string($issuer)||!preg_match('~^https://[a-z0-9]{20}\\.supabase\\.co/auth/v1$~D',$issuer)) return [];
+    $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>4,'follow_location'=>0,'max_redirects'=>0,'ignore_errors'=>false,'header'=>"Accept: application/json\r\n"],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true]]);
+    $body=@file_get_contents($issuer.'/.well-known/jwks.json',false,$ctx,0,65537);
+    if(!is_string($body)||strlen($body)>65536)return [];
+    $data=json_decode($body,true);
+    return is_array($data)&&is_array($data['keys']??null)&&count($data['keys'])<=32?$data:[];
+}
+/** No public route: requires explicit live session authority, never JWT-only. */
+function cv_gateway_supabase_http(array $request,array $config,callable $live,callable $owner,callable $snapshot,callable $audit,int $now,?callable $keys=null):array {
+    $keys=$keys??'cv_gateway_jwks';
+    return cv_gateway_http($request,$config,static function(string $jwt)use($config,$live,$now,$keys){
+        return cv_gateway_jwt($jwt,$keys($config),$config,$live,$now);
+    },$owner,$snapshot,$audit,$now);
+}
