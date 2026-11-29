@@ -1,3 +1,10 @@
+# CURRENT — CV-AUTO-002 verificación aislada en VPS (2026-11-29)
+
+- Terminal Hostinger recuperada. Bridge/sync/worker activos; VivaBot y nexofirma online, receptor recovery detenido. Flags efectivos release=0, contingency=1, SQL ausente. Módulo b6a58d8 y worker b1fbc92 preservados. VivaBot HEAD6311a659 limpio; tres fuentes afectadas idénticas a base69f7c944.
+- Pruebas aisladas en host: PR94/95 127/127, PR3332248f0c 123/123 sin omisiones; candidato histórico ca49 separado48/48. Preservación contra código instalado, sintaxis y respaldo de cinco originales verificados. No instalar, activar flags, repetir órdenes ni reiniciar. Falta revisión independiente de PR333, integración protegida y Guardian postmerge. Detalle y hashes: docs/evidence/CV_AUTO_002_VPS_2026_11_29.md. Costo nuevo0.
+
+# PREVIOUS — reconciliación candidata
+
 # CURRENT — CV-AUTO-002 reconciliación de Hermes (2026-11-28)
 
 - Base PR330 `6feeeb0`, rama `cv-auto-002-hermes-preserved`. Reconciliación candidata de github_contingency.py: conserva seis funciones/once constantes de Hermes blob `b6a58d8` y acciones/guardas nuevas de main, flags desactivados por defecto, health_only y recibos/idempotencia de PR330. No modifica worker, preflight ni puerta de release.

@@ -26,3 +26,8 @@ El candidato VPS histórico `ca49ff67a5d22f0594a723577c5bebd1b0de6db9c4e4efcf015
 ## Siguiente puerta
 
 Revisión independiente de este diff, CI del SHA exacto, integración protegida de la dependencia PR330 y este candidato, Guardian postmerge, captura de hashes/backup en el host y autorización del mecanismo productivo existente. Mantener release_enabled=0 hasta cerrar todas esas condiciones. No reenviar la solicitud antigua7231175213 ni emitir un release de prueba. Reversión: conservar el módulo previo por hash, sin borrar nonces/estado; restaurar mediante el operador autorizado si se aprueba una futura instalación. Costo nuevo cero.
+
+
+## Verificación posterior en host (29-nov-2026)
+
+CI del SHA2248f0c: seis workflows completos SUCCESS. Terminal recuperada; código instalado y flags efectivos contrastados. Sobre copias aisladas del SHA exacto: 123/123 pruebas aprobadas, incluidas las dos que antes se omitían por propiedad root. Seis funciones y once constantes verificadas contra el módulo real b6a58d8. Candidato histórico ca49 certificado separadamente (48/48), sin confundirlo con este PR. VivaBot PR94/95:127/127 sobre copias de fuentes instaladas. Respaldo de cinco originales verificado; no instalación ni reinicio. Evidencia, huellas y límites: [verificación VPS](evidence/CV_AUTO_002_VPS_2026_11_29.md). La revisión independiente, integración protegida y Guardian postmerge siguen pendientes; release=0.
