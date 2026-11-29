@@ -102,6 +102,26 @@ const flush = () => new Promise(r => setImmediate(r));
 // ---------- 2. Sincronización con evidencia propia ----------
 {
   const t = boot();
+  t.get('hoy-text').value = 'Revisa la primera instrucción';
+  t.get('task-text').value = 'Borrador diferente del asistente';
+  const sending = t.hoy.dispatch('submit'); await flush();
+  t.get('hoy-text').value = 'Nueva instrucción escrita durante la espera';
+  t.settle(true, { success: true, data: { id: 'draft-safe' } }); await sending; await flush();
+  eq(t.get('hoy-text').value, 'Nueva instrucción escrita durante la espera', 'confirmación anterior conserva un nuevo borrador en HOY');
+  eq(t.get('task-text').value, 'Borrador diferente del asistente', 'HOY no borra el borrador del asistente');
+}
+{
+  const t = boot();
+  t.get('task-text').value = 'Instrucción del asistente';
+  t.get('hoy-text').value = 'Borrador independiente de HOY';
+  const sending = t.task.dispatch('submit'); await flush();
+  t.settle(true, { success: true, data: { id: 'assistant-safe' } }); await sending; await flush();
+  eq(t.get('task-text').value, '', 'confirmación limpia solo el origen cuando no cambió');
+  eq(t.get('hoy-text').value, 'Borrador independiente de HOY', 'el asistente no borra HOY');
+}
+
+{
+  const t = boot();
   const iso = min => new Date(Date.now() - min * 60000).toISOString();
   const run = data => {
     vm.runInContext('state.data=__d;renderHoy(__d)', Object.assign(t.context, { __d: data }));

@@ -175,13 +175,15 @@ function setTaskFeedback(msg){['task-feedback','hoy-feedback'].forEach(id=>{cons
 function taskButtons(){return[$('task-form')?.querySelector('button[type=submit]'),$('hoy-form')?.querySelector('button[type=submit]'),...document.querySelectorAll('[data-query]')].filter(Boolean);}
 async function submitTask(text,origin){
  if(taskInFlight||!canWrite)return false;
+ const input=$(origin==='hoy'?'hoy-text':'task-text');
  taskInFlight=true;const buttons=taskButtons();buttons.forEach(b=>b.disabled=true);setTaskFeedback('Enviando solicitud…');
  let confirmed=false;
  try{
   const r=await fetch('./?action=task',{method:'POST',headers:{'Content-Type':'application/json','X-CV-Nonce':document.querySelector('meta[name=cv-nonce]').content},body:JSON.stringify({text})});
   const b=await r.json();if(!r.ok||!b.success)throw Error(b.data?.message||'No se pudo guardar.');
   confirmed=true;state.pending={id:b.data.id};
-  $('task-text').value='';if($('hoy-text'))$('hoy-text').value='';$('task-search').value='';
+  // Conservar texto nuevo escrito durante la espera y el borrador del otro formulario.
+  if(input?.value===text)input.value='';$('task-search').value='';
   setTaskFeedback('Solicitud recibida. Asignando número…');
   if(origin!=='hoy'){showTab('work');setFilter('new');}
   refresh();setTimeout(refresh,4000);setTimeout(refresh,12000);

@@ -1,5 +1,7 @@
 # CV-MOBILE-001 — Control OS instalable en Android (PWA)
 
+Revisión Work: la confirmación de una instrucción conserva el borrador del otro formulario y cualquier texto nuevo escrito durante la espera. La guarda de doble toque es local a una página: un POST con respuesta perdida todavía requiere comprobar el registro antes de reenviar; no hay idempotencia durable del endpoint certificada.
+
 Estado: implementado en la rama `cv-mobile-001-pwa`. **No desplegado.** Requiere revisión
 independiente y certificación antes de usar la acción `deploy_control_web` existente.
 
