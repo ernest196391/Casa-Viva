@@ -36,6 +36,7 @@ jobs:
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-programa.php
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-programa-calc.php
           php artifacts/tests/test-programa-gestoras.php
+          php artifacts/tests/test-programa-nightly-1129.php
 
       - name: Validar lector canónico de pedidos
         run: |

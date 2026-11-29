@@ -1,3 +1,10 @@
+# CURRENT — CV-INC-PROGRAMA-1129: cron bloqueado por formulario (2026-11-29)
+
+- Rama cv01/programa-nightly-1129, base mainf8b79ba. nightly() tenía interfaz y llamada a $form no definida antes del cierre mensual; fuente instalada SHA256df6c46e9 coincide con main. Se traslada bloque literal a page() tras definir su helper; permisos/nonce y reglas financieras preservados. No cambiar saldos ni ejecutar cron real.
+- Regresión con métodos reales y dependencias simuladas: fallo reproducido en base,15/15 candidato en PHP remoto por SSH existente, cambio solo en memoria. CI del SHA final/revisión/integración/Guardian/backup siguen pendientes. Ver docs/CV_INC_PROGRAMA_1129.md. Cero costo, sin instalación ni escritura de datos. PR328 catálogo y VivaBot94/95/96/puente333 siguen independientes.
+
+# PREVIOUS — checkpoint de main
+
 # CURRENT — P0 preservar ofertas al editar pedidos (2026-11-21)
 
 ## Infraestructura VPS durante HTTP 402 (2026-11-23)
