@@ -65,3 +65,26 @@ $good=array_replace($request,['body'=>json_encode(['jsonrpc'=>'2.0','id'=>3,'met
 $answer=$run($good,$config,$token);
 check($answer[0]===200 && $answer[2]['result']['isError']===false && $reads===1,'HTTP authenticated status integration');
 check(end($events)===['fixture-owner',200],'audit actor and status');
+
+$key=openssl_pkey_new(['private_key_bits'=>2048,'private_key_type'=>OPENSSL_KEYTYPE_RSA]);
+check($key!==false,'JWT ephemeral key');
+$b64=fn($v)=>rtrim(strtr(base64_encode($v),'+/','-_'),'=');
+$rsa=openssl_pkey_get_details($key)['rsa'];
+$jwks=['keys'=>[['kid'=>'fixture','kty'=>'RSA','alg'=>'RS256','n'=>$b64($rsa['n']),'e'=>$b64($rsa['e'])]]];
+$cfg=$config+['client_id'=>'fixture-client','owners'=>['fixture-owner'=>1]];
+$claims=$token+['client_id'=>'fixture-client','session_id'=>'fixture-session'];
+$sign=function($c,$h=['alg'=>'RS256','kid'=>'fixture'])use($key,$b64){
+ $msg=$b64(json_encode($h)).'.'.$b64(json_encode($c));
+ openssl_sign($msg,$sig,$key,OPENSSL_ALGO_SHA256);
+ return $msg.'.'.$b64($sig);
+};
+$jwt=$sign($claims);
+$live=fn($sub,$session,$client,$owner)=>[$sub,$session,$client,$owner]===['fixture-owner','fixture-session','fixture-client',1];
+check(cv_gateway_jwt($jwt,$jwks,$cfg,$live,$n)['active']===true,'JWT signature and binding');
+check(cv_gateway_jwt($jwt,$jwks,$cfg,fn()=>false,$n)['active']===false,'JWT live revocation');
+foreach(['aud'=>'wrong','client_id'=>'wrong','sub'=>'unknown','exp'=>$n,'scope'=>'other','iss'=>'wrong'] as $field=>$value){
+ check(cv_gateway_jwt($sign(array_replace($claims,[$field=>$value])),$jwks,$cfg,$live,$n)['active']===false,'JWT denies '.$field);
+}
+check(cv_gateway_jwt($sign($claims,['alg'=>'none','kid'=>'fixture']),$jwks,$cfg,$live,$n)['active']===false,'JWT rejects algorithm');
+check(cv_gateway_jwt($jwt,['keys'=>[]],$cfg,$live,$n)['active']===false,'JWT unknown key');
+check(cv_gateway_jwt($jwt,$jwks,array_replace($cfg,['owners'=>[]]),$live,$n)['active']===false,'JWT owner removed');
