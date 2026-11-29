@@ -23,10 +23,13 @@ class WC_Product {
 }
 class WC_Product_Variation extends WC_Product {
 	public array $attrs = array();
+	public function get_image_id( $context = 'view' ) { return $this->image ?: ( 'edit' === $context ? 0 : ( wc_get_product( $this->parent ) ? wc_get_product( $this->parent )->get_image_id() : 0 ) ); }
 }
 class WC_Order_Item_Product {
-	public function __construct( private string $n, private ?WC_Product $p, private int $q = 1, private float $t = 10.0 ) {}
+	public function __construct( private string $n, private ?WC_Product $p, private int $q = 1, private float $t = 10.0, private ?int $pid = null, private ?int $vid = null ) {}
 	public function get_name() { return $this->n; }
+	public function get_product_id() { return $this->pid ?? ( $this->p ? ( $this->p->get_parent_id() ?: $this->p->get_id() ) : 0 ); }
+	public function get_variation_id() { return $this->vid ?? ( $this->p instanceof WC_Product_Variation ? $this->p->get_id() : 0 ); }
 	public function get_product() { return $this->p ?: false; }
 	public function get_quantity() { return $this->q; }
 	public function get_total() { return $this->t; }
@@ -70,10 +73,10 @@ check( 'producto simple: sin color', CVD_Order_Lines::variation_text( new WC_Ord
 $GLOBALS['products'][20] = new WC_Product( 20, 600 );
 $negro = new WC_Product_Variation( 21, 621, 20 );
 $negro->attrs = array( 'Color' => 'Negro' );
-$blanco = new WC_Product_Variation( 22, 0, 20 ); // sin foto propia → la del producto
+$blanco = new WC_Product_Variation( 22, 0, 20 ); // sin foto propia: no mostrar padre
 $blanco->attrs = array( 'Color' => 'Blanco' );
 check( 'variación con foto propia: la del color comprado', CVD_Order_Lines::photo_url( new WC_Order_Item_Product( 'Cortinero extensible', $negro ), 'large' ), 'https://casaviva.company/fotos/621-large.jpg' );
-check( 'variación sin foto propia: la del producto', CVD_Order_Lines::photo_url( new WC_Order_Item_Product( 'Cortinero extensible', $blanco ), 'large' ), 'https://casaviva.company/fotos/600-large.jpg' );
+check( 'variación sin foto propia: rechaza herencia', CVD_Order_Lines::photo_url( new WC_Order_Item_Product( 'Cortinero extensible', $blanco ), 'large' ), '' );
 check( 'color en el pie', CVD_Order_Lines::variation_text( new WC_Order_Item_Product( 'Cortinero extensible', $negro ) ), 'Color: Negro' );
 check( 'el color ya está en el nombre: no se repite', CVD_Order_Lines::variation_text( new WC_Order_Item_Product( 'Cortinero extensible - Negro', $negro ) ), '' );
 check( 'nombre con mayúsculas distintas: tampoco se repite', CVD_Order_Lines::variation_text( new WC_Order_Item_Product( 'Cortinero extensible - NEGRO', $negro ) ), '' );
@@ -92,9 +95,34 @@ check( 'producto padre borrado: sin error', CVD_Order_Lines::photo_url( new WC_O
 check( 'producto borrado: sin foto', CVD_Order_Lines::photo_url( new WC_Order_Item_Product( 'Toalla', null ) ), '' );
 check( 'producto borrado: sin color', CVD_Order_Lines::variation_text( new WC_Order_Item_Product( 'Toalla', null ) ), '' );
 
+check( 'variación ajena al padre del pedido', CVD_Order_Lines::photo_url( new WC_Order_Item_Product( 'Cortinero', $negro, 1, 10.0, 99, 21 ) ), '' );
+check( 'ID de variación incorrecto', CVD_Order_Lines::photo_url( new WC_Order_Item_Product( 'Cortinero', $negro, 1, 10.0, 20, 22 ) ), '' );
+check( 'producto simple incorrecto', CVD_Order_Lines::photo_url( new WC_Order_Item_Product( 'Almohada', $simple, 1, 10.0, 99, 0 ) ), '' );
+check( 'variación omitida', CVD_Order_Lines::photo_url( new WC_Order_Item_Product( 'Cortinero', $negro, 1, 10.0, 20, 0 ) ), '' );
+
 // El precio de cada línea sigue igual (3.14.7): la foto no cambia textos, totales ni cantidades.
 $order = new WC_Order( array( new WC_Order_Item_Product( 'Cortinero extensible', $negro, 2, 30.0 ) ) );
 check( 'el texto de la línea no cambia', CVD_Order_Lines::texts( $order ), array( '2× Cortinero extensible — 15 USD c/u = 30 USD' ) );
+
+
+require_once dirname( __DIR__, 2 ) . '/wordpress/casa-viva-dropship-core/includes/class-cvd-bot-bridge.php';
+$voucher_lines = new ReflectionMethod( CVD_Bot_Bridge::class, 'verified_item_lines' );
+$voucher_images = new ReflectionMethod( CVD_Bot_Bridge::class, 'images' );
+$mixed = new WC_Order( array(
+ new WC_Order_Item_Product( 'Negro', $negro, 2, 30.0 ),
+ new WC_Order_Item_Product( 'Blanco', $blanco, 1, 12.0 ),
+ new WC_Order_Item_Product( 'Ajena', $negro, 1, 10.0, 99, 21 ),
+) );
+$before = serialize( $mixed );
+$actual_lines = $voucher_lines->invoke( null, $mixed );
+$actual_images = $voucher_images->invoke( null, $mixed );
+check( 'vale conserva precio y cantidad verificados', $actual_lines[0], '2× Negro — 15 USD c/u = 30 USD' );
+check( 'vale avisa si falta foto propia', str_contains( $actual_lines[1], 'Fotografía no verificada' ), true );
+check( 'vale avisa identidad ajena', str_contains( $actual_lines[2], 'Fotografía no verificada' ), true );
+check( 'vale nunca envía foto padre o ajena', $actual_images, array( array( 'url' => 'https://casaviva.company/fotos/621-large.jpg', 'caption' => '2 × Negro' ) ) );
+check( 'lectura del vale no modifica pedido', serialize( $mixed ), $before );
+check( 'vale vacío compatible', $voucher_lines->invoke( null, new WC_Order( array() ) ), array() );
+check( 'imágenes vacías compatibles', $voucher_images->invoke( null, new WC_Order( array() ) ), array() );
 
 echo $fails ? "\n{$fails} de {$runs} pruebas fallaron.\n" : "OK: {$runs} pruebas de la foto de cada producto para la tienda.\n";
 exit( $fails ? 1 : 0 );

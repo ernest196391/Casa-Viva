@@ -1,3 +1,12 @@
+# CURRENT — CV-INC-CAT-001 (2026-11-29)
+
+- PR328 retomado sobre main e7b429 conservando334/335. Fotos de variación por IDs y foto propia; avisos Sales/vale y versión del recurso JS renovada. PHP26/26 y Node27/27; consumidor VivaBot3/3. Auditoría READ ONLY:1179 productos no eliminados,292 variantes,19 sin foto propia,0 SKU/padres/adjuntos inválidos;938 líneas,0 identidad inválida,25 sin foto propia actual. No certifica correspondencia visual de todas las fotos. Ver docs/CV_INC_CAT_001_CERTIFICATION_1129.md. Revisión, CI y Guardian antes de instalar cuatro archivos, no Core completo.
+-334 y335 YA INSTALADOS con revisiones y Guardian:79762589… programa,0f6d4830… payouts. VivaBot94/95/96/97 YA INSTALADOS,282/282, WhatsApp reconectado, cinco archivos por manifiesto111ad9c sobre gitHEAD6311a659 intencional. No reset/pull ciego. Ver Registro Maestro7258536003.
+- Ajuste de puntos autorizado realizado con referencia única CV-INC-POINTS-6067-20261129; no repetir. Al corregir costo histórico general, reconciliar antes ese ajuste. Base temporal330 YA APLICADA en NEXO por interfaz y verificada audit2812; precios/pagos preservados. La proyección Woo de gastos no se ha sincronizado automáticamente: se mantiene discrepancia documentada, no recalcular ventas históricas.
+- Bridge333 sigue pendiente revisión independiente/Grok; release0. VivaBot incidencias04/06/08/09/10 abiertas. Auditoría/transcripción privada en curso, sin datos personales en repositorio ni gastos adicionales.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-INC-CASH-REFERENCE-1129 (2026-11-29)
 
 - Base main0e54668a, rama cv01/payout-cash-reference-1129. Historial administrativo exigía referencia bancaria aun en efectivo; transition bloqueaba el mismo caso. Candidato reutiliza view.cash, guarda referencia documental, conserva recogida posterior y reglas financieras. Transferencias/otros mantienen referencia; rechazar no depende de validación HTML del campo. Fuente instalada verificada y base reproducida;45/45 regresiones sintéticas en PHP remoto. Integración previa ampliada, CI/revisión/instalación pendientes. Ver docs/CV_INC_CASH_REFERENCE_1129.md; no ejecutar pagos reales.
