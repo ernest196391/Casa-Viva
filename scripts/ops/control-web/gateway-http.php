@@ -15,6 +15,8 @@ function cv_gateway_http(array $request, array $config, callable $introspect, ca
     if (($request['route']??'')==='metadata' && ($request['method']??'')==='GET') return $out(200,['resource'=>$resource,'authorization_servers'=>[$issuer],'scopes_supported'=>[$scope]]);
     if (($request['route']??'')!=='mcp') return $out(404);
     $challenge=['WWW-Authenticate'=>'Bearer resource_metadata="'.$metadata.'", scope="'.$scope.'"'];
+    $origin=$request['origin']??null;
+    if ($origin!==null && (!is_string($origin) || !in_array($origin,$config['allowed_origins']??[],true))) return $out(403);
     $actor=null;
     try {
         $auth=$request['authorization']??'';
@@ -25,7 +27,8 @@ function cv_gateway_http(array $request, array $config, callable $introspect, ca
         if (($request['method']??'')!=='POST') { $audit($actor,405); return $out(405,null,['Allow'=>'POST']); }
         $raw=$request['body']??null;
         if (!is_string($raw)||strlen($raw)>16384||!is_array($q=json_decode($raw,true))||array_is_list($q)) { $audit($actor,400); return $out(400); }
-        $data=($q['method']??null)==='tools/call' ? $snapshot() : [];
+        $isRead=($q['method']??null)==='tools/call' && ($q['params']['name']??null)==='cv_status' && ($q['params']['arguments']??[])===[] && array_key_exists('id',$q);
+        $data=$isRead ? $snapshot() : [];
         $result=cv_gateway_mcp($q,true,true,is_array($data)?$data:[],$now);
         $status=$result===null?202:200;
         $audit($actor,$status);
