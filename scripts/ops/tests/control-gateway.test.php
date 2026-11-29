@@ -22,3 +22,16 @@ $s2=$s; $s2['infrastructure']['at']=gmdate('c',$n-181);
 check($f(true,true,'GET','status',$s2)[1]['services']['bridge']==='unknown','stale infrastructure');
 $s2=$s; $s2['infrastructure']['bridge']['status']='injected';
 check($f(true,true,'GET','status',$s2)[1]['services']['bridge']==='unknown','status allowlist');
+
+require __DIR__.'/../control-web/gateway-mcp.php';
+$req=['jsonrpc'=>'2.0','id'=>1,'method'=>'tools/list'];
+$call=fn($q,$enabled=true,$authorized=true)=>cv_gateway_mcp($q,$enabled,$authorized,$s,$n);
+check($call($req,false)===null && $call($req,true,false)===null,'MCP denied');
+check($call($req)['result']['tools'][0]['name']==='cv_status','MCP discovery');
+$q=array_replace($req,['method'=>'tools/call','params'=>['name'=>'cv_status','arguments'=>[]]]);
+check($call($q)['result']['isError']===false,'MCP read');
+$q['params']['arguments']=['shell'=>'id'];
+check($call($q)['error']['code']===-32602,'MCP rejects arguments');
+$q['params']=['name'=>'deploy'];
+check($call($q)['error']['code']===-32602,'MCP rejects writes');
+check($call(['jsonrpc'=>'2.0','method'=>'notifications/initialized'])===null,'MCP notification');
