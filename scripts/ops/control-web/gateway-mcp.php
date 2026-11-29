@@ -17,7 +17,7 @@ function cv_gateway_mcp(array $req, bool $enabled, bool $authorized, array $snap
             return $reply+['result'=>['protocolVersion'=>'2025-06-18','capabilities'=>['tools'=>(object)[]],'serverInfo'=>['name'=>'cv-control-gateway','version'=>'0.1.0']]];
         case 'ping': return $reply+['result'=>(object)[]];
         case 'tools/list':
-            return $reply+['result'=>['tools'=>[['name'=>'cv_status','description'=>'Read sanitized service status from existing Control OS snapshot','inputSchema'=>['type'=>'object','properties'=>(object)[],'additionalProperties'=>false],'annotations'=>['readOnlyHint'=>true,'destructiveHint'=>false,'idempotentHint'=>true]]]]];
+            return $reply+['result'=>['tools'=>[['name'=>'cv_status','description'=>'Read sanitized service status from existing Control OS snapshot','inputSchema'=>['type'=>'object','properties'=>(object)[],'additionalProperties'=>false],'securitySchemes'=>[['type'=>'oauth2','scopes'=>['cv.status.read']]],'_meta'=>['securitySchemes'=>[['type'=>'oauth2','scopes'=>['cv.status.read']]]],'annotations'=>['readOnlyHint'=>true,'destructiveHint'=>false,'idempotentHint'=>true]]]]];
         case 'tools/call':
             if (($params['name']??null)!=='cv_status' || ($params['arguments']??[])!==[]) return $error(-32602,'Invalid tool or arguments');
             [$code,$data]=cv_gateway_read($enabled,$authorized,'GET','status',$snapshot,$now);
