@@ -1179,7 +1179,7 @@ def action_update_control_sync(args):
 
 
 def action_deploy_control_web(args):
-    """Deploy the three allowlisted /control/ web files from an approved Casa-Viva SHA."""
+    """Deploy the allowlisted /control/ web files from an approved Casa-Viva SHA."""
     import re
 
     sha = str((args or {}).get("sha", "")).strip().lower()
@@ -1196,6 +1196,14 @@ def action_deploy_control_web(args):
             if not body or len(body) > 300000:
                 return {"returncode": 3, "output": f"{name} vacío o demasiado grande"}
             files[name] = body
+        if b"gateway-policy.php" in files["index.php"]:
+            for name, signature in (("gateway-policy.php", b"function cv_gateway_read"), ("gateway-mcp.php", b"function cv_gateway_mcp"), ("gateway-http.php", b"function cv_gateway_http")):
+                with urllib.request.urlopen(f"https://raw.githubusercontent.com/ernest196391/Casa-Viva/{sha}/scripts/ops/control-web/{name}", timeout=30) as resp:
+                    body = resp.read(300001)
+                if not body or len(body) > 300000 or signature not in body:
+                    return {"returncode": 3, "output": "Gateway component invalid"}
+                files[name] = body
+                names += (name,)
     except Exception as exc:
         return {"returncode": 4, "output": f"No pude obtener los archivos del SHA: {exc}"}
 
@@ -1228,6 +1236,7 @@ def action_deploy_control_web(args):
         "tar -xzf - -C \"$NEXT\"; "
         "php -l \"$NEXT/index.php\" >/tmp/cv-control-php-lint.txt; "
         "test -s \"$NEXT/app.js\"; test -s \"$NEXT/style.css\"; "
+        + ("".join(f'php -l "$NEXT/{name}"; ' for name in names if name.startswith("gateway-"))) +
         "moved=0; "
         "rollback(){ if [ \"$moved\" = 1 ] && [ ! -d \"$CURRENT\" ] && [ -d \"$BACKUP\" ]; then mv \"$BACKUP\" \"$CURRENT\"; fi; }; "
         "trap rollback EXIT; "
@@ -1238,7 +1247,7 @@ def action_deploy_control_web(args):
         "php -l \"$CURRENT/index.php\"; "
         "grep -q 'Casa Viva Control OS' \"$CURRENT/index.php\"; "
         "printf 'BACKUP=%s\\n' \"$BACKUP\"; "
-        "sha256sum \"$CURRENT/index.php\" \"$CURRENT/app.js\" \"$CURRENT/style.css\""
+        "sha256sum " + " ".join(f'"$CURRENT/{name}"' for name in names)
     )
     try:
         p = subprocess.run(

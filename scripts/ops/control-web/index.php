@@ -47,6 +47,30 @@ if ($action === 'state') {
     }
     wp_send_json_success($state);
 }
+if ($action === 'gateway-status') {
+    require_once __DIR__ . '/gateway-policy.php';
+    $enabled = defined('CV_CONTROL_GATEWAY_READONLY') && CV_CONTROL_GATEWAY_READONLY === true;
+    $authorized = $canRead && is_ssl();
+    $snapshot = [];
+    if ($enabled && $authorized && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+        $raw = @file_get_contents($store . '/snapshot.json', false, null, 0, 2097153);
+        if (is_string($raw) && strlen($raw) <= 2097152) {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) $snapshot = $decoded;
+        }
+        // Infrastructure comes from the same private source as the existing state endpoint.
+        unset($snapshot['infrastructure']);
+        $local = @file_get_contents($store . '/infrastructure.json', false, null, 0, 4097);
+        if (is_string($local) && strlen($local) <= 4096) {
+            $decoded = json_decode($local, true);
+            if (is_array($decoded)) $snapshot['infrastructure'] = $decoded;
+        }
+    }
+    [$code, $result] = cv_gateway_read($enabled, $authorized, (string) ($_SERVER['REQUEST_METHOD'] ?? ''), 'status', $snapshot, time());
+    error_log('cv_gateway_read actor=' . $actorId . ' status=' . $code);
+    if ($code !== 200) wp_send_json_error($result, $code);
+    wp_send_json_success($result);
+}
 if ($action === 'task') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') { wp_send_json_error(['message' => 'Método no permitido.'], 405); }
     if (!wp_verify_nonce((string) ($_SERVER['HTTP_X_CV_NONCE'] ?? ''), 'cv-control')) {

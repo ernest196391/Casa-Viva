@@ -12,7 +12,8 @@ function status_header($status) { throw new RuntimeException('denied', $status);
 function wp_send_json_error($data, $status) { throw new RuntimeException('denied', $status); }
 foreach ([
  [1,true,'state',true,true], [1,true,'task',true,true], [1,true,'decision',true,true],
- [14,true,'state',true,false], [14,true,'',true,false],
+ [14,true,'state',true,false], [14,true,'gateway-status',true,false],
+ [1,true,'gateway-status',true,true], [15,true,'gateway-status',false,false], [1,false,'gateway-status',false,false], [14,true,'',true,false],
  [14,true,'task',false,false], [14,true,'decision',false,false],
  [14,false,'state',false,false], [1,false,'state',false,false],
  [15,true,'state',false,false], [0,false,'state',false,false],
@@ -26,7 +27,7 @@ foreach ([
   throw new RuntimeException("Unexpected access for user $id action $action");
  }
 }
-echo "Control owner access: 11 boundary cases passed\n";
+echo "Control owner access: 15 boundary cases passed\n";
 
 // Exercise the production predicate without booting WordPress.
 $start = strpos($source, 'function cv_control_approval_linked(');
