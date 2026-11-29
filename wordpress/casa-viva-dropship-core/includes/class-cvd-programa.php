@@ -156,16 +156,6 @@ final class CVD_Programa {
 		global $wpdb;
 		$done = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'runs' ) . " WHERE run_date=%s AND kind='diario'", $today ) );
 		if ( ! $done ) { self::run( wp_date( 'Y-m' ), 'diario', 0 ); }
-		$month = wp_date( 'Y-m' );
-		$month_field = '<input type="hidden" name="period" value="' . esc_attr( $month ) . '">';
-		echo '<h2>Ajustes de puntos · ' . esc_html( $month ) . '</h2><p>No crea ventas, comisiones ni fondos. Usa una referencia única y un motivo.</p>';
-		echo $form( 'ajuste_puntos', $month_field . '<label>ID gestora <input name="user" type="number" min="1" required></label> <label>Puntos <input name="points" type="number" min="0.0001" max="100000" step="0.0001" required></label> <label>Referencia <input name="ref" maxlength="80" required></label> <label>Motivo <input name="reason" maxlength="500" required></label> <button class="button">Registrar puntos</button>', '¿Registrar el ajuste de puntos?' ); // phpcs:ignore
-		foreach ( self::point_adjustments( $month ) as $a ) {
-			echo '<p>' . esc_html( $a['ref'] . ' · #' . $a['user'] . ' · ' . self::pts2( $a['points'] ) . ' puntos · ' . $a['reason'] . ' · por #' . $a['by'] . ' · ' . self::local( $a['at'] ) );
-			if ( ! empty( $a['reversed_at'] ) ) { echo esc_html( ' · Revertido por #' . $a['reversed_by'] . ' · ' . $a['reversal_reason'] ); }
-			else { echo ' ' . $form( 'revertir_puntos', $month_field . '<input type="hidden" name="ref" value="' . esc_attr( $a['ref'] ) . '"><label>Motivo de reversión <input name="reason" maxlength="500" required></label> <button class="button">Revertir</button>', '¿Revertir estos puntos?' ); } // phpcs:ignore
-			echo '</p>';
-		}
 		$prev = wp_date( 'Y-m', strtotime( wp_date( 'Y-m-01' ) . ' -1 month' ) );
 		// D79: si el cierre está esperando por alertas sin revisar, se sigue intentando cada noche aunque pase el día 5.
 		if ( ( (int) wp_date( 'j' ) <= 5 || (string) get_option( self::WAIT_OPTION, '' ) === $prev ) && ! self::monthly_run( $prev ) ) {
@@ -1168,6 +1158,16 @@ final class CVD_Programa {
 		$form = static function ( string $do, string $inner, string $confirm = '' ): string {
 			return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin:0 8px 8px 0"' . ( $confirm ? ' onsubmit="return confirm(\'' . esc_js( $confirm ) . '\')"' : '' ) . '><input type="hidden" name="action" value="cvd_programa"><input type="hidden" name="do" value="' . esc_attr( $do ) . '">' . wp_nonce_field( 'cvd_programa', '_wpnonce', true, false ) . $inner . '</form>';
 		};
+		$month = wp_date( 'Y-m' );
+		$month_field = '<input type="hidden" name="period" value="' . esc_attr( $month ) . '">';
+		echo '<h2>Ajustes de puntos · ' . esc_html( $month ) . '</h2><p>No crea ventas, comisiones ni fondos. Usa una referencia única y un motivo.</p>';
+		echo $form( 'ajuste_puntos', $month_field . '<label>ID gestora <input name="user" type="number" min="1" required></label> <label>Puntos <input name="points" type="number" min="0.0001" max="100000" step="0.0001" required></label> <label>Referencia <input name="ref" maxlength="80" required></label> <label>Motivo <input name="reason" maxlength="500" required></label> <button class="button">Registrar puntos</button>', '¿Registrar el ajuste de puntos?' ); // phpcs:ignore
+		foreach ( self::point_adjustments( $month ) as $a ) {
+			echo '<p>' . esc_html( $a['ref'] . ' · #' . $a['user'] . ' · ' . self::pts2( $a['points'] ) . ' puntos · ' . $a['reason'] . ' · por #' . $a['by'] . ' · ' . self::local( $a['at'] ) );
+			if ( ! empty( $a['reversed_at'] ) ) { echo esc_html( ' · Revertido por #' . $a['reversed_by'] . ' · ' . $a['reversal_reason'] ); }
+			else { echo ' ' . $form( 'revertir_puntos', $month_field . '<input type="hidden" name="ref" value="' . esc_attr( $a['ref'] ) . '"><label>Motivo de reversión <input name="reason" maxlength="500" required></label> <button class="button">Revertir</button>', '¿Revertir estos puntos?' ); } // phpcs:ignore
+			echo '</p>';
+		}
 		echo '<h2>Interruptor</h2>' . $form( 'guardar', '<select name="mode">' . implode( '', array_map( static fn( $m ) => '<option value="' . $m . '"' . selected( $mode, $m, false ) . '>' . array( 'sombra' => 'sombra', 'si' => 'sí', 'no' => 'no' )[ $m ] . '</option>', array( 'sombra', 'si', 'no' ) ) ) . '</select> <label>Lo ven en sombra (IDs separados por coma, o «todas»): <input name="ver" value="' . esc_attr( $rep['viewers'] ) . '" size="30"></label> <button class="button button-primary">Guardar</button>', '¿Cambiar el modo del programa?' ); // phpcs:ignore
 		echo '<h2>Calcular</h2>' . $form( 'calcular', '<button class="button">Calcular ahora el mes en curso</button>' ); // phpcs:ignore
 		$prev = wp_date( 'Y-m', strtotime( wp_date( 'Y-m-01' ) . ' -1 month' ) );

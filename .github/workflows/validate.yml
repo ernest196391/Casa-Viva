@@ -31,11 +31,17 @@ jobs:
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-caja-bridge.php
           php artifacts/tests/test-caja-recovery-read-auth.php
 
+      - name: Validar referencia de pagos en efectivo
+        run: |
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-payouts.php
+          php artifacts/tests/test-payout-cash-reference-1129.php
+
       - name: Validar ajustes de puntos del programa de gestoras
         run: |
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-programa.php
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-programa-calc.php
           php artifacts/tests/test-programa-gestoras.php
+          php artifacts/tests/test-programa-nightly-1129.php
 
       - name: Validar lector canónico de pedidos
         run: |

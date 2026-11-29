@@ -104,5 +104,25 @@ check( 'variación omitida', CVD_Order_Lines::photo_url( new WC_Order_Item_Produ
 $order = new WC_Order( array( new WC_Order_Item_Product( 'Cortinero extensible', $negro, 2, 30.0 ) ) );
 check( 'el texto de la línea no cambia', CVD_Order_Lines::texts( $order ), array( '2× Cortinero extensible — 15 USD c/u = 30 USD' ) );
 
+
+require_once dirname( __DIR__, 2 ) . '/wordpress/casa-viva-dropship-core/includes/class-cvd-bot-bridge.php';
+$voucher_lines = new ReflectionMethod( CVD_Bot_Bridge::class, 'verified_item_lines' );
+$voucher_images = new ReflectionMethod( CVD_Bot_Bridge::class, 'images' );
+$mixed = new WC_Order( array(
+ new WC_Order_Item_Product( 'Negro', $negro, 2, 30.0 ),
+ new WC_Order_Item_Product( 'Blanco', $blanco, 1, 12.0 ),
+ new WC_Order_Item_Product( 'Ajena', $negro, 1, 10.0, 99, 21 ),
+) );
+$before = serialize( $mixed );
+$actual_lines = $voucher_lines->invoke( null, $mixed );
+$actual_images = $voucher_images->invoke( null, $mixed );
+check( 'vale conserva precio y cantidad verificados', $actual_lines[0], '2× Negro — 15 USD c/u = 30 USD' );
+check( 'vale avisa si falta foto propia', str_contains( $actual_lines[1], 'Fotografía no verificada' ), true );
+check( 'vale avisa identidad ajena', str_contains( $actual_lines[2], 'Fotografía no verificada' ), true );
+check( 'vale nunca envía foto padre o ajena', $actual_images, array( array( 'url' => 'https://casaviva.company/fotos/621-large.jpg', 'caption' => '2 × Negro' ) ) );
+check( 'lectura del vale no modifica pedido', serialize( $mixed ), $before );
+check( 'vale vacío compatible', $voucher_lines->invoke( null, new WC_Order( array() ) ), array() );
+check( 'imágenes vacías compatibles', $voucher_images->invoke( null, new WC_Order( array() ) ), array() );
+
 echo $fails ? "\n{$fails} de {$runs} pruebas fallaron.\n" : "OK: {$runs} pruebas de la foto de cada producto para la tienda.\n";
 exit( $fails ? 1 : 0 );

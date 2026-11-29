@@ -1,3 +1,27 @@
+# CURRENT — CV-INC-CAT-001 (2026-11-29)
+
+- PR328 retomado sobre main e7b429 conservando334/335. Fotos de variación por IDs y foto propia; avisos Sales/vale y versión del recurso JS renovada. PHP26/26 y Node27/27; consumidor VivaBot3/3. Auditoría READ ONLY:1179 productos no eliminados,292 variantes,19 sin foto propia,0 SKU/padres/adjuntos inválidos;938 líneas,0 identidad inválida,25 sin foto propia actual. No certifica correspondencia visual de todas las fotos. Ver docs/CV_INC_CAT_001_CERTIFICATION_1129.md. Revisión, CI y Guardian antes de instalar cuatro archivos, no Core completo.
+-334 y335 YA INSTALADOS con revisiones y Guardian:79762589… programa,0f6d4830… payouts. VivaBot94/95/96/97 YA INSTALADOS,282/282, WhatsApp reconectado, cinco archivos por manifiesto111ad9c sobre gitHEAD6311a659 intencional. No reset/pull ciego. Ver Registro Maestro7258536003.
+- Ajuste de puntos autorizado realizado con referencia única CV-INC-POINTS-6067-20261129; no repetir. Al corregir costo histórico general, reconciliar antes ese ajuste. Base temporal330 YA APLICADA en NEXO por interfaz y verificada audit2812; precios/pagos preservados. La proyección Woo de gastos no se ha sincronizado automáticamente: se mantiene discrepancia documentada, no recalcular ventas históricas.
+- Bridge333 sigue pendiente revisión independiente/Grok; release0. VivaBot incidencias04/06/08/09/10 abiertas. Auditoría/transcripción privada en curso, sin datos personales en repositorio ni gastos adicionales.
+
+# PREVIOUS — historial de checkpoint
+
+# CURRENT — CV-INC-CASH-REFERENCE-1129 (2026-11-29)
+
+- Base main0e54668a, rama cv01/payout-cash-reference-1129. Historial administrativo exigía referencia bancaria aun en efectivo; transition bloqueaba el mismo caso. Candidato reutiliza view.cash, guarda referencia documental, conserva recogida posterior y reglas financieras. Transferencias/otros mantienen referencia; rechazar no depende de validación HTML del campo. Fuente instalada verificada y base reproducida;45/45 regresiones sintéticas en PHP remoto. Integración previa ampliada, CI/revisión/instalación pendientes. Ver docs/CV_INC_CASH_REFERENCE_1129.md; no ejecutar pagos reales.
+- PR334 integrado0e54668a, revisión independiente sin hallazgos, CI/Guardian posteriores SUCCESS e instalado el29-nov15:05:47Z: programa SHA25679762589d54b3a2984e454e05cc734ad203c0c7f00d4e47faeaa08d4ec8c5d56, respaldo privado/hash, lint y15/15 postinstalación, Woo GET200. Registro Maestro7257824966. No se ejecutó cierre/cálculo/pago real ni cambiaron puntos. Core completo/PR328 no desplegados.
+- VivaBot97 parser multimedia CI2/2SUCCESS, sin instalar; PR94/95/96 REVIEW preservados y puente333 pendiente revisión independiente. Cero gastos, flags preservadas y servicios activos.
+
+# PREVIOUS — historial de checkpoint
+
+# CURRENT — CV-INC-PROGRAMA-1129: cron bloqueado por formulario (2026-11-29)
+
+- Rama cv01/programa-nightly-1129, base mainf8b79ba. nightly() tenía interfaz y llamada a $form no definida antes del cierre mensual; fuente instalada SHA256df6c46e9 coincide con main. Se traslada bloque literal a page() tras definir su helper; permisos/nonce y reglas financieras preservados. No cambiar saldos ni ejecutar cron real.
+- Regresión con métodos reales y dependencias simuladas: fallo reproducido en base,15/15 candidato en PHP remoto por SSH existente, cambio solo en memoria. CI del SHA final/revisión/integración/Guardian/backup siguen pendientes. Ver docs/CV_INC_PROGRAMA_1129.md. Cero costo, sin instalación ni escritura de datos. PR328 catálogo y VivaBot94/95/96/puente333 siguen independientes.
+
+# PREVIOUS — checkpoint de main
+
 # CURRENT — P0 preservar ofertas al editar pedidos (2026-11-21)
 
 ## Infraestructura VPS durante HTTP 402 (2026-11-23)
