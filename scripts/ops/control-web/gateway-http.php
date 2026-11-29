@@ -35,3 +35,46 @@ function cv_gateway_http(array $request, array $config, callable $introspect, ca
         return $out($status,$result);
     } catch (Throwable $e) { return $out(503); }
 }
+
+/** Strict RS256 subset; unsupported Supabase signing algorithms fail closed.
+ * JWKS and live session verifier must come from trusted configured services.
+ */
+function cv_gateway_jwt(string $jwt, array $jwks, array $config, callable $live, int $now): array {
+    $deny=['active'=>false];
+    if (strlen($jwt)>8192) return $deny;
+    $parts=explode('.',$jwt);
+    if(count($parts)!==3) return $deny;
+    $decode=static function(string $v) {
+        if(!preg_match('/^[A-Za-z0-9_-]+$/D',$v)) return false;
+        return base64_decode(strtr($v,'-_','+/'),true);
+    };
+    [$h,$p,$sig]=array_map($decode,$parts);
+    if($h===false||$p===false||$sig===false) return $deny;
+    $header=json_decode($h,true); $claims=json_decode($p,true);
+    if(!is_array($header)||!is_array($claims)||($header['alg']??null)!=='RS256'||!is_string($header['kid']??null)||isset($header['crit'])||isset($header['jku'])||isset($header['jwk'])||isset($header['x5u'])) return $deny;
+    $keys=array_values(array_filter($jwks['keys']??[],static fn($k)=>is_array($k)&&($k['kid']??null)===$header['kid']));
+    if(count($keys)!==1) return $deny;
+    $k=$keys[0];
+    if(($k['kty']??null)!=='RSA'||($k['alg']??'RS256')!=='RS256'||($k['use']??'sig')!=='sig'||!is_string($k['n']??null)||!is_string($k['e']??null)) return $deny;
+    $n=$decode($k['n']); $e=$decode($k['e']);
+    if($n===false||$e===false||strlen($n)<256||strlen($n)>512||strlen($e)>4||$e==='') return $deny;
+    $der=static function(int $tag,string $v):string {
+        $l=strlen($v); $len=$l<128?chr($l):($l<256?"\x81".chr($l):"\x82".pack('n',$l));
+        return chr($tag).$len.$v;
+    };
+    $integer=static function(string $v)use($der):string {
+        $v=ltrim($v,"\0"); if($v==='')$v="\0";
+        return $der(2,(ord($v[0])&128?"\0":"").$v);
+    };
+    $rsa=$der(48,$integer($n).$integer($e));
+    $spki=$der(48,hex2bin('300d06092a864886f70d0101010500').$der(3,"\0".$rsa));
+    $pem="-----BEGIN PUBLIC KEY-----\n".chunk_split(base64_encode($spki),64,"\n")."-----END PUBLIC KEY-----\n";
+    if(openssl_verify($parts[0].'.'.$parts[1],$sig,$pem,OPENSSL_ALGO_SHA256)!==1) return $deny;
+    foreach(['issuer','resource','client_id'] as $field) if(!is_string($config[$field]??null)||$config[$field]==='')return $deny;
+    if(($claims['iss']??null)!==$config['issuer']||($claims['aud']??null)!==$config['resource']||($claims['client_id']??null)!==$config['client_id']||!is_int($claims['exp']??null)||$claims['exp']<=$now||!is_string($claims['sub']??null)||!is_string($claims['session_id']??null)||!is_string($claims['scope']??null)||!in_array('cv.status.read',explode(' ',$claims['scope']),true))return $deny;
+    if(isset($claims['nbf'])&&(!is_int($claims['nbf'])||$claims['nbf']>$now))return $deny;
+    $owners=$config['owners']??[];
+    if(!is_array($owners)||!isset($owners[$claims['sub']])||!is_int($owners[$claims['sub']])||$owners[$claims['sub']]<=0)return $deny;
+    if($live($claims['sub'],$claims['session_id'],$config['client_id'],$owners[$claims['sub']])!==true)return $deny;
+    return array_merge($claims,['active'=>true]);
+}
