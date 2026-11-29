@@ -119,6 +119,7 @@ function render(data){
  if(!data.decisions.length)empty($('decisions-list'),data.approval_complete?'No hay aprobaciones formales pendientes en esta consulta.':'No se puede certificar la lista de aprobaciones.');
  $('approval-integrity').textContent=data.approval_complete?'Consulta de aprobaciones dentro del límite comprobado.':'Auditoría incompleta: no se habilitan decisiones web.';
  renderOperationalViews(data);
+ renderHoy(data);
  renderTasks();
  const l=Array.isArray(data.lennys)?data.lennys:[];$('lennys-list').replaceChildren(...l.map(lennysCard));
  if(!l.length)empty($('lennys-list'),'No hay mensajes anteriores en esta muestra.');
@@ -130,13 +131,13 @@ function render(data){
 $('system-badge').textContent=infraStale?'Sin estado reciente':sys.ok?'Procesos operativos':'Revisar conexión';
  $('system-badge').classList.toggle('bad',infraStale||!sys.ok);
  const labels={online:'En ejecución',stale:'Sin estado reciente',active:'Activo',offline:'Desconectado',stopped:'Detenido',inactive:'Inactivo'};
- const rows=[['Receptor VivaBot',sys.receiver?.status],['VivaBot principal',sys.vivabot?.status],['Puente de operaciones',sys.bridge?.status],['Sincronización del panel',stale?'stale':data.system?.control_sync?.status]];
+ const rows=[['Receptor VivaBot',sys.receiver?.status],['VivaBot principal',sys.vivabot?.status],['Puente de operaciones',sys.bridge?.status],['Sincronización del panel',stale?'stale':syncStatus(data)]];
  $('system-grid').replaceChildren(...rows.map(([name,status])=>{const a=el('article','', 'system-card');a.append(el('small',name),el('strong',(infraStale?'Sin estado reciente':labels[status])||'Sin comprobar'));return a;}));
  const act=Array.isArray(data.activity)?data.activity:[];$('activity-list').replaceChildren(...act.map(activityCard));
  if(state.pending){
   const task=(data.tasks||[]).find(x=>x.request_id===state.pending.id);
-  if(task){$('task-feedback').textContent='Solicitud #'+task.id+' · '+(statusLabel[task.status]||'Recibida')+'. '+(closed.has(task.status)?'Resultado disponible abajo.':'Puedes seguir su estado abajo.');if(closed.has(task.status))state.pending=null;}
-  else $('task-feedback').textContent='Solicitud recibida. Esperando que la cola asigne su número; no hace falta enviarla otra vez.';
+  if(task){setTaskFeedback('Solicitud #'+task.id+' · '+(statusLabel[task.status]||'Recibida')+'. '+(closed.has(task.status)?'Resultado disponible abajo.':'Puedes seguir su estado abajo.'));if(closed.has(task.status))state.pending=null;}
+  else setTaskFeedback('Solicitud recibida. Esperando que la cola asigne su número; no hace falta enviarla otra vez.');
  }
 }
 let loading=false,readFailures=0;
@@ -167,15 +168,90 @@ $('decisions-list').addEventListener('click',async e=>{
  try{const r=await fetch('./?action=decision',{method:'POST',headers:{'Content-Type':'application/json','X-CV-Nonce':document.querySelector('meta[name=cv-nonce]').content},body:JSON.stringify({approval_id:approval,decision})});const b=await r.json();if(!r.ok||!b.success)throw Error(b.data?.message||'No se pudo guardar la decisión.');feedback.textContent='Decisión recibida. Esperando confirmación del registro; no implica un despliegue.';setTimeout(refresh,12000);}
  catch(err){feedback.textContent=err.message;card.querySelectorAll('[data-decision]').forEach(x=>x.disabled=false);}
 });
-$('task-form').addEventListener('submit',async e=>{
- e.preventDefault();const buttons=[$('task-form').querySelector('button'),...document.querySelectorAll('[data-query]')];buttons.forEach(b=>b.disabled=true);$('task-feedback').textContent='Enviando solicitud…';
- try{const r=await fetch('./?action=task',{method:'POST',headers:{'Content-Type':'application/json','X-CV-Nonce':document.querySelector('meta[name=cv-nonce]').content},body:JSON.stringify({text:$('task-text').value})});const b=await r.json();if(!r.ok||!b.success)throw Error(b.data?.message||'No se pudo guardar.');state.pending={id:b.data.id};$('task-feedback').textContent='Solicitud recibida. Asignando número…';$('task-text').value='';$('task-search').value='';showTab('work');setFilter('new');refresh();setTimeout(refresh,4000);setTimeout(refresh,12000);}
- catch(err){$('task-feedback').textContent=err instanceof TypeError?'No pude confirmar la recepción. Pulsa Actualizar y revisa la lista antes de reenviar.':err.message;}
- finally{buttons.forEach(b=>b.disabled=false);}
-});
+// Envío único y compartido (asistente, consultas rápidas y HOY): una sola petición en vuelo,
+// el texto se conserva hasta que el servidor confirma la recepción y el resultado queda visible.
+let taskInFlight=false;
+function setTaskFeedback(msg){['task-feedback','hoy-feedback'].forEach(id=>{const n=$(id);if(n)n.textContent=msg;});}
+function taskButtons(){return[$('task-form')?.querySelector('button[type=submit]'),$('hoy-form')?.querySelector('button[type=submit]'),...document.querySelectorAll('[data-query]')].filter(Boolean);}
+async function submitTask(text,origin){
+ if(taskInFlight||!canWrite)return false;
+ const input=$(origin==='hoy'?'hoy-text':'task-text');
+ taskInFlight=true;const buttons=taskButtons();buttons.forEach(b=>b.disabled=true);setTaskFeedback('Enviando solicitud…');
+ let confirmed=false;
+ try{
+  const r=await fetch('./?action=task',{method:'POST',headers:{'Content-Type':'application/json','X-CV-Nonce':document.querySelector('meta[name=cv-nonce]').content},body:JSON.stringify({text})});
+  const b=await r.json();if(!r.ok||!b.success)throw Error(b.data?.message||'No se pudo guardar.');
+  confirmed=true;state.pending={id:b.data.id};
+  // Conservar texto nuevo escrito durante la espera y el borrador del otro formulario.
+  if(input?.value===text)input.value='';$('task-search').value='';
+  setTaskFeedback('Solicitud recibida. Asignando número…');
+  if(origin!=='hoy'){showTab('work');setFilter('new');}
+  refresh();setTimeout(refresh,4000);setTimeout(refresh,12000);
+ }catch(err){setTaskFeedback(err instanceof TypeError?'No pude confirmar la recepción. Tu texto sigue aquí. Pulsa Actualizar y revisa la lista antes de reenviar.':err.message+' Tu texto sigue aquí.');}
+ finally{taskInFlight=false;buttons.forEach(b=>b.disabled=false);}
+ return confirmed;
+}
+$('task-form').addEventListener('submit',e=>{e.preventDefault();submitTask($('task-text').value,'assistant');});
 document.querySelectorAll('[data-group]').forEach(b=>b.addEventListener('click',()=>{const first=document.querySelector('[data-nav-group="'+b.dataset.group+'"] [data-tab]');if(first)showTab(first.dataset.tab);}));
 function toggleAssistant(open){$('assistant-panel').hidden=!open;document.querySelectorAll('.cv-assistant-toggle').forEach(b=>b.setAttribute('aria-expanded',String(open)));if(open){$('assistant-panel').scrollIntoView({block:'nearest'});if(canWrite)$('task-text').focus();}}
 document.querySelectorAll('.cv-assistant-toggle').forEach(b=>b.addEventListener('click',()=>toggleAssistant($('assistant-panel').hidden)));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('assistant-panel').hidden)toggleAssistant(false);});
-showTab('home');refresh();setInterval(refresh,15000);
+// CV-MOBILE-001 · Pantalla HOY: resumen móvil con los mismos datos de ?action=state.
+const STALE_MS=180000;
+function hoyAge(at){
+ const t=Date.parse(at);if(!Number.isFinite(t))return 'Sin fecha verificable';
+ const m=Math.max(0,Math.round((Date.now()-t)/60000));
+ return m<1?'hace menos de 1 min':m<60?'hace '+m+' min':m<1440?'hace '+Math.round(m/60)+' h':'hace '+Math.round(m/1440)+' d';
+}
+function hoyRow(title,detail,cls=''){const a=el('article','','hoy-row '+cls);a.append(el('strong',title));if(detail)a.append(el('span',detail));return a;}
+function hoyFill(id,rows,emptyText){const t=$(id);if(rows.length)t.replaceChildren(...rows);else empty(t,emptyText);}
+function firstLine(v,max=180){const s=String(v||'').split('\n').find(x=>x.trim())||'';return s.length>max?s.slice(0,max-1)+'…':s;}
+function updateHoyFreshness(){
+ const at=state.data?.at;const stale=!at||!Number.isFinite(Date.parse(at))||Date.now()-Date.parse(at)>STALE_MS;
+ const age=$('hoy-age'),banner=$('hoy-stale');if(!age||!banner)return;
+ age.textContent=at?'Estado '+hoyAge(at):'Sin estado recibido';age.classList.toggle('bad',stale);
+ banner.hidden=!stale;
+ if(stale)banner.textContent=at?'Información desactualizada: el último estado verificado es de '+stamp(at)+' ('+hoyAge(at)+'). No tomes decisiones con estos datos sin actualizar.':'Todavía no hay un estado verificado.';
+}
+function syncStatus(data){
+ // 'stale' = sin evidencia vigente propia. Solo cuenta control_sync.at (no infrastructure.at ni data.at del VPS).
+ const own=data?.system?.control_sync;
+ if(!own||typeof own.status!=='string'||!own.status)return undefined;
+ return fresh(own.at)&&fresh(data.at)?own.status:'stale';
+}
+function renderHoy(data){
+ const tasks=Array.isArray(data.tasks)?data.tasks:[];
+ const local=data.infrastructure;const useLocal=fresh(local?.at)&&Date.parse(local.at)>Date.parse(data.at);
+ const sys=useLocal?local:(data.system||{});const stale=!fresh(data.at)&&!useLocal;
+ const names={online:'En ejecución',active:'Activo',stopped:'Detenido',inactive:'Inactivo',failed:'Falló',offline:'Desconectado'};
+ const good=new Set(['online','active']);
+ const services=[['VivaBot',sys.vivabot?.status],['Receptor',sys.receiver?.status],['Puente',sys.bridge?.status],['Sincronización',syncStatus(data)]];
+ $('hoy-services').replaceChildren(...services.map(([n,st])=>{
+  // La sincronización se evalúa con su propia evidencia; los diagnósticos recientes del VPS no la validan.
+  const own=n==='Sincronización';const old=own?st==='stale':stale;
+  const a=el('article','','hoy-service '+(old?'unknown':good.has(st)?'ok':st?'bad':'unknown'));
+  a.append(el('small',n),el('strong',old?'Sin estado reciente':names[st]||'Sin comprobar'));return a;}));
+ const running=tasks.filter(x=>['running','verifying','waiting_ai'].includes(x.status)).sort((a,b)=>Date.parse(b.created_at||b.at)-Date.parse(a.created_at||a.at)).slice(0,5);
+ hoyFill('hoy-running',running.map(x=>hoyRow('#'+x.id+' · '+(x.title||'Tarea'),(statusLabel[x.status]||x.status)+(x.executor?' · '+x.executor:''))),data.pending_complete===true?'No hay tareas en ejecución.':'Muestra parcial: no se puede certificar que no haya tareas en ejecución.');
+ const findings=Array.isArray(data.findings)?data.findings:null;
+ hoyFill('hoy-incidents',(findings||[]).slice(0,3).map(x=>hoyRow(x.title||'Incidencia',String(x.priority||'Sin prioridad'),'warn')),findings?'Sin incidencias en la muestra recibida.':'Fuente de incidencias no disponible.');
+ const decisions=Array.isArray(data.decisions)?data.decisions:[];
+ hoyFill('hoy-approvals',decisions.slice(0,3).map(x=>hoyRow('Tarea #'+(x.task_id||'—')+' · '+(x.title||'Decisión'),'Requiere decisión','warn')),data.approval_complete===true?'No hay aprobaciones pendientes.':'No se puede certificar la lista de aprobaciones.');
+ const results=tasks.filter(x=>['done','failed'].includes(x.status)).sort((a,b)=>Date.parse(b.updated_at||b.created_at||b.at)-Date.parse(a.updated_at||a.created_at||a.at)).slice(0,5);
+ hoyFill('hoy-results',results.map(x=>hoyRow('#'+x.id+' · '+(x.title||'Tarea')+' · '+(statusLabel[x.status]||x.status),[x.executor,firstLine(x.summary||x.detail)].filter(Boolean).join(' · '),x.status==='failed'?'bad':'')),'Sin resultados recientes en la muestra.');
+ updateHoyFreshness();
+}
+document.querySelectorAll('[data-tab-link]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tabLink)));
+$('hoy-form')?.addEventListener('submit',e=>{
+ // Misma cola y mismo endpoint (?action=task); el texto de HOY no se borra hasta confirmar recepción.
+ e.preventDefault();submitTask($('hoy-text').value,'hoy');
+});
+// Actualización automática: cada 15 s solo con la pantalla visible; al volver o recuperar red, al momento.
+function autoRefresh(){if(!document.hidden&&navigator.onLine!==false)refresh();}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){autoRefresh();updateHoyFreshness();}});
+window.addEventListener('online',autoRefresh);
+window.addEventListener('offline',()=>{$('freshness').textContent='Sin conexión · último estado '+(state.data?stamp(state.data.at):'no recibido');$('connection').classList.add('bad');updateHoyFreshness();});
+// PWA: el service worker solo guarda style.css y app.js; nunca datos ni páginas autenticadas.
+if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',()=>{navigator.serviceWorker.register('./?action=pwa-sw',{scope:'./'}).catch(()=>{});});}
+showTab('home');refresh();setInterval(autoRefresh,15000);setInterval(updateHoyFreshness,30000);
 

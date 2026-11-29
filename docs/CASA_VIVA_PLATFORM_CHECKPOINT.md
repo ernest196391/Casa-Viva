@@ -1,4 +1,17 @@
-# CURRENT — P0 preservar ofertas al editar pedidos (2026-11-21)
+# CURRENT — CV-MOBILE-001 Control OS instalable en Android (2026-11-28)
+
+## CV-MOBILE-001 — PWA y pantalla HOY (PR #332)
+
+- Revisión Work sobre `8693aa0`: CI remoto 3/3 SUCCESS; 46 comprobaciones SW y 25 HOY locales aprobadas. Hallazgo corregido: una confirmación anterior podía borrar texto nuevo escrito durante el POST y el borrador del otro formulario. Se limpia únicamente el origen si conserva exactamente el texto enviado; cuatro aserciones nuevas de regresión (HOY total 29). Sin despliegue ni cambios de autorización.
+- Límite pendiente de certificación: la guarda en vuelo no es idempotencia durable tras respuesta perdida. El endpoint genera un ID nuevo en cada POST. No certificar exactamente una tarea hasta reconciliar un request_id persistente con el journal existente. Redmi 9A real y PC apagada siguen pendientes.
+
+- Base `main` `f8b79ba30743b3d4e500c407ac9bf390993b64ae`. Rama `cv-mobile-001-pwa`. Estado: implementado, en revisión; **no desplegado**. Reserva y informe en el Registro Maestro (#7248124314, #7248178628).
+- Alcance: manifest, iconos PNG, service worker y pantalla HOY dentro de `scripts/ops/control-web/{index.php,app.js,style.css}`, los tres archivos que ya copia `deploy_control_web`. Sin otra app, base de datos, autenticación, puente ni Gateway. El service worker solo guarda `style.css` y `app.js`; nunca `?action=`, JSON ni páginas autenticadas.
+- Validación: `control-pwa.test.php`, `control-pwa-sw.test.mjs` y `control-pwa-hoy.test.mjs` (envío único con texto conservado y error visible; Sincronización con evidencia propia) en el job `validate`. Chrome 360×800 con datos sintéticos: instalable, caché solo del shell.
+- Pendiente: revisión independiente, certificación de Engineering Guardian, despliegue con `deploy_control_web` y SHA aprobado, prueba en un Redmi 9A real.
+- Reversión: no desplegado; basta cerrar el PR. Tras un despliegue, restaurar los tres archivos desde el respaldo que crea `deploy_control_web`.
+
+# PREVIOUS — P0 preservar ofertas al editar pedidos (2026-11-21)
 
 ## Infraestructura VPS durante HTTP 402 (2026-11-23)
 
