@@ -12,6 +12,7 @@ import re
 import stat
 import subprocess
 import time
+import tempfile
 import urllib.request
 
 REPO = 'ernest196391/casa-viva-centro-control'
@@ -71,12 +72,14 @@ def command(comment, now):
             fields = fields | {'product'}
             if not valid_product(data.get('product')):
                 return None
-        if set(data) != fields or action not in ('health', 'dispatch_preflight', 'agent_inventory', 'db_snapshot', 'receiver_contract', 'receiver_classification', 'urgent_triage', 'order_lookup', 'wa_catalog_case', 'release_apply', 'local_sql_reconcile', 'wa_incident_digest', 'guardian_runtime_evidence') or not isinstance(data['nonce'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', data['nonce']):
+        if set(data) != fields or action not in ('health', 'dispatch_preflight', 'agent_inventory', 'db_snapshot', 'receiver_contract', 'receiver_classification', 'urgent_triage', 'order_lookup', 'wa_catalog_case', 'release_apply', 'local_sql_reconcile', 'wa_incident_digest', 'guardian_runtime_evidence', 'hermes_probe_card', 'hermes_offline_tests', 'hermes_dialog_tests', 'hermes_fin_contract', 'hermes_caja_probe', 'hermes_crm_writer_audit', 'hermes_crm_sync_status') or not isinstance(data['nonce'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', data['nonce']):
             return None
         if action == 'release_apply' and (not isinstance(data['sha'], str) or not re.fullmatch(r'[0-9a-f]{40}', data['sha'])):
             return None
         created, expires = timestamp(comment['created_at']), timestamp(data['expires_at'])
         if not created <= now < expires <= created + 1800:
+            return None
+        if action in ('hermes_probe_card', 'hermes_offline_tests', 'hermes_dialog_tests', 'hermes_fin_contract', 'hermes_caja_probe', 'hermes_crm_writer_audit', 'hermes_crm_sync_status') and expires > created + 600:
             return None
         return data
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -765,9 +768,290 @@ def local_sql_reconcile():
         return {'ok': False, 'reason': 'local_sql_reconcile_unavailable'}
 
 
+def hermes_probe_card(data, now):
+    """Fixed blocked card; never dispatch. Return only allowlisted metadata."""
+    failure = {'ok': False, 'reason': 'hermes_probe_unavailable'}
+    try:
+        if data.get('action') != 'hermes_probe_card' or set(data) != {'action', 'nonce', 'expires_at'}:
+            return failure
+        nonce = data['nonce']
+        if not isinstance(nonce, str) or not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', nonce):
+            return failure
+        if not 0 < timestamp(data['expires_at']) - now <= 600:
+            return failure
+        argv = ['/usr/bin/sudo', '-n', '-u', 'hermes', '-H', '--',
+                '/home/hermes/.local/bin/hermes', 'kanban', '--board', 'default',
+                'create', 'CV bridge connectivity probe', '--body',
+                'Inert connectivity test. Keep blocked. Do not dispatch.',
+                '--assignee', 'default', '--workspace', 'scratch',
+                '--initial-status', 'blocked', '--idempotency-key', 'cv-probe-' + nonce,
+                '--max-runtime', '90s', '--max-retries', '1',
+                '--completion-contract', 'local-only', '--json']
+        result = subprocess.run(argv, cwd='/home/hermes', env={'PATH': '/usr/bin:/bin', 'HOME': '/root'},
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=20, check=False)
+        if result.returncode != 0 or len(result.stdout) > 16384:
+            return failure
+        card = json.loads(result.stdout)
+        if not isinstance(card, dict) or not isinstance(card.get('id'), str) or not re.fullmatch(r't_[0-9a-f]{8}', card['id']):
+            return failure
+        if any(card.get(k) != v for k, v in {'title': 'CV bridge connectivity probe',
+                'body': 'Inert connectivity test. Keep blocked. Do not dispatch.',
+                'assignee': 'default', 'status': 'blocked', 'workspace_kind': 'scratch',
+                'max_runtime_seconds': 90, 'max_retries': 1, 'completion_contract': 'local-only'}.items()):
+            return failure
+        if any(k not in card or card[k] is not None for k in ('started_at', 'session_id', 'result')):
+            return failure
+        return {'ok': True, 'card_id': card['id'], 'status': 'blocked'}
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, subprocess.TimeoutExpired):
+        return failure
+
+
+OFFLINE_COMMIT = '2478a5a7cd8b82c1b0a9dbe8ff2fb46189cd7649'
+OFFLINE_FILES = ('test/helpers/cv-fin-receiver.mjs', 'test/helpers/cv-fin-summary.mjs',
+                 'test/cv-fin-receiver.test.mjs', 'test/cv-fin-summary.test.mjs')
+
+
+DIALOG_COMMIT = 'd0720b0d4fd5b2ce1006f5ed3d20786d4565f852'
+DIALOG_FILES = ('test/helpers/cv-bot-dialog.mjs', 'test/cv-bot-dialog.test.mjs')
+
+
+def hermes_offline_tests(data, now):
+    """Fixed local revision, no fetch, no model, no raw output."""
+    failure = {'ok': False, 'reason': 'offline_tests_failed'}
+    try:
+        if set(data) != {'action', 'nonce', 'expires_at'} or data['action'] not in ('hermes_offline_tests', 'hermes_dialog_tests'):
+            return failure
+        if not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', data['nonce']) or not 0 < timestamp(data['expires_at']) - now <= 600:
+            return failure
+        commit, files, expected = (DIALOG_COMMIT, DIALOG_FILES, 14) if data['action'] == 'hermes_dialog_tests' else (OFFLINE_COMMIT, OFFLINE_FILES, 17)
+        env = {'PATH': '/usr/bin:/bin', 'HOME': '/root', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0'}
+        with tempfile.TemporaryDirectory(prefix='cv-offline-', dir='/var/tmp') as tmp:
+            stage = Path(tmp)
+            for name in files:
+                r = subprocess.run(['/usr/bin/git', '--no-replace-objects', '-C', '/root/vivabot', 'show', commit + ':' + name],
+                                   env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+                if r.returncode or not 0 < len(r.stdout) <= 65536:
+                    return failure
+                dest = stage / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(r.stdout)
+                dest.chmod(0o444)
+            for directory in (stage, stage / 'test', stage / 'test/helpers'):
+                directory.chmod(0o755)
+            argv = ['/usr/bin/systemd-run', '--wait', '--pipe', '--collect', '--quiet',
+                    '-p', 'DynamicUser=yes', '-p', 'PrivateNetwork=yes',
+                    '-p', 'ProtectSystem=strict', '-p', 'ProtectHome=yes',
+                    '-p', 'PrivateTmp=yes', '-p', 'NoNewPrivileges=yes',
+                    '-p', 'RestrictAddressFamilies=AF_UNIX', '-p', 'MemoryMax=256M',
+                    '-p', 'CPUQuota=50%', '-p', 'TasksMax=32', '-p', 'RuntimeMaxSec=30',
+                    # Mask sensitive sockets individually: masking all /run breaks systemd namespaces.
+                    '-p', 'InaccessiblePaths=/var/lib /var/log /srv /mnt /media -/run/systemd/private -/run/dbus -/run/docker.sock -/run/containerd -/run/user -/run/redis -/run/postgresql',
+                    '-p', 'SystemCallFilter=~connect',
+                    '-p', 'SystemCallErrorNumber=EPERM',
+                    '-p', 'BindReadOnlyPaths=' + tmp + ':/opt/cv-offline-tests',
+                    '/usr/bin/node', '--test', '--test-reporter=tap',
+                    *('/opt/cv-offline-tests/' + name for name in files if name.endswith('.test.mjs'))]
+            result = subprocess.run(argv, env={'PATH': '/usr/bin:/bin', 'HOME': '/root'},
+                                    stdin=subprocess.DEVNULL, capture_output=True, timeout=45)
+            if result.returncode or len(result.stdout) > 65536:
+                return failure
+            out = result.stdout.decode('utf-8', errors='strict')
+            for line in (f'# tests {expected}', f'# pass {expected}', '# fail 0', '# skipped 0', '# cancelled 0', '# todo 0'):
+                if out.splitlines().count(line) != 1:
+                    return failure
+            return {'ok': True, 'commit': commit, 'tests': expected, 'passed': expected, 'failed': 0}
+    except (OSError, ValueError, TypeError, KeyError, subprocess.TimeoutExpired):
+        return failure
+
+
+FIN_SOURCE = Path('/root/backups/nexo-recovery/receiver/operational-queries.mjs')
+FIN_RENDERER = Path('/root/vivabot/src/gestora-payout-status-rules.js')
+
+
+def hermes_fin_contract():
+    """Static indicators only; never import modules, query Core or return source."""
+    result = {}
+    for label, path, patterns in (
+        ('operations', FIN_SOURCE, {'partners_route': '/partners', 'orders_route': '/gestora/orders',
+          'payout_notice_route': '/payout-avisos', 'finance_handler': 'financeAnswer',
+          'cash_close_marker': 'cashclose', 'currency_marker': '_cvd_commission_currency'}),
+        ('renderer', FIN_RENDERER, {'summary_handler': 'commissionSummaryText',
+          'usd_literal': ' USD', 'number_coercion_marker': 'Number('}),
+    ):
+        try:
+            # Source code may be world-readable; require root-owned regular file, no symlink or group/other writes.
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as f:
+                info = os.fstat(f.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                    raise ValueError('unsafe source')
+                raw = f.read(262145)
+                if len(raw) > 262144:
+                    raise ValueError('oversized source')
+            source = raw.decode('utf-8')
+            result[label] = {'sha256': hashlib.sha256(raw).hexdigest(),
+                             'markers': {k: v in source for k, v in patterns.items()}}
+        except (OSError, ValueError):
+            return {'ok': False, 'reason': 'finance_source_unavailable'}
+    return {'ok': True, 'scope': 'static_only', **result}
+
+
+
+# Fixed unauthenticated probes. No response bodies, redirects, proxies or credentials.
+CAJA_PROBES = (
+    ('render', 'https://ernesto-rondon-nexo.onrender.com/api/business/caja-recovery', 'POST'),
+    ('core', 'https://casaviva.company/wp-json/casa-viva/v1/panel/caja/recovery-orders', 'GET'),
+)
+
+
+def hermes_caja_probe():
+    import urllib.error
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    result = {}
+    for label, url, method in CAJA_PROBES:
+        request = urllib.request.Request(url, method=method,
+            data=b'{"action":"list"}' if method == 'POST' else None,
+            headers={'Content-Type': 'application/json', 'User-Agent': 'CasaViva-diagnostic'})
+        try:
+            with opener.open(request, timeout=8) as response:
+                status = response.status
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+            exc.close()
+        except (OSError, ValueError):
+            result[label] = {'status': None, 'category': 'transport_error'}
+            continue
+        if type(status) is not int or not 100 <= status <= 599:
+            result[label] = {'status': None, 'category': 'invalid_status'}
+            continue
+        category = ('unexpected_public_success' if 200 <= status < 300 else
+                    'auth_required' if status in (401, 403) else
+                    'payment_required' if status == 402 else
+                    'rate_limited' if status == 429 else
+                    'unavailable' if status >= 500 else
+                    'redirect_blocked' if 300 <= status < 400 else 'other_http')
+        result[label] = {'status': status, 'category': category}
+    return {'ok': all(v['category'] == 'auth_required' for v in result.values()),
+            'scope': 'unauthenticated_only', **result}
+
+
+CRM_RECEIVER = Path('/root/backups/nexo-recovery/receiver')
+CRM_ORIGINAL = Path('/root/vivabot/src')
+CRM_MARKERS = {'wa_table': 'crm_wa_messages', 'supabase': 'supabase',
+               'upsert': 'upsert', 'message_event': 'messages.upsert',
+               'rest_api': '/rest/v1/', 'insert': 'insert'}
+
+
+def hermes_crm_writer_audit():
+    """Bounded static scan; independent per-root status, never source or arbitrary filenames."""
+    result = {}
+    for label, root in (('receiver', CRM_RECEIVER), ('original', CRM_ORIGINAL)):
+        try:
+            st = root.lstat()
+            if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:
+                result[label] = {'ok': False, 'reason': 'unsafe_directory'}
+                continue
+            candidates = []
+            with os.scandir(root) as entries:
+                for i, entry in enumerate(entries):
+                    if i >= 2048:
+                        raise ValueError('directory_limit')
+                    if re.fullmatch(r'[A-Za-z0-9_-]{1,80}\.(?:mjs|js|cjs)', entry.name):
+                        candidates.append(entry.name)
+            if len(candidates) > 256:
+                raise ValueError('source_limit')
+            hits = {k: 0 for k in CRM_MARKERS}
+            skipped = 0
+            writer_candidates = 0
+            known_writers = {}
+            for name in sorted(candidates):
+                try:
+                    fd = os.open(root / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    with os.fdopen(fd, 'rb') as f:
+                        st = os.fstat(f.fileno())
+                        if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:
+                            raise ValueError('unsafe source')
+                        raw = f.read(262145)
+                        if len(raw) > 262144:
+                            raise ValueError('source limit')
+                    source = raw.decode('utf-8').lower()
+                    writer = 'crm_wa_messages' in source and any(x in source for x in ('upsert', 'insert', '/rest/v1/'))
+                    writer_candidates += int(writer)
+                    if name in ('receiver.mjs', 'index.js', 'crm.js', 'supabase.js', 'recovery-replies.mjs', 'operational-queries.mjs', 'reconcile-dispatch.mjs'):
+                        known_writers[name] = {'writer_marker': writer, 'supabase_marker': 'supabase' in source}
+                    for key, marker in CRM_MARKERS.items():
+                        hits[key] += int(marker in source)
+                except (OSError, ValueError):
+                    skipped += 1
+            result[label] = {'ok': True, 'files': len(candidates), 'skipped': skipped,
+                'marker_counts': hits, 'writer_candidates': writer_candidates, 'known_sources': known_writers}
+        except FileNotFoundError:
+            result[label] = {'ok': False, 'reason': 'directory_missing'}
+        except PermissionError:
+            result[label] = {'ok': False, 'reason': 'directory_permission'}
+        except ValueError as exc:
+            result[label] = {'ok': False, 'reason': str(exc) if str(exc) in ('directory_limit', 'source_limit') else 'directory_invalid'}
+        except OSError:
+            result[label] = {'ok': False, 'reason': 'directory_unavailable'}
+    return {'ok': all(v['ok'] for v in result.values()), 'scope': 'static_nonrecursive', **result}
+
+
+CRM_SYNC_SQL = """BEGIN READ ONLY;
+SET LOCAL statement_timeout='5s';
+SET LOCAL TIME ZONE 'UTC';
+SELECT json_build_object(
+ 'tenant_matches',(SELECT count(*) FROM public.crm_businesses WHERE slug='casa-viva'),
+ 'messages',count(*),
+ 'since_cut',count(*) FILTER (WHERE w.sent_at > '2026-11-19T22:43:06Z'::timestamptz),
+ 'latest',to_char(max(w.sent_at),'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+ FROM public.crm_wa_messages w JOIN public.crm_businesses b ON b.id=w.business_id
+ WHERE b.slug='casa-viva';
+COMMIT;"""
+
+
+def hermes_crm_sync_status():
+    """Reuse local recovery database read-only; never return IDs or messages."""
+    failure = {'ok': False, 'reason': 'local_sync_unavailable'}
+    try:
+        p = subprocess.run(['/usr/bin/docker','exec','-u','postgres','vivabot-recovery-db',
+            'psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-d','postgres','-c',CRM_SYNC_SQL],
+            env={'PATH':'/usr/bin:/bin','HOME':'/root'}, stdin=subprocess.DEVNULL,
+            capture_output=True,timeout=15,check=False)
+        if p.returncode or len(p.stdout)>1024:
+            return failure
+        d=json.loads(p.stdout)
+        if not isinstance(d,dict) or set(d)!={'tenant_matches','messages','since_cut','latest'}:
+            return failure
+        if type(d['tenant_matches']) is not int or d['tenant_matches']!=1:
+            return failure
+        if any(type(d[k]) is not int or not 0<=d[k]<=10**12 for k in ('messages','since_cut')):
+            return failure
+        if d['since_cut']>d['messages'] or (d['messages']==0)!=(d['latest'] is None):
+            return failure
+        if d['latest'] is not None:
+            if not isinstance(d['latest'],str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z',d['latest']):
+                return failure
+            latest = timestamp(d['latest'])
+            if (d['since_cut'] > 0) != (latest > timestamp('2026-11-19T22:43:06Z')):
+                return failure
+        return {'ok':True,'scope':'local_recovery_db','messages':d['messages'],
+                'since_cut':d['since_cut'],'latest':d['latest']}
+    except (OSError,ValueError,TypeError,subprocess.SubprocessError):
+        return failure
+
+
 class Contingency:
     def __init__(self, env, health, directory=Path('/var/lib/cv-ops-bridge-contingency'), api=github_api, clock=time.time):
         self.cfg = config(env)
+        self.diagnostics_enabled = {action for action, flag in (
+            ('hermes_caja_probe', 'CV_GITHUB_HERMES_CAJA_PROBE_ENABLED'),
+            ('hermes_crm_writer_audit', 'CV_GITHUB_HERMES_CRM_WRITER_ENABLED'),
+            ('hermes_crm_sync_status', 'CV_GITHUB_HERMES_CRM_SYNC_ENABLED'),
+        ) if env.get(flag) == '1'}
+        self.hermes_dialog_enabled = env.get('CV_GITHUB_HERMES_DIALOG_ENABLED') == '1'
+        self.hermes_fin_contract_enabled = env.get('CV_GITHUB_HERMES_FIN_CONTRACT_ENABLED') == '1'
+        self.hermes_offline_enabled = env.get('CV_GITHUB_HERMES_OFFLINE_ENABLED') == '1'
+        self.hermes_probe_enabled = env.get('CV_GITHUB_HERMES_PROBE_ENABLED') == '1'
         self.receiver_classification_enabled = env.get('CV_GITHUB_RECEIVER_CLASSIFICATION_ENABLED') == '1'
         self.receiver_contract_enabled = env.get('CV_GITHUB_RECEIVER_CONTRACT_ENABLED') == '1'
         self.preflight_enabled = env.get('CV_GITHUB_DISPATCH_PREFLIGHT_ENABLED') == '1'
@@ -794,7 +1078,7 @@ class Contingency:
         atomic_state(self.directory / 'state.json', state)
         return True
 
-    def poll(self):
+    def poll(self, *, health_only=False):
         if not self.cfg:
             return 'disabled'
         now = self.clock()
@@ -819,6 +1103,20 @@ class Contingency:
             return 'blocked'
         for comment in comments:
             data = command(comment, now)
+            if not data:
+                continue
+            if data['action'] == 'hermes_probe_card' and not self.hermes_probe_enabled:
+                continue
+            if data['action'] == 'hermes_offline_tests' and not self.hermes_offline_enabled:
+                continue
+            if data['action'] == 'hermes_dialog_tests' and not self.hermes_dialog_enabled:
+                continue
+            if data['action'] == 'hermes_fin_contract' and not self.hermes_fin_contract_enabled:
+                continue
+            if data['action'] in ('hermes_caja_probe', 'hermes_crm_writer_audit', 'hermes_crm_sync_status') and data['action'] not in self.diagnostics_enabled:
+                continue
+            if health_only and data['action'] not in ('health', 'hermes_probe_card', 'hermes_offline_tests', 'hermes_dialog_tests', 'hermes_fin_contract', 'hermes_caja_probe', 'hermes_crm_writer_audit', 'hermes_crm_sync_status'):
+                continue
             if not data or (data['action'] == 'receiver_classification' and not self.receiver_classification_enabled) or (data['action'] == 'receiver_contract' and not self.receiver_contract_enabled) or (data['action'] == 'dispatch_preflight' and not self.preflight_enabled) or (data['action'] == 'local_sql_reconcile' and not self.local_sql_enabled) or not reserve(self.directory, data['nonce'], comment['id']):
                 continue
             # One fixed read-only diagnostic. No retry if post outcome is uncertain.
@@ -828,6 +1126,18 @@ class Contingency:
                 summary = self.health()
                 safe = health_summary(summary[0], summary[1])
                 safe['release_enabled'] = self.release_enabled
+            elif data['action'] == 'hermes_probe_card':
+                safe = hermes_probe_card(data, self.clock())
+            elif data['action'] in ('hermes_offline_tests', 'hermes_dialog_tests'):
+                safe = hermes_offline_tests(data, self.clock())
+            elif data['action'] == 'hermes_fin_contract':
+                safe = hermes_fin_contract()
+            elif data['action'] == 'hermes_caja_probe':
+                safe = hermes_caja_probe()
+            elif data['action'] == 'hermes_crm_writer_audit':
+                safe = hermes_crm_writer_audit()
+            elif data['action'] == 'hermes_crm_sync_status':
+                safe = hermes_crm_sync_status()
             elif data['action'] == 'receiver_classification':
                 safe = receiver_classification(data['sha256'])
             elif data['action'] == 'receiver_contract':

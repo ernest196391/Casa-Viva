@@ -930,6 +930,7 @@ globalThis.fetch=async(raw,options)=>{
         root = Path('/root/supervisor')
         class Stat:
             st_mode = 0o100700
+            st_uid = 0
         def private_mock(path, limit):
             self.assertEqual(limit, 262144)
             if path == root / 'cv-local-sql-certified.py':
