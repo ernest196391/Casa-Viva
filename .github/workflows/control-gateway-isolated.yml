@@ -1,0 +1,21 @@
+name: CV Gateway isolated tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/ops/control-web/gateway-*.php'
+      - 'scripts/ops/tests/control-gateway*'
+      - 'scripts/ops/cv-ops-bridge.py'
+      - '.github/workflows/control-gateway-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 scripts/ops/tests/control-gateway-package.test.py
+          php scripts/ops/tests/control-gateway.test.php
