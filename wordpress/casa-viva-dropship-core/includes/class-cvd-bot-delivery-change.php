@@ -71,7 +71,9 @@ final class CVD_Bot_Delivery_Change {
 			if ( ! class_exists( 'CVD_Delivery_When' ) ) { return self::out( array( 'result' => 'invalid_when' ) ); }
 			$delivery_when = CVD_Delivery_When::from_voucher( $when, $when );
 			// Una franja no debe ocultar un día inválido, por ejemplo «ayer por la tarde».
-			if ( preg_match( '/(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?)(?!\d)/', $when, $date_match ) ) {
+			// «A las 9.30» es una hora. Mantener la fecha numérica si viene antes de la hora.
+			$date_text = preg_replace( '/\ba\s+las?\s+(?:[01]?\d|2[0-3])\.[0-5]\d(?![\d\/.]|-\d)/iu', ' ', $when );
+			if ( preg_match( '/(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?)(?!\d)/', $date_text, $date_match ) ) {
 				$delivery_when['date'] = CVD_Delivery_When::normalize( $date_match[1] );
 				if ( '' === $delivery_when['date'] ) { return self::out( array( 'result' => 'invalid_when' ) ); }
 			}

@@ -76,4 +76,14 @@ $r = call_change( array( 'when'=>'por la mañana' ) );
 check( 'changed' === $r['result'] && 'morning' === $GLOBALS['order']->meta['_cvd_delivery_window'], 'no aceptó solo franja' );
 $r = call_change( array( 'when'=>$tomorrow . ' por la tarde' ) );
 check( 'changed' === $r['result'] && $tomorrow === $GLOBALS['order']->meta['_cvd_delivery_date'] && 'afternoon' === $GLOBALS['order']->meta['_cvd_delivery_window'], 'no aceptó fecha explícita con franja' );
+foreach ( array( 'mañana a las 9.12', 'mañana a las 9.30', 'mañana a las 9:30' ) as $when ) {
+ $r = call_change( array( 'when'=>$when ) );
+ check( 'changed' === $r['result'], 'rechazó la hora de mañana: ' . $when );
+ check( $tomorrow === ( CVD_Delivery::$snapshots[0]['_cvd_delivery_date'] ?? '' ), 'despachó en día incorrecto: ' . $when );
+}
+$dot_date = ( new DateTimeImmutable( 'tomorrow', wp_timezone() ) )->format( 'j.n.Y' );
+$r = call_change( array( 'when'=>$dot_date . ' a las 9.30' ) );
+check( 'changed' === $r['result'] && $tomorrow === ( CVD_Delivery::$snapshots[0]['_cvd_delivery_date'] ?? '' ), 'perdió la fecha explícita con hora' );
+$r = call_change( array( 'when'=>'1900-01-01 a las 9.30' ) );
+check( 'invalid_when' === $r['result'] && 0 === $GLOBALS['order']->saves && ! CVD_Delivery::$snapshots, 'una hora ocultó la fecha inválida' );
 echo 'OK: ' . $runs . ' comprobaciones de fecha y ausencia de efectos indebidos.' . PHP_EOL;
