@@ -38,13 +38,20 @@ final class CVD_Registration {
 	public static function create_secure_access_link( WP_User $user, string $area = '' ): string {
 		$token = wp_generate_password( 48, false, false );
 		update_user_meta( $user->ID, '_cvd_access_token_hash', wp_hash_password( $token ) );
-		update_user_meta( $user->ID, '_cvd_access_token_expires', time() + ( 7 * DAY_IN_SECONDS ) );
+		update_user_meta( $user->ID, '_cvd_access_token_expires', time() + ( 30 * DAY_IN_SECONDS ) ); // VB-FIX 2026-12-02 acceso-30d: antes 7 dias
 		$args = array(
 			'cvd_gestora_access' => $token,
 			'cvd_user'           => $user->ID,
 		);
 		if ( self::is_dual( $user ) && in_array( $area, array( 'gestora', 'mensajero' ), true ) ) { $args['cvd_area'] = $area; }
 		return add_query_arg( $args, home_url( '/' ) );
+	}
+
+	/** VB-FIX 2026-12-02 acceso-30d: ¿es una vista previa de WhatsApp/Facebook/etc. (o un HEAD)? Esas visitas no entran ni gastan nada. */
+	public static function is_link_preview_request(): bool {
+		if ( 'HEAD' === strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) ) { return true; }
+		$ua = (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' );
+		return '' === $ua || (bool) preg_match( '/^(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|Discordbot|LinkedInBot|SkypeUriPreview|Googlebot|Applebot)|\b(bot|crawler|spider|preview)\b/i', $ua );
 	}
 
 	public static function handle_secure_access_link(): void {
@@ -54,6 +61,7 @@ final class CVD_Registration {
 			return;
 		}
 
+		if ( self::is_link_preview_request() ) { return; } // VB-FIX 2026-12-02 acceso-30d
 		$user = get_user_by( 'id', $user_id );
 		$hash = (string) get_user_meta( $user_id, '_cvd_access_token_hash', true );
 		$expires = absint( get_user_meta( $user_id, '_cvd_access_token_expires', true ) );
@@ -70,8 +78,7 @@ final class CVD_Registration {
 			exit;
 		}
 
-		delete_user_meta( $user_id, '_cvd_access_token_hash' );
-		delete_user_meta( $user_id, '_cvd_access_token_expires' );
+		// VB-FIX 2026-12-02 acceso-30d: el enlace ya NO se gasta al entrar; vale hasta que venza o hasta que se emita otro (el hash nuevo sustituye al viejo).
 		wp_clear_auth_cookie();
 		wp_set_current_user( $user_id );
 		wp_set_auth_cookie( $user_id, true, is_ssl() );
