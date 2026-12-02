@@ -1,3 +1,11 @@
+## 1-dic-2026 — revisión del PR #336
+
+Core separa las horas con punto introducidas por «a las» de los tokens de fecha. Las regresiones cubren mañana con punto o dos puntos, fecha explícita con hora y fecha pasada con hora sin despacho. Candidato de revisión, pendiente de CI y certificación operativa.
+
+# CURRENT — CV-INC-DISPATCH-DATE-1129 (29-nov-2026)
+
+Base main b8c719b4a589f55864bf79b030c886ec9ab8a542. Petición de cambio a domicilio con «mañana» no persistía fecha: corrección mínima en CVD_Bot_Delivery_Change reutiliza CVD_Delivery_When y valida dry sin efectos. 23/23 comprobaciones PHP8.2.36 en temporales privados sin cargar WP productivo; CI/revisión/Guardian pendientes. Sin instalar, reinicios ni nuevos permisos. Detalle: docs/CV_INC_DISPATCH_DATE_1129.md. No confundir la fecha efectiva con una nota ni estado offered con comprobante WhatsApp. Recepción parcial en backlog separado; conservar hotfixes328/334/335 y bot94–99.
+
 # CURRENT — CV-INC-CAT-001 (2026-11-29)
 
 - PR328 retomado sobre main e7b429 conservando334/335. Fotos de variación por IDs y foto propia; avisos Sales/vale y versión del recurso JS renovada. PHP26/26 y Node27/27; consumidor VivaBot3/3. Auditoría READ ONLY:1179 productos no eliminados,292 variantes,19 sin foto propia,0 SKU/padres/adjuntos inválidos;938 líneas,0 identidad inválida,25 sin foto propia actual. No certifica correspondencia visual de todas las fotos. Ver docs/CV_INC_CAT_001_CERTIFICATION_1129.md. Revisión, CI y Guardian antes de instalar cuatro archivos, no Core completo.

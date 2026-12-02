@@ -65,11 +65,35 @@ final class CVD_Bot_Delivery_Change {
 		if ( null !== $said && '' !== $said && absint( $said ) !== $fee ) {
 			return self::out( array( 'result' => 'fee_mismatch', 'fee' => $fee, 'said' => absint( $said ), 'zone' => (string) $quote['label'], 'municipality' => $official ) );
 		}
-		if ( rest_sanitize_boolean( $request->get_param( 'dry' ) ) ) {
-			return self::out( array( 'result' => 'quote', 'fee' => $fee, 'zone' => (string) $quote['label'], 'municipality' => $official ) );
-		}
-
 		$when = self::text( $request->get_param( 'when' ), 80 );
+		$delivery_when = array( 'date' => '', 'window' => '' );
+		if ( '' !== $when ) {
+			if ( ! class_exists( 'CVD_Delivery_When' ) ) { return self::out( array( 'result' => 'invalid_when' ) ); }
+			$delivery_when = CVD_Delivery_When::from_voucher( $when, $when );
+			// Una franja no debe ocultar un día inválido, por ejemplo «ayer por la tarde».
+			// «A las 9.30» es una hora. Mantener la fecha numérica si viene antes de la hora.
+			$date_text = preg_replace( '/\ba\s+las?\s+(?:[01]?\d|2[0-3])\.[0-5]\d(?![\d\/.]|-\d)/iu', ' ', $when );
+			if ( preg_match( '/(?<!\d)(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.]\d{1,2}(?:[\/.]\d{2,4})?)(?!\d)/', $date_text, $date_match ) ) {
+				$delivery_when['date'] = CVD_Delivery_When::normalize( $date_match[1] );
+				if ( '' === $delivery_when['date'] ) { return self::out( array( 'result' => 'invalid_when' ) ); }
+			}
+			$slot_only = preg_match( '/^(?:(?:por|en|de)\s+la\s+(?:manana|tarde)|temprano)$/', strtolower( remove_accents( trim( $when ) ) ) );
+			if ( '' === $delivery_when['date'] && ( '' === $delivery_when['window'] || ! $slot_only ) ) {
+				return self::out( array( 'result' => 'invalid_when' ) );
+			}
+		}
+		if ( rest_sanitize_boolean( $request->get_param( 'dry' ) ) ) {
+			return self::out( array( 'result' => 'quote', 'fee' => $fee, 'zone' => (string) $quote['label'], 'municipality' => $official, 'deliveryWhen' => $delivery_when ) );
+		}
+		// El día debe quedar en el pedido ANTES de generar la oferta y el vale; una nota no basta.
+		if ( '' !== $delivery_when['date'] ) {
+			$order->update_meta_data( '_cvd_delivery_date', $delivery_when['date'] );
+			$order->update_meta_data( '_billing_cvd_delivery_date', $delivery_when['date'] );
+		}
+		if ( '' !== $when ) {
+			$order->update_meta_data( '_cvd_delivery_window', $delivery_when['window'] );
+			$order->update_meta_data( '_billing_cvd_delivery_window', $delivery_when['window'] );
+		}
 		$order->update_meta_data( '_cvd_fulfillment_type', 'delivery' );
 		$order->update_meta_data( '_billing_cvd_fulfillment_type', 'delivery' );
 		$order->set_billing_address_1( $address );

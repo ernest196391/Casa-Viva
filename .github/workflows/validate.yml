@@ -36,6 +36,11 @@ jobs:
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-payouts.php
           php artifacts/tests/test-payout-cash-reference-1129.php
 
+      - name: Validar fecha al cambiar recogida a mensajería
+        run: |
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-bot-delivery-change.php
+          php artifacts/tests/test-delivery-change-date-1129.php
+
       - name: Validar ajustes de puntos del programa de gestoras
         run: |
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-programa.php
