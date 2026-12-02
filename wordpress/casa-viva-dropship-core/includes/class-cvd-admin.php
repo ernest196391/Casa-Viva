@@ -111,7 +111,7 @@ final class CVD_Admin {
 					$email_notice = self::send_status_email( $user, $status, $access_link ) ? ' Se envió el aviso por correo.' : ' El estado cambió, pero WordPress no pudo enviar el correo.';
 					$phone = preg_replace( '/\D+/', '', (string) get_user_meta( $user_id, '_cvd_whatsapp', true ) );
 					if ( 'approved' === $status && $phone && $access_link ) {
-						$message = "Hola {$user->display_name}, tu cuenta de gestor/a de Casa Viva fue aprobada. Entra directamente a tu panel con este enlace seguro (válido por 7 días): {$access_link}";
+						$message = "Hola {$user->display_name}, tu cuenta de gestor/a de Casa Viva fue aprobada. Entra directamente a tu panel con este enlace seguro (válido por 30 días): {$access_link}";
 						$whatsapp_url = 'https://wa.me/' . $phone . '?text=' . rawurlencode( $message );
 						$whatsapp_notice = ' <a class="button button-primary" href="' . esc_attr( $whatsapp_url ) . '" target="_blank" rel="noopener">Avisar por WhatsApp</a>';
 					}
@@ -136,7 +136,7 @@ final class CVD_Admin {
 		$label = $labels[ $status ] ?? ucfirst( $status );
 		$subject = 'Estado de tu cuenta de gestor/a de Casa Viva: ' . $label;
 		if ( 'approved' === $status ) {
-			$message = "Hola {$user->display_name},\n\nTu cuenta de gestor/a fue aprobada.\n\nEntra directamente a tu panel con este enlace seguro:\n{$access_link}\n\nEl enlace es válido durante 7 días y abre exactamente tu cuenta. Después podrás entrar normalmente desde Mi cuenta.\n\nSi olvidaste tu contraseña, puedes recuperarla aquí:\n" . wp_lostpassword_url( home_url( '/area-gestoras/' ) ) . "\n\nCasa Viva";
+			$message = "Hola {$user->display_name},\n\nTu cuenta de gestor/a fue aprobada.\n\nEntra directamente a tu panel con este enlace seguro:\n{$access_link}\n\nEl enlace es válido durante 30 días y abre exactamente tu cuenta. Después podrás entrar normalmente desde Mi cuenta.\n\nSi olvidaste tu contraseña, puedes recuperarla aquí:\n" . wp_lostpassword_url( home_url( '/area-gestoras/' ) ) . "\n\nCasa Viva";
 		} else {
 			$message = "Hola {$user->display_name},\n\nEl estado de tu solicitud es: {$label}.\n\nSi necesitas ayuda, contacta con Casa Viva.";
 		}

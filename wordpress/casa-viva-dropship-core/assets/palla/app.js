@@ -133,6 +133,8 @@
 			state.blocked = null;
 			var before = (state.hoy && !state.offline ? state.hoy.carreras : []).filter(function (c) { return !c.queued && !state.done[c.id]; });
 			state.hoy = res.data;
+			// PROPUESTA 2-dic: el servidor manda un enlace nuevo cuando al actual le quedan < 15 días → no caduca mientras se use.
+			if (!res.offline && res.data.token && res.data.token !== state.token) { state.token = res.data.token; store.set(PFX + 'k', res.data.token); nativeToken(res.data.token); }
 			if (!res.offline) { nativeDisp(res.data.disp); } // 3.14.83: la app de Android se apaga/enciende con el botón (y a su hora)
 			if (!res.offline) { newOffers(res.data.ofertas || []); } // 3.14.69.15: bocina si sale una carrera nueva
 			var gone = before.filter(function (c) { return !findCarrera(c.id); });

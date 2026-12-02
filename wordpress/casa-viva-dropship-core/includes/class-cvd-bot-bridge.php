@@ -76,7 +76,7 @@ final class CVD_Bot_Bridge {
 	}
 
 	/**
-	 * Dependienta que escribe «mi acceso» al bot: enlace de acceso seguro (7 días, un solo uso) que la
+	 * Dependienta que escribe «mi acceso» al bot: enlace de acceso seguro (30 días, reutilizable hasta que venza) que la
 	 * deja en /centro-operaciones/ para poner su contraseña. Solo por su propio WhatsApp (_cvd_whatsapp)
 	 * y nunca para cuentas de administración.
 	 */
@@ -148,7 +148,7 @@ final class CVD_Bot_Bridge {
 	}
 
 	/**
-	 * Datos para la bienvenida por WhatsApp: enlace de gestora y enlace de acceso seguro (7 días,
+	 * Datos para la bienvenida por WhatsApp: enlace de gestora y enlace de acceso seguro (30 días,
 	 * sin contraseña). Nunca se crea enlace de acceso para cuentas de administración.
 	 */
 	public static function partner_welcome( WP_REST_Request $request ) {

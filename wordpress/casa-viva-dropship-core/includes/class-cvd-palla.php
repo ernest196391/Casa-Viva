@@ -84,6 +84,18 @@ final class CVD_Palla {
 		return hash_equals( self::signature( $user_id, (int) $m[2], self::epoch( $user_id ) ), $m[3] ) ? $user_id : 0;
 	}
 
+	/**
+	 * PROPUESTA 2-dic (auditoría Pa'llá): el enlace se renueva solo mientras el mensajero usa la app. Si al token que
+	 * llega le quedan menos de 15 días, se devuelve uno nuevo de 30 días (misma época: revoke() sigue anulándolo todo).
+	 * '' = no hace falta renovar (o el token no vale: eso ya lo para request_user()).
+	 */
+	public static function renewed_token( string $token, ?int $now = null ): string {
+		$now = $now ?? time();
+		$user_id = self::verify( $token, $now );
+		if ( ! $user_id || ! preg_match( '/^\d{1,10}\.(\d{9,11})\./', $token, $m ) ) { return ''; }
+		return ( (int) $m[1] - $now ) < 15 * DAY_IN_SECONDS ? self::token_for( $user_id, $now ) : '';
+	}
+
 	/** Enlace personal para mandárselo al mensajero (no envía nada). */
 	public static function link_for( int $user_id, ?int $now = null ): string {
 		return home_url( '/palla/' ) . '#k=' . self::token_for( $user_id, $now );
