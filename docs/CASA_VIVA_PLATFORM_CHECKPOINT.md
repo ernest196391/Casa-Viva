@@ -1,3 +1,9 @@
+# CURRENT — CV-PALLA-VIDEOS-1202: videos de Pa'llá en /palla/guia y bienvenida del mensajero (2026-12-02)
+
+- Core 3.14.175, solo contenido: /palla/guia suma una sección por video (ancla #v01…#v10), la bienvenida del mensajero cambia el video mal etiquetado («tutorial-mensajero», que es de gestoras) por los de Pa'llá 01 y 02, y la hora de recogida del mensajero pasa a 5:00 p. m. (Ernesto, 2-dic; la recogida del CLIENTE sigue a las 4 y el dinero se entrega antes de las 4). Los mp4 NO van en git: se suben a mano a wp-content/uploads/palla/ (docs/PALLA_VIDEOS_PUBLICACION.md); sin ellos la guía sale solo con texto. NO instalado, NO fusionado, NO subido; producción intacta.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-INC-CAT-001 (2026-11-29)
 
 - PR328 retomado sobre main e7b429 conservando334/335. Fotos de variación por IDs y foto propia; avisos Sales/vale y versión del recurso JS renovada. PHP26/26 y Node27/27; consumidor VivaBot3/3. Auditoría READ ONLY:1179 productos no eliminados,292 variantes,19 sin foto propia,0 SKU/padres/adjuntos inválidos;938 líneas,0 identidad inválida,25 sin foto propia actual. No certifica correspondencia visual de todas las fotos. Ver docs/CV_INC_CAT_001_CERTIFICATION_1129.md. Revisión, CI y Guardian antes de instalar cuatro archivos, no Core completo.
