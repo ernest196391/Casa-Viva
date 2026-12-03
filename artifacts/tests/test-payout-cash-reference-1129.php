@@ -80,5 +80,15 @@ try {
  $db=fixture('transfer','transfermovil');$html=$render->invoke(null,array($db->row),true);
  check(str_contains($html,'Referencia bancaria" required') && str_contains($html,'value="reject" formnovalidate'),'Transferencia requiere referencia y permite rechazar');
  check(!str_contains($render->invoke(null,array($db->row),false),'cvd_admin_payout_action'),'Vista gestora no muestra acciones administrativas');
+ // 3.14.178: quién marcó y cuándo.
+ $db=fixture('cash_usd'); CVD_Payouts::transition(17,'pay'); $meta=json_decode($db->events[0]['metadata'],true);
+ check(99===$meta['marcado_por_id'] && true===$meta['sin_referencia'] && !empty($meta['marcado_en']),'Evento anota quién marcó y que fue sin referencia');
+ check(99===$db->events[0]['actor_user_id'] && 99===$db->row['paid_by'] && '2026-11-29 12:00:00'===$db->row['paid_at'],'Actor y hora en la liquidación');
+ $db=fixture('transfer','transfermovil'); CVD_Payouts::transition(17,'pay','REF-SYNTHETIC'); $meta=json_decode($db->events[0]['metadata'],true);
+ check(false===$meta['sin_referencia'] && 99===$meta['marcado_por_id'],'Transferencia con referencia: sin_referencia falso');
+ $db=fixture('cash_usd'); CVD_Payouts::transition(17,'pay'); $html=$render->invoke(null,array($db->row),true);
+ check(str_contains($html,'Marcado por usuario #99') && str_contains($html,'29/11/2026 12:00'),'Historial admin muestra quién y cuándo');
+ $db=fixture('cash_usd'); $db->row['paid_by']=0; $db->row['paid_at']=''; $db->row['status']='approved';
+ check(!str_contains($render->invoke(null,array($db->row),true),'Marcado por'),'Sin pagar no muestra marcado');
  echo json_encode(array('passed'=>$passed,'failed'=>0))."\n";
 }catch(Throwable $e){echo json_encode(array('passed'=>$passed,'failed'=>1,'reason'=>$e->getMessage()))."\n";exit(1);}
