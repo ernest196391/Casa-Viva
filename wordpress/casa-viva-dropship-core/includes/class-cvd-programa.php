@@ -182,9 +182,9 @@ final class CVD_Programa {
 		return is_array( $r ) ? $r : array();
 	}
 
-	/** D79: Lennys (o Ernesto) marca una alerta «Revisada». Solo las que hacen esperar al cierre. */
+	/** D79: Lennys (o Ernesto) marca una alerta «Revisada». Solo las que hacen esperar al cierre (las mismas que CVD_Programa_Calc::REVIEW_TYPES; 3.14.176: faltaba «equipo»). No cambia el cálculo. */
 	public static function mark_reviewed( string $key, int $by ): bool {
-		if ( ! preg_match( '/^(ganancia_alta|cuenta_compartida):[0-9a-z_:,]{1,120}$/', $key ) ) { return false; }
+		if ( ! preg_match( '/^(ganancia_alta|cuenta_compartida|equipo):[0-9a-z_:,]{1,120}$/', $key ) ) { return false; }
 		$all = self::reviewed();
 		$all[ $key ] = array( 'at' => current_time( 'mysql', true ), 'by' => $by );
 		if ( count( $all ) > 1000 ) { $all = array_slice( $all, -1000, null, true ); }
@@ -1236,7 +1236,7 @@ final class CVD_Programa {
 		register_rest_route( 'casa-viva/v1', '/panel/programa', array( 'methods' => 'GET', 'callback' => static function () {
 			$r = new WP_REST_Response( self::report() ); $r->header( 'Cache-Control', 'no-store, private' ); return $r;
 		}, 'permission_callback' => $auth ) );
-		// D79: Lennys marca una alerta «ganancia_alta» o «cuenta_compartida» como revisada (el cierre automático deja de esperar por ella).
+		// D79: Lennys marca una alerta «ganancia_alta», «cuenta_compartida» o «equipo» como revisada (el cierre automático deja de esperar por ella).
 		register_rest_route( 'casa-viva/v1', '/panel/programa/revisar', array( 'methods' => 'POST', 'callback' => static function ( WP_REST_Request $req ) {
 			$ok = self::mark_reviewed( sanitize_text_field( (string) $req->get_param( 'key' ) ), absint( get_option( 'cvd_panel_actor_user_id', 0 ) ) );
 			return $ok ? new WP_REST_Response( self::report() ) : new WP_Error( 'cvd_programa', 'No se pudo marcar como revisada.', array( 'status' => 400 ) );

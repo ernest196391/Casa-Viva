@@ -796,7 +796,7 @@
 		return html;
 	}
 
-	var MOTIVOS = [['no_estaba', 'El cliente no estaba'], ['parte', 'Solo quiso una parte'], ['devuelve', 'Lo devuelve'], ['vale_mal', 'El vale está mal'], ['otro', 'Otro problema']];
+	var MOTIVOS = [['no_estaba', 'El cliente no estaba'], ['vale_mal', 'El vale está mal'], ['otro', 'Otro problema']];
 	function sheetProblema(c) {
 		var f = state.form;
 		var html = '<div class="pl-sheet-head"><h1 class="pl-h1" id="pl-sheet-t">¿Qué pasó?</h1><a class="pl-x" href="#carrera/' + c.id + '" aria-label="Cerrar">' + icon('cerrar') + '</a></div><div class="pl-muted" style="font-size:16px">#' + esc(c.number) + '</div><fieldset class="pl-fs"><legend>Motivo</legend>';
