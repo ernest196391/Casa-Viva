@@ -892,3 +892,9 @@ Bridge #190 superó las restricciones previas de Bubblewrap y llegó al exec del
 - 3-dic (2.ª parte, mismo CV-PALLA-ENTRAR-1203): panel `/palla/admin/entrar` (administrador) con QR + código de 4 cifras de 30 min por mensajero/chofer (canal «panel», ninguna cola lo manda; el QR es el enlace que entra directo). Enlace de chofer → `/palla/chofer/#k=`, de mensajero → `/palla/#k=`.
 - El móvil del bot (`cvd_palla_whatsapp`, `cvd_tc_telefono`, opción `cvd_palla_bot_tel`) no recibe código por WhatsApp: la app dice «Pide el código al administrador». El botón de SMS solo sale si la pasarela preguntó por `/bot/pv/sms` en los últimos 10 min (`cvd_pv_sms_visto`).
 - Prueba nueva: `integration/tests/palla-entrar.php` (17 comprobaciones). Resto de pruebas Pa'llá siguen en verde.
+
+## CV-PALLA-APP-ENTRAR-1203 (3.14.179): la app Chofer entra igual que WhatsApp
+- Causa: por WhatsApp el bot CREA la cuenta de chofer a cualquier móvil (`/bot/triciclub/chofer` → `cuenta()`); la pantalla nueva de móvil + código (3.14.178) solo dejaba entrar a cuentas ya existentes → en la app un chofer nuevo veía «Ese móvil no está dado de alta». Además, la app Chofer del Redmi (1.1, llave nueva, instalada a las 13:01) se instaló antes de publicar la huella nueva en assetlinks → Android 11 la dejó en «ask» y los enlaces de WhatsApp se abren en Chrome (la sesión queda en Chrome, no en la app).
+- Arreglo: `palla/entrar/codigo` y `palla/entrar` con `app=chofer` aceptan un móvil nuevo; la cuenta se crea (misma `CVD_Triciclub_Alta::cuenta()`) solo después de acertar el código. Mensajero sin cambios (sigue exigiendo cuenta aprobada).
+- Chrome → app: en `/palla/chofer/` en Chrome Android con sesión, aviso «Abrir app» (intent con `?k=`), y chofer.js acepta `?k=` además de `#k=`.
+- Prueba `integration/tests/palla-entrar.php`: 24 comprobaciones.
