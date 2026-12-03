@@ -56,8 +56,10 @@ final class CVD_Palla_Entrar {
 	public static function codigo( WP_REST_Request $request ): WP_REST_Response {
 		$tel = CVD_Triciclub::telefono( (string) $request->get_param( 'telefono' ) );
 		if ( '' === $tel ) { return self::out( array( 'ok' => false, 'code' => 'phone', 'message' => 'Escribe tu móvil: 8 números, empieza por 5.' ), 400 ); }
-		if ( ! self::usuario( $tel ) ) {
-			return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta todavía.' ), 404 );
+		// 3.14.179 (Ernesto 3-dic, app Chofer): un chofer nuevo entra igual que por WhatsApp (allí el bot le crea la cuenta);
+		// aquí la cuenta se crea solo después de comprobar el código, o sea, de probar que el móvil es suyo.
+		if ( ! self::usuario( $tel ) && ! self::es_chofer_app( $request ) ) {
+			return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta como mensajero. Date de alta en la tienda o pide acceso al administrador.' ), 404 );
 		}
 		// 3.14.178: el bot no puede escribirse a su propio número: nada de esperar un código que no va a llegar.
 		if ( CVD_Palla::es_movil_del_bot( $tel ) && ! self::sms_activo() ) {
@@ -78,13 +80,23 @@ final class CVD_Palla_Entrar {
 	public static function entrar( WP_REST_Request $request ): WP_REST_Response {
 		$tel = CVD_Triciclub::telefono( (string) $request->get_param( 'telefono' ) );
 		$uid = self::usuario( $tel );
-		if ( ! $uid ) { return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta todavía.' ), 404 ); }
+		if ( ! $uid && ! self::es_chofer_app( $request ) ) { return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta como mensajero.' ), 404 ); }
 		$err = CVD_Triciclub::comprobar_codigo( $tel, (string) $request->get_param( 'codigo' ) );
 		if ( '' !== $err ) {
 			$m = array( 'wrong' => 'Código mal. Mira otra vez el mensaje.', 'expired' => 'Ese código venció. Pide otro.', 'tries' => 'Demasiados intentos. Pide otro código.' );
 			return self::out( array( 'ok' => false, 'code' => $err, 'message' => $m[ $err ] ?? 'Código mal.' ), 400 );
 		}
+		if ( ! $uid ) { // chofer nuevo con el móvil ya comprobado: la misma cuenta que crea el bot por WhatsApp
+			$c = CVD_Triciclub_Alta::cuenta( $tel );
+			$uid = (int) ( $c['user_id'] ?? 0 );
+			if ( ! $uid ) { return self::out( array( 'ok' => false, 'code' => 'cuenta', 'message' => 'No se pudo crear tu cuenta. Prueba otra vez.' ), 500 ); }
+		}
 		return self::out( array( 'ok' => true, 'token' => CVD_Palla::token_for( $uid ), 'enlace' => self::enlace( $uid ) ) );
+	}
+
+	/** La petición viene de la pantalla de entrada de Pa'llá Chofer (app o web /palla/chofer/). */
+	private static function es_chofer_app( WP_REST_Request $request ): bool {
+		return 'chofer' === sanitize_key( (string) $request->get_param( 'app' ) );
 	}
 
 	/** GET palla/entrar/enlace?telefono=… (admin): el enlace personal para abrirlo en su móvil o enseñarlo como QR. */

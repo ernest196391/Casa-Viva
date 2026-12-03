@@ -23,9 +23,21 @@
 	// ---------- Token (el mismo enlace de Pa'llá) ----------
 	function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 	function lsSet(k, v) { try { if (v == null) { localStorage.removeItem(k); } else { localStorage.setItem(k, v); } } catch (e) { } }
-	var mk = /(?:^#|&)k=([0-9A-Za-z._-]+)/.exec(location.hash || '');
+	var mk = /(?:^#|&)k=([0-9A-Za-z._-]+)/.exec(location.hash || '') || /[?&]k=([0-9A-Za-z._-]+)/.exec(location.search || ''); // 3.14.179: ?k= = viene de Chrome («Abrir en la app»)
 	if (mk) { lsSet('palla.k', mk[1]); if (history.replaceState) { history.replaceState(null, '', location.pathname); } }
 	var K = lsGet('palla.k') || '';
+	// 3.14.179 (Ernesto 3-dic): si entró en Chrome y tiene la app Pa'llá Chofer, un toque pasa la sesión a la app (intent de Android).
+	if (K && /Android/i.test(navigator.userAgent) && !/PallaApp/.test(navigator.userAgent) && !lsGet('ch.sinapp')) {
+		var abrirApp = function () {
+			var b = document.createElement('div');
+			b.setAttribute('style', 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#111;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;font:15px system-ui,sans-serif;box-shadow:0 4px 16px #0005');
+			var url = 'intent://' + location.host + location.pathname + '?k=' + encodeURIComponent(K) + '#Intent;scheme=https;package=company.casaviva.palla.chofer;end';
+			b.innerHTML = '<span style="flex:1">¿Tienes la app Pa\'llá Chofer? Sigue allí con la misma cuenta.</span><a href="' + url + '" style="background:#ffc21a;color:#111;font-weight:700;padding:8px 12px;border-radius:10px;text-decoration:none">Abrir app</a><button type="button" aria-label="Cerrar" style="background:none;border:0;color:#fff;font-size:20px">×</button>';
+			b.querySelector('button').addEventListener('click', function () { lsSet('ch.sinapp', '1'); b.remove(); });
+			document.body.appendChild(b);
+		};
+		if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', abrirApp); } else { abrirApp(); }
+	}
 	var ma = /(?:^#|&)a=(a[0-9]+\.[0-9]+\.[a-f0-9]{32})/.exec(location.hash || '');
 	if (ma) { lsSet('pv.a', ma[1]); if (history.replaceState) { history.replaceState(null, '', location.pathname); } }
 	var AY = K ? '' : (lsGet('pv.a') || ''); // Reparto: persona de confianza (sin enlace de mensajero en este móvil)
@@ -172,7 +184,7 @@
 			var tel = function () { return ($('#ent-tel', r).value || '').replace(/\D+/g, ''); };
 			var pedir = function (canal) {
 				if (tel().length < 8) { U.tostada('Escribe tu móvil: 8 números.', 'alerta'); return; }
-				post('entrar/codigo', { telefono: tel(), canal: canal }).then(function (d) {
+				post('entrar/codigo', { telefono: tel(), canal: canal, app: 'chofer' }).then(function (d) {
 					if (!d.ok) { if (d.code === 'admin' || d.code === 'sin_sms') { $('#ent-adm', r).textContent = d.message; $('#ent-adm', r).style.display = ''; paste(); return; } U.tostada(d.message || 'No se pudo mandar el código.', 'alerta'); return; }
 					$('#ent-adm', r).style.display = 'none'; $('#ent-sms', r).style.display = d.sms ? '' : 'none';
 					paste();
@@ -185,7 +197,7 @@
 				if (paso === 'tel') { pedir('whatsapp'); return; }
 				var c = ($('#ent-cod', r).value || '').replace(/\D+/g, '');
 				if (c.length !== 4) { U.tostada('El código tiene 4 números.', 'alerta'); return; }
-				post('entrar', { telefono: tel(), codigo: c }).then(function (d) {
+				post('entrar', { telefono: tel(), codigo: c, app: 'chofer' }).then(function (d) {
 					if (!d.ok || !d.token) { U.tostada(d.message || 'Código mal.', 'alerta'); return; }
 					lsSet('palla.k', d.token); location.replace(location.pathname);
 				});
