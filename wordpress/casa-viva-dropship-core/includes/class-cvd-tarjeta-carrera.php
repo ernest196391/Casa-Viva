@@ -35,7 +35,7 @@ final class CVD_Tarjeta_Carrera {
 	private const NS = 'casa-viva/v1';
 	/** Estados en los que el vale lleva la tarjeta. */
 	private const LINKABLE = array( 'assigned', 'accepted', 'to_store', 'picked_up', 'handed_over', 'incident' );
-	/** Motivos del botón «Problema» (lo que ve el mensajero). */
+	/** Motivos del botón «Problema» que se aceptan (3.14.176: «parte» y «devuelve» ya no se ofrecen, pero se siguen aceptando por si queda un vale o una app en caché con ellos). */
 	public const PROBLEMS = array(
 		'no_estaba' => 'El cliente no estaba',
 		'parte'     => 'Solo quiso una parte',
@@ -43,6 +43,8 @@ final class CVD_Tarjeta_Carrera {
 		'vale_mal'  => 'El vale está mal',
 		'otro'      => 'Otro problema',
 	);
+	/** 3.14.176: motivos retirados del menú (el cliente pagó otra cantidad o no quiso todo → se entrega igual y se avisa a la tienda por WhatsApp). */
+	private const PROBLEMS_RETIRED = array( 'parte', 'devuelve' );
 
 	public static function register(): void {
 		add_action( 'template_redirect', array( __CLASS__, 'route' ), 1 );
@@ -687,8 +689,8 @@ final class CVD_Tarjeta_Carrera {
 		}
 		// 3. Problema
 		if ( self::allowed( $stage, 'problema' ) ) {
-			$html .= '<details class="drop"><summary class="act warn">⚠️ Problema<small>no estaba, solo una parte, devuelve…</small></summary><div class="panel">' . self::form_open( $order, $token, 'problema' ) . '<input type="hidden" name="cvd_n" value="' . esc_attr( substr( str_replace( '-', '', wp_generate_uuid4() ), 0, 12 ) ) . '">';
-			foreach ( self::PROBLEMS as $key => $label ) { $html .= '<label class="opt"><input type="radio" name="cvd_motivo" value="' . esc_attr( $key ) . '" required> ' . esc_html( $label ) . '</label>'; }
+			$html .= '<details class="drop"><summary class="act warn">⚠️ Problema<small>no estaba, el vale está mal…</small></summary><div class="panel">' . self::form_open( $order, $token, 'problema' ) . '<input type="hidden" name="cvd_n" value="' . esc_attr( substr( str_replace( '-', '', wp_generate_uuid4() ), 0, 12 ) ) . '">';
+			foreach ( self::PROBLEMS as $key => $label ) { if ( in_array( $key, self::PROBLEMS_RETIRED, true ) ) { continue; } $html .= '<label class="opt"><input type="radio" name="cvd_motivo" value="' . esc_attr( $key ) . '" required> ' . esc_html( $label ) . '</label>'; }
 			$html .= '<label class="txt"><span>Cuéntalo en una frase (si quieres)</span><textarea name="cvd_texto" rows="2" maxlength="400"></textarea></label><button class="btn warnb" type="submit" data-once>Avisar a la tienda</button></form></div></details>';
 		}
 		// 4. Ya no puedo

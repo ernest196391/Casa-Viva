@@ -320,6 +320,7 @@ ok( 2 === $rep['pendingReview'] && 'cuenta_compartida' === $rep['alerts'][0]['ty
 ok( $rep['alerts'][0]['canReview'] && ! $rep['alerts'][0]['reviewed'] && '' !== $rep['alerts'][0]['key'], 'panel: cada alerta trae su clave y si se puede marcar «Revisada»' );
 ok( CVD_Programa::mark_reviewed( 'cuenta_compartida:2:1:telefono', 9 ), 'marcar «Revisada» la de Ana y Marta' );
 ok( ! CVD_Programa::mark_reviewed( 'revisar:1:1', 9 ) && ! CVD_Programa::mark_reviewed( 'cuenta_compartida:<b>', 9 ), 'solo se marcan «ganancia_alta» y «cuenta_compartida», con una clave limpia' );
+ok( CVD_Programa::mark_reviewed( 'equipo:123', 9 ) && ! CVD_Programa::mark_reviewed( 'equipo:<b>', 9 ) && ! CVD_Programa::mark_reviewed( 'equipo', 9 ), '3.14.176: «equipo» también se puede marcar «Revisada» (clave limpia); marcarla no cambia el cálculo' );
 $rep = CVD_Programa::report();
 $rev = array_values( array_filter( $rep['alerts'], static fn( $a ) => 'cuenta_compartida:2:1:telefono' === $a['key'] ) );
 ok( 1 === $rep['pendingReview'] && $rev && $rev[0]['reviewed'], 'después: queda 1 sin revisar y la de Ana sale «Revisada»' );
