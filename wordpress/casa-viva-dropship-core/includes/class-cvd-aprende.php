@@ -38,7 +38,9 @@ final class CVD_Aprende {
 	public static function steps( string $role ): array {
 		if ( 'mensajero' === $role ) {
 			return array(
-				array( 'card' => 'tutorial-mensajero', 'title' => 'Cómo funciona una carrera', 'kind' => 'Vídeo', 'type' => 'video', 'media' => array( 'tutorial-mensajero' ), 'ids' => array( 'tutorial-mensajero' ) ),
+				// 3.14.175: antes aquí salía «tutorial-mensajero», que es un video para gestoras (elegir mensajero). Ahora, los de Pa'llá.
+				array( 'card' => 'palla-01-como-entrar', 'title' => 'Cómo entrar a Pa\'llá', 'kind' => 'Vídeo · 1 minuto', 'type' => 'video', 'media' => array( 'palla-01-como-entrar' ), 'ids' => array( 'palla-01-como-entrar' ) ),
+				array( 'card' => 'palla-02-suena-una-carrera', 'title' => 'Suena una carrera: cógela', 'kind' => 'Vídeo · 1 minuto', 'type' => 'video', 'media' => array( 'palla-02-suena-una-carrera' ), 'ids' => array( 'palla-02-suena-una-carrera' ) ),
 				array( 'card' => 'guia-mensajeros', 'title' => 'Guía rápida del mensajero', 'kind' => '2 imágenes para guardar', 'type' => 'images', 'media' => array( 'guia-mensajeros-1', 'guia-mensajeros-2' ), 'ids' => array( 'guia-mensajeros' ) ),
 			);
 		}
@@ -296,6 +298,11 @@ final class CVD_Aprende {
 
 	/** URL de un medio por su clave (opción cvd_aprende_media → id de adjunto; los vídeos tienen id por defecto). */
 	private static function media_url( string $key ): string {
+		// 3.14.175: los videos de Pa'llá (palla-NN-slug) viven en uploads/palla/ (subidos a mano), sin pasar por la biblioteca.
+		if ( 0 === strpos( $key, 'palla-' ) && 1 === preg_match( '/^palla-\d\d-[a-z0-9-]+$/', $key ) ) {
+			$up = wp_upload_dir();
+			return is_readable( trailingslashit( (string) $up['basedir'] ) . 'palla/' . $key . '.mp4' ) ? trailingslashit( (string) $up['baseurl'] ) . 'palla/' . $key . '.mp4' : '';
+		}
 		$map = get_option( self::MEDIA_OPTION, array() );
 		$map = is_array( $map ) ? $map : array();
 		$id = absint( $map[ $key ] ?? ( self::DEFAULT_MEDIA[ $key ] ?? 0 ) );

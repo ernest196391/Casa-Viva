@@ -293,8 +293,47 @@ final class CVD_Palla {
 		if ( '' === $html ) { status_header( 404 ); exit; }
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'Cache-Control: public, max-age=600' );
-		echo strtr( $html, array( '{{A}}' => esc_url( CVD_URL . 'assets/palla/' ), '{{P}}' => esc_url( home_url( '/palla/?practica=1' ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- página fija del plugin.
+		echo strtr( $html, array( '{{A}}' => esc_url( CVD_URL . 'assets/palla/' ), '{{P}}' => esc_url( home_url( '/palla/?practica=1' ) ), '{{VIDEOS}}' => self::guide_videos() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- página fija del plugin.
 		exit;
+	}
+
+	/**
+	 * 3.14.175: los 10 videos de 1 minuto de /palla/guia (una sección por video, ancla #v01…#v10; VivaBot manda esos enlaces).
+	 * Los archivos viven en wp-content/uploads/palla/palla-NN-slug.mp4 (+ palla-NN.jpg de póster), subidos a mano: NO van en git.
+	 * Si un archivo no está subido aún, esa sección sale solo con el texto (nada se rompe al fusionar antes de subirlos).
+	 *
+	 * @return array<int,array{id:string,slug:string,title:string,fix:string}>
+	 */
+	public static function guide_video_list(): array {
+		return array(
+			array( 'id' => '01', 'slug' => 'como-entrar', 'title' => 'Cómo entrar a Pa\'llá', 'fix' => 'Instala la app con el archivo del grupo, escribe «Pa\'llá» al WhatsApp de Casa Viva y toca tu enlace.' ),
+			array( 'id' => '02', 'slug' => 'suena-una-carrera', 'title' => 'Suena una carrera: cógela', 'fix' => 'Toca «La cojo»: el primero que toca, gana. El vale te llega por WhatsApp.' ),
+			array( 'id' => '03', 'slug' => 'no-puedo-soltar-o-pasar', 'title' => '«No puedo»: soltar o pasar', 'fix' => 'Antes de recoger: «No puedo» y «Sí, la suelto». Después de recoger: «Pasar» a un compañero.' ),
+			array( 'id' => '04', 'slug' => 'recoger-en-tienda', 'title' => 'Recoger en la tienda', 'fix' => 'Recoges de 10:00 a. m. a 5:00 p. m. Coge el vuelto que diga la tarjeta y toca «Recogí». El dinero, antes de las 4:00 p. m.' ),
+			array( 'id' => '05', 'slug' => 'entregar-y-terminar', 'title' => 'Entregar y terminar', 'fix' => 'Desliza para entregar. Si el cliente pagó otra cantidad o no se quedó con todo, entrega igual y cuéntaselo a la tienda por WhatsApp.' ),
+			array( 'id' => '06', 'slug' => 'problema', 'title' => 'Algo salió mal en la entrega', 'fix' => 'Si el cliente no estaba o el vale está mal: toca «Problema» y no lo marques entregado. Otra cantidad o devolución: entrega igual y avisa.' ),
+			array( 'id' => '07', 'slug' => 'enlace-no-abre', 'title' => 'El enlace no abre o no llega', 'fix' => 'Toca «Pedir mi enlace por WhatsApp» o escribe «Pa\'llá». Si no estás aprobado, habla con la tienda.' ),
+			array( 'id' => '08', 'slug' => 'de-quien-es-la-carrera', 'title' => '¿De quién es la carrera?', 'fix' => 'Es de quien tiene el vale del bot y le aparece en Pa\'llá. Si la lleva otro, que te la pase.' ),
+			array( 'id' => '09', 'slug' => 'no-me-suena', 'title' => 'No me suena el aviso', 'fix' => 'Mira que diga «Disponible», tus zonas y «Activar sonido». En iPhone, deja la app abierta con la pantalla encendida.' ),
+			array( 'id' => '10', 'slug' => 'sin-senal-o-sin-bot', 'title' => 'Sin señal, o VivaBot no contesta', 'fix' => 'Sigue: se guarda y se manda solo. «La cojo» y «Pasar» sí necesitan señal. La app funciona aunque el bot no conteste.' ),
+		);
+	}
+
+	private static function guide_videos(): string {
+		$up = wp_upload_dir();
+		$dir = trailingslashit( (string) $up['basedir'] ) . 'palla/';
+		$url = trailingslashit( (string) $up['baseurl'] ) . 'palla/';
+		$out = '';
+		foreach ( self::guide_video_list() as $v ) {
+			$file = 'palla-' . $v['id'] . '-' . $v['slug'] . '.mp4';
+			$poster = 'palla-' . $v['id'] . '.jpg';
+			$out .= '<article class="vid" id="v' . esc_attr( $v['id'] ) . '"><h3><span class="num">' . esc_html( ltrim( $v['id'], '0' ) ) . '</span>' . esc_html( $v['title'] ) . '</h3><p>' . esc_html( $v['fix'] ) . '</p>';
+			if ( is_readable( $dir . $file ) ) {
+				$out .= '<video controls preload="none" playsinline' . ( is_readable( $dir . $poster ) ? ' poster="' . esc_url( $url . $poster ) . '"' : '' ) . ' src="' . esc_url( $url . $file ) . '"></video>';
+			}
+			$out .= '</article>';
+		}
+		return $out;
 	}
 
 	// ------------------------------------------------------------------ /palla/tienda (3.14.67.1)
