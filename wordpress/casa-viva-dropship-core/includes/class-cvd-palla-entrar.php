@@ -13,6 +13,7 @@ final class CVD_Palla_Entrar {
 
 	public static function register(): void {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+		add_action( 'parse_request', array( __CLASS__, 'panel_route' ), 0 );
 	}
 
 	public static function routes(): void {
@@ -31,6 +32,18 @@ final class CVD_Palla_Entrar {
 		return $ids ? (int) $ids[0] : 0;
 	}
 
+	/** ¿Hay una pasarela de SMS viva? Solo si preguntó por la cola en los últimos 10 minutos. */
+	public static function sms_activo(): bool {
+		return ( time() - (int) get_option( 'cvd_pv_sms_visto', 0 ) ) < 10 * MINUTE_IN_SECONDS;
+	}
+
+	/** El enlace de entrada según quién sea: chofer de Pa'llá transporte → /palla/chofer/, mensajero → /palla/. */
+	public static function enlace( int $uid ): string {
+		$u = get_userdata( $uid );
+		$chofer = $u && in_array( CVD_Triciclub_Alta::ROL, (array) $u->roles, true ) && ! in_array( 'cvd_messenger', (array) $u->roles, true );
+		return $chofer ? home_url( '/palla/chofer/' ) . '#k=' . CVD_Palla::token_for( $uid ) : CVD_Palla::link_for( $uid );
+	}
+
 	private static function out( array $d, int $status = 200 ): WP_REST_Response {
 		$r = new WP_REST_Response( $d, $status );
 		$r->header( 'Cache-Control', 'no-store' );
@@ -46,11 +59,19 @@ final class CVD_Palla_Entrar {
 		if ( ! self::usuario( $tel ) ) {
 			return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta todavía.' ), 404 );
 		}
+		// 3.14.178: el bot no puede escribirse a su propio número: nada de esperar un código que no va a llegar.
+		if ( CVD_Palla::es_movil_del_bot( $tel ) && ! self::sms_activo() ) {
+			return self::out( array( 'ok' => false, 'code' => 'admin', 'message' => 'Este móvil es el del bot de Casa Viva: el código no le puede llegar por WhatsApp. Pídeselo al administrador (te lo da en persona).' ), 409 );
+		}
 		$canal = 'sms' === sanitize_key( (string) $request->get_param( 'canal' ) ) ? 'sms' : 'whatsapp';
+		if ( 'sms' === $canal && ! self::sms_activo() ) {
+			return self::out( array( 'ok' => false, 'code' => 'sin_sms', 'message' => 'Ahora mismo no mandamos SMS. Pídele el código al administrador.' ), 409 );
+		}
+		if ( CVD_Palla::es_movil_del_bot( $tel ) ) { $canal = 'sms'; }
 		$err = CVD_Triciclub::pedir_codigo( $tel, self::ip(), 4, $canal, 'pv' );
 		if ( 'limit' === $err ) { return self::out( array( 'ok' => false, 'code' => 'limit', 'message' => 'Ya pediste 3 códigos. Espera una hora o llama a Casa Viva.' ), 429 ); }
 		if ( '' !== $err ) { return self::out( array( 'ok' => false, 'code' => $err, 'message' => 'Revisa el número.' ), 400 ); }
-		return self::out( array( 'ok' => true, 'canal' => $canal ) );
+		return self::out( array( 'ok' => true, 'canal' => $canal, 'sms' => self::sms_activo() ) );
 	}
 
 	/** POST palla/entrar {telefono, codigo} → {token, enlace} */
@@ -63,7 +84,7 @@ final class CVD_Palla_Entrar {
 			$m = array( 'wrong' => 'Código mal. Mira otra vez el mensaje.', 'expired' => 'Ese código venció. Pide otro.', 'tries' => 'Demasiados intentos. Pide otro código.' );
 			return self::out( array( 'ok' => false, 'code' => $err, 'message' => $m[ $err ] ?? 'Código mal.' ), 400 );
 		}
-		return self::out( array( 'ok' => true, 'token' => CVD_Palla::token_for( $uid ), 'enlace' => CVD_Palla::link_for( $uid ) ) );
+		return self::out( array( 'ok' => true, 'token' => CVD_Palla::token_for( $uid ), 'enlace' => self::enlace( $uid ) ) );
 	}
 
 	/** GET palla/entrar/enlace?telefono=… (admin): el enlace personal para abrirlo en su móvil o enseñarlo como QR. */
@@ -71,6 +92,83 @@ final class CVD_Palla_Entrar {
 		$uid = self::usuario( (string) $request->get_param( 'telefono' ) );
 		if ( ! $uid ) { return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta.' ), 404 ); }
 		$u = get_userdata( $uid );
-		return self::out( array( 'ok' => true, 'id' => $uid, 'nombre' => $u ? $u->display_name : '', 'enlace' => CVD_Palla::link_for( $uid ) ) );
+		return self::out( array( 'ok' => true, 'id' => $uid, 'nombre' => $u ? $u->display_name : '', 'enlace' => self::enlace( $uid ) ) );
+	}
+	// ------------------------------------------------------------------ Panel /palla/admin/entrar
+
+	private const NONCE = 'cvd_palla_entrar_panel';
+
+	public static function panel_route(): void {
+		$path = (string) wp_parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '' ), PHP_URL_PATH );
+		$base = rtrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+		if ( '' !== $base && 0 === strpos( $path, $base ) ) { $path = substr( $path, strlen( $base ) ); }
+		if ( '/palla/admin/entrar' !== rtrim( $path, '/' ) ) { return; }
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) { define( 'DONOTCACHEPAGE', true ); }
+		do_action( 'litespeed_control_set_nocache', 'Pa\'llá entrar: panel' );
+		nocache_headers();
+		if ( ! CVD_Triciclub_Alta::puede_panel() ) { wp_safe_redirect( wp_login_url( home_url( '/palla/admin/entrar/' ) ) ); exit; }
+		header( 'Content-Type: text/html; charset=utf-8' );
+		header( 'X-Robots-Tag: noindex, nofollow' );
+		header( 'Referrer-Policy: no-referrer' );
+		$dado = null;
+		if ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && check_admin_referer( self::NONCE ) ) { $dado = self::dar_acceso( absint( $_POST['id'] ?? 0 ) ); }
+		echo self::html( $dado, sanitize_text_field( wp_unslash( (string) ( $_GET['q'] ?? '' ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- armado con esc_* abajo.
+		exit;
+	}
+
+	/** Móvil (normalizado) de un usuario mensajero o chofer; '' si no tiene. */
+	public static function movil_de( WP_User $u ): string {
+		$tc = (string) get_user_meta( $u->ID, 'cvd_tc_telefono', true );
+		if ( '' !== $tc ) { return CVD_Triciclub::telefono( $tc ); }
+		return CVD_Triciclub::telefono( (string) ( get_user_meta( $u->ID, '_cvd_whatsapp', true ) ?: get_user_meta( $u->ID, 'billing_phone', true ) ) );
+	}
+
+	/** Código de 4 cifras de 30 min (canal «panel»: ninguna cola lo manda) + enlace; para dárselo en persona. */
+	public static function dar_acceso( int $uid ): ?array {
+		global $wpdb;
+		$u = $uid ? get_userdata( $uid ) : false;
+		if ( ! $u ) { return null; }
+		$tel = self::movil_de( $u );
+		if ( '' === $tel || self::usuario( $tel ) !== $uid ) { return array( 'error' => 'Esa persona no tiene un móvil válido guardado, o no está aprobada.', 'nombre' => $u->display_name ); }
+		$codigo = str_pad( (string) random_int( 0, 9999 ), 4, '0', STR_PAD_LEFT );
+		$wpdb->insert( CVD_Triciclub_Db::t( 'codigos' ), array(
+			'telefono' => $tel, 'codigo' => $codigo, 'codigo_hash' => hash_hmac( 'sha256', $tel . '|' . $codigo, wp_salt( 'auth' ) . '|cvd-tc' ),
+			'canal' => 'panel', 'app' => 'pv', 'ip' => '', 'enviado_at' => CVD_Triciclub_Db::now(),
+			'vence_at' => gmdate( 'Y-m-d H:i:s', time() + 30 * MINUTE_IN_SECONDS ), 'created_at' => CVD_Triciclub_Db::now(),
+		) );
+		return array( 'nombre' => $u->display_name, 'tel' => $tel, 'codigo' => $codigo, 'enlace' => self::enlace( $uid ) );
+	}
+
+	/** @return array<int,array{id:int,nombre:string,tel:string,tipo:string}> */
+	public static function gente( string $q ): array {
+		$out = array();
+		foreach ( get_users( array( 'role__in' => array( 'cvd_messenger', CVD_Triciclub_Alta::ROL ), 'number' => 400 ) ) as $u ) {
+			$mens = in_array( 'cvd_messenger', (array) $u->roles, true );
+			if ( $mens && 'approved' !== CVD_Registration::status_for( $u, 'mensajero' ) ) { continue; }
+			$tel = self::movil_de( $u );
+			if ( '' !== $q && false === stripos( $u->display_name . ' ' . $tel, $q ) ) { continue; }
+			$out[] = array( 'id' => (int) $u->ID, 'nombre' => $u->display_name, 'tel' => $tel, 'tipo' => $mens ? 'Mensajero' : 'Chofer' );
+		}
+		usort( $out, static fn( array $a, array $b ): int => strcasecmp( $a['nombre'], $b['nombre'] ) );
+		return array_slice( $out, 0, 60 );
+	}
+
+	private static function html( ?array $dado, string $q ): string {
+		$n = wp_nonce_field( self::NONCE, '_wpnonce', true, false );
+		$h = '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pa\'llá · dar acceso</title><style>body{font:16px system-ui,sans-serif;margin:0;background:#f6f6f4;color:#111}main{max-width:560px;margin:0 auto;padding:16px}h1{font-size:22px}.c{background:#fff;border-radius:12px;padding:14px;margin:10px 0;box-shadow:0 1px 3px #0002}.k{font-size:56px;font-weight:800;letter-spacing:12px;text-align:center}button,input[type=search]{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #bbb}button{background:#ffc21a;border:0;font-weight:700}small{color:#555}.f{display:flex;justify-content:space-between;align-items:center;gap:8px}canvas{display:block;margin:8px auto}.e{color:#b00020}</style></head><body><main><h1>Pa\'llá · dar acceso en persona</h1>';
+		$h .= '<form method="get"><input type="search" name="q" placeholder="Nombre o móvil" value="' . esc_attr( $q ) . '" style="width:70%"> <button>Buscar</button></form>';
+		$h .= '<p><small>SMS: ' . ( self::sms_activo() ? 'pasarela activa' : 'sin pasarela (el código solo sale por WhatsApp o aquí)' ) . '. Enseña el QR con la cámara del móvil de la persona, o dile los 4 números.</small></p>';
+		if ( $dado ) {
+			if ( isset( $dado['error'] ) ) { $h .= '<div class="c e">' . esc_html( $dado['nombre'] . ': ' . $dado['error'] ) . '</div>'; }
+			else {
+				$h .= '<div class="c"><b>' . esc_html( $dado['nombre'] ) . '</b> · +' . esc_html( $dado['tel'] ) . '<div class="k">' . esc_html( $dado['codigo'] ) . '</div><small>Código válido 30 minutos. Se escribe en la app junto al móvil.</small>'
+					. '<canvas id="qr" data-t="' . esc_attr( $dado['enlace'] ) . '"></canvas><small>El QR abre la app y entra directo (vale 30 días). No lo compartas por foto.</small></div>'
+					. '<script src="' . esc_url( CVD_URL . 'assets/qr-code.js?v=' . CVD_VERSION ) . '"></script><script>var c=document.getElementById("qr");if(window.CVQRCode){window.CVQRCode.toCanvas(c,c.dataset.t,{width:240,margin:1});}</script>';
+			}
+		}
+		foreach ( self::gente( $q ) as $g ) {
+			$h .= '<form method="post" class="c f">' . $n . '<span><b>' . esc_html( $g['nombre'] ) . '</b><br><small>' . esc_html( $g['tipo'] ) . ' · ' . ( '' !== $g['tel'] ? '+' . esc_html( $g['tel'] ) : 'sin móvil' ) . '</small></span><input type="hidden" name="id" value="' . (int) $g['id'] . '"><button' . ( '' === $g['tel'] ? ' disabled' : '' ) . '>QR + código</button></form>';
+		}
+		return $h . '</main></body></html>';
 	}
 }

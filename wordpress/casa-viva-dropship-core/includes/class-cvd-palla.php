@@ -238,6 +238,17 @@ final class CVD_Palla {
 		return CVD_URL . 'assets/palla/' . $file . '?v=' . rawurlencode( CVD_VERSION );
 	}
 
+	/** 3.14.178: el número del bot/WhatsApp de Casa Viva (8 últimas cifras): a ese móvil el bot no puede escribirse a sí mismo. */
+	public static function es_movil_del_bot( string $telefono ): bool {
+		$d = substr( preg_replace( '/\D+/', '', $telefono ), -8 );
+		if ( strlen( $d ) < 8 ) { return false; }
+		foreach ( array( self::whatsapp(), (string) get_option( 'cvd_tc_telefono', CVD_Triciclub::TELEFONO ), (string) get_option( 'cvd_palla_bot_tel', '' ) ) as $b ) {
+			$b = substr( preg_replace( '/\D+/', '', $b ), -8 );
+			if ( strlen( $b ) >= 8 && $b === $d ) { return true; }
+		}
+		return false;
+	}
+
 	private static function whatsapp(): string {
 		$digits = preg_replace( '/\D+/', '', (string) get_option( 'cvd_palla_whatsapp', self::WHATSAPP ) );
 		return strlen( $digits ) >= 8 ? $digits : self::WHATSAPP;

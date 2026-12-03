@@ -80,6 +80,7 @@ final class CVD_Pv_Api {
 	/** GET /bot/pv/sms — códigos por mandar por SMS (uno a uno). En prueba, solo a los clientes de prueba (ya filtrado al pedirlos). */
 	public static function sms_pendientes( WP_REST_Request $request ): WP_REST_Response {
 		global $wpdb;
+		update_option( 'cvd_pv_sms_visto', time(), false ); // 3.14.178: la pasarela de SMS pregunta aquí; así la web sabe si hay SMS de verdad.
 		$t = self::t( 'codigos' );
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, telefono, codigo, app FROM {$t} WHERE enviado_at IS NULL AND usado_at IS NULL AND codigo<>'' AND canal='sms' AND vence_at>%s ORDER BY id ASC LIMIT 10", self::now() ) );
 		return self::out( array( 'ok' => true, 'mode' => CVD_Pv::mode(), 'sms' => array_map( static fn( object $r ): array => array( 'id' => (int) $r->id, 'phone' => (string) $r->telefono, 'text' => CVD_Triciclub::texto_codigo( (string) $r->codigo, (string) $r->app ) ), $rows ) ) );

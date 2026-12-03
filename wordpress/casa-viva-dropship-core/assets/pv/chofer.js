@@ -160,6 +160,7 @@
 				// 3.14.178 (auditoría 3-dic): entrar con móvil + código aquí mismo; WhatsApp queda de respaldo.
 				+ '<div style="width:100%;max-width:320px;text-align:left"><label class="pa-etq" for="ent-tel">Tu móvil</label><div class="pa-tel"><span class="pref">+53</span><label class="p-campo"><input id="ent-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx"></label></div></div>'
 				+ '<div id="ent-cod-l" style="width:100%;max-width:320px;text-align:left" hidden><label class="pa-etq" for="ent-cod">Código de 4 números</label><label class="p-campo"><input id="ent-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4"></label></div>'
+				+ '<p id="ent-adm" class="p-2" role="alert" style="display:none;max-width:320px"></p>'
 				+ '<button type="button" id="ent-btn" class="p-btn p-btn--marca">Mandarme el código</button>'
 				+ '<button type="button" id="ent-sms" class="pa-enlace" style="display:none">¿No llega? Mándamelo por SMS</button>'
 				+ (C.telefono ? '<a class="pa-enlace" href="' + waLink(C.telefono, 'Hola, necesito mi enlace de chofer de Pa\'llá.') + '">' + ico('whatsapp', 'p-ico--20') + 'O pide tu enlace por WhatsApp</a>' : '')
@@ -172,12 +173,13 @@
 			var pedir = function (canal) {
 				if (tel().length < 8) { U.tostada('Escribe tu móvil: 8 números.', 'alerta'); return; }
 				post('entrar/codigo', { telefono: tel(), canal: canal }).then(function (d) {
-					if (!d.ok) { U.tostada(d.message || 'No se pudo mandar el código.', 'alerta'); return; }
+					if (!d.ok) { if (d.code === 'admin' || d.code === 'sin_sms') { $('#ent-adm', r).textContent = d.message; $('#ent-adm', r).style.display = ''; paste(); return; } U.tostada(d.message || 'No se pudo mandar el código.', 'alerta'); return; }
+					$('#ent-adm', r).style.display = 'none'; $('#ent-sms', r).style.display = d.sms ? '' : 'none';
 					paste();
 					U.tostada(canal === 'sms' ? 'Te llega por SMS.' : 'Te llega por WhatsApp.');
 				});
 			};
-			var paste = function () { paso = 'cod'; $('#ent-cod-l', r).hidden = false; $('#ent-sms', r).style.display = ''; $('#ent-btn', r).textContent = 'Entrar'; $('#ent-cod', r).focus(); };
+			var paste = function () { paso = 'cod'; $('#ent-cod-l', r).hidden = false; $('#ent-btn', r).textContent = 'Entrar'; $('#ent-cod', r).focus(); };
 			$('#ent-sms', r).addEventListener('click', function () { pedir('sms'); });
 			$('#ent-btn', r).addEventListener('click', function () {
 				if (paso === 'tel') { pedir('whatsapp'); return; }

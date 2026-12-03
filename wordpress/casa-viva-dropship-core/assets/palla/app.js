@@ -930,7 +930,8 @@
 		// 3.14.178 (auditoría 3-dic): entrar con el móvil y un código, sin escribir al bot ni esperar un enlace.
 		var login = (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<p>Escribe tu móvil y te mandamos un código de 4 números.</p>'
 			+ '<label class="pl-field" style="width:100%">Tu móvil<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx" value="' + esc(state.entrarTel || '') + '"></label>'
-			+ (state.entrarPaso === 'codigo' ? '<label class="pl-field" style="width:100%">Código<input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="entrar">Entrar</button><p class="pl-muted">¿No llega? <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-sms">Mándamelo por SMS</button></p>'
+			+ (state.entrarAdmin ? '<p class="pl-muted" role="alert"><b>Pide el código al administrador.</b> ' + esc(state.entrarAdmin) + '</p>' : '')
+			+ (state.entrarPaso === 'codigo' ? '<label class="pl-field" style="width:100%">Código<input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="entrar">Entrar</button><p class="pl-muted">¿No llega? ' + (state.entrarSms ? '<button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-sms">Mándamelo por SMS</button> o ' : '') + 'Pídeselo al administrador: te lo da en persona.</p>'
 				: '<button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="codigo">Mandarme el código</button>') : '';
 		var ask = (b.code === 'palla_nolink' || b.code === 'palla_token') && C.whatsapp ? '<p>Toca el botón, envía el mensaje y en un momento te llega <b>tu enlace</b> por WhatsApp. Tócalo y entras.</p><a class="pl-btn pl-btn--primary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Pa\'llá') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Pedir mi enlace por WhatsApp</a>' : '';
 		return '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>' + esc(title) + '</h1>' + (ask || paste || login ? '' : '<p>' + esc(b.message || '') + '</p>') + login + (login && ask ? '<p style="margin-top:18px">O pídelo por WhatsApp:</p>' + ask.replace(/<p>.*?<\/p>/, '').replace('pl-btn--primary', 'pl-btn--secondary') : ask) + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
@@ -992,8 +993,8 @@
 			if (tel.length < 8) { showToast('Escribe tu móvil: 8 números.'); return; }
 			state.entrarTel = tel;
 			entrarPost('entrar/codigo', { telefono: tel, canal: a === 'codigo-sms' ? 'sms' : 'whatsapp' }).then(function (d) {
-				if (!d.ok) { showToast(d.message || 'No se pudo mandar el código.'); return; }
-				state.entrarPaso = 'codigo'; render(); showToast(d.canal === 'sms' ? 'Te llega por SMS.' : 'Te llega por WhatsApp.');
+				if (!d.ok) { if (d.code === 'admin' || d.code === 'sin_sms') { state.entrarAdmin = d.message; state.entrarPaso = 'codigo'; render(); return; } showToast(d.message || 'No se pudo mandar el código.'); return; }
+				state.entrarAdmin = ''; state.entrarSms = !!d.sms; state.entrarPaso = 'codigo'; render(); showToast(d.canal === 'sms' ? 'Te llega por SMS.' : 'Te llega por WhatsApp.');
 				var c = document.getElementById('pl-cod'); if (c) { c.focus(); }
 			});
 			return;
