@@ -372,7 +372,7 @@ final class CVD_Palla_Api {
 			'pickup'   => array(
 				'place'     => self::STORE,
 				'zone'      => self::STORE_ZONE,
-				'hours'     => (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 4:00 p. m.' ),
+				'hours'     => (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 5:00 p. m.' ),
 				'suppliers' => self::suppliers( $order ),
 			),
 			'assembly' => $assembly ? self::money( (float) $assembly['usd'], 'USD' ) : '',
