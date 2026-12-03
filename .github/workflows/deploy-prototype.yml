@@ -114,6 +114,33 @@ jobs:
           live_version="$(ssh -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "cd '$WP_PATH' && wp plugin get '$PLUGIN_SLUG' --field=version")"
           php -r '[$live,$repo]=[$argv[1],$argv[2]]; if(version_compare($repo,$live,"<")){fwrite(STDERR,"Downgrade bloqueado: repo $repo < live $live\n"); exit(3);} echo "Version OK: repo $repo >= live $live\n";' "$live_version" "$repo_version"
 
+      - name: Respaldo previo (base de datos + plugin) fuera de public_html
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+        run: |
+          set -euo pipefail
+          # 3.14.178 (Ernesto 3-dic): siempre un respaldo de la BD y del plugin antes de tocar producción.
+          ssh -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" \
+            "WP_PATH='$WP_PATH' PLUGIN_SLUG='$PLUGIN_SLUG' EXPECTED_SHA='$DEPLOY_SHA' bash -s" <<'REMOTE'
+          set -euo pipefail
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          dir="$HOME/cvd-backups/predeploy-${stamp}-${EXPECTED_SHA:0:7}"
+          mkdir -p "$dir"
+          chmod 700 "$HOME/cvd-backups" "$dir"
+          cd "$WP_PATH"
+          wp db export - --single-transaction --quick | gzip -6 > "$dir/db.sql.gz"
+          gzip -t "$dir/db.sql.gz"
+          tar -czf "$dir/plugin-${PLUGIN_SLUG}.tgz" -C "$WP_PATH/wp-content/plugins" "$PLUGIN_SLUG"
+          tar -tzf "$dir/plugin-${PLUGIN_SLUG}.tgz" >/dev/null
+          wp plugin get "$PLUGIN_SLUG" --field=version > "$dir/version-antes.txt"
+          test "$(stat -c %s "$dir/db.sql.gz")" -gt 1000000
+          ls -l "$dir"
+          echo "BACKUP_DIR=$dir"
+          REMOTE
+
       - name: Copiar release al servidor
         shell: bash
         env:
