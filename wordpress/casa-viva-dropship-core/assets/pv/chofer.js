@@ -796,7 +796,7 @@
 	function programar() {
 		clearTimeout(poll);
 		var ms = document.hidden ? 30000 : (H && H.activo ? 15000 : (H && H.ficha && H.ficha.disponible ? (vivo && vivo.vivo() ? 20000 : 8000) : 30000));
-		poll = setTimeout(function () { cargar().then(programar, programar); }, ms);
+		poll = setTimeout(function () { cargar().then(programar, programar); }, U.pausa(ms)); // 3.14.178: menos sondeos tras fallos
 	}
 	document.addEventListener('visibilitychange', function () { if (!document.hidden) { cargar().then(programar); } else { programar(); } });
 

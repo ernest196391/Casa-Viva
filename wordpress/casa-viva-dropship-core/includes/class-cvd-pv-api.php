@@ -929,7 +929,8 @@ final class CVD_Pv_Api {
 		// 10-nov (auditoría): con candado por chofer, dos clientes que lo eligen en el mismo segundo no se lo quedan los
 		// dos; y no se puede elegir a un chofer que ya se desconectó.
 		$lock = 'cvd_pv_ch_' . (int) $o->chofer_id;
-		$wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock ) );
+		// 3.14.178: si no se consigue el candado en 5 s no se asigna (antes seguía sin candado y podía darle 2 viajes).
+		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock ) ) ) { return 'Ese chofer está ocupado ahora mismo. Inténtalo otra vez.'; }
 		$fch = CVD_Triciclub::chofer_de( (int) $o->chofer_id );
 		if ( self::ocupado( (int) $o->chofer_id ) || ! $fch || ! (int) $fch->disponible ) {
 			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
