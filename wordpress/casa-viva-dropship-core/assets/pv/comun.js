@@ -63,8 +63,14 @@
 			.then(function (r) {
 				clearTimeout(corte);
 				var d = Date.parse(r.headers.get('Date') || ''); if (d) { desfase = d - Date.now(); }
+				fallos = r.status >= 500 ? fallos + 1 : 0;
 				return r.json().catch(function () { return {}; }).then(function (j) { PU.sinRed(false); return { status: r.status, data: j || {} }; });
-			}, function () { clearTimeout(corte); PU.sinRed(true); return { status: 0, data: { message: 'Sin señal.' } }; });
+			}, function () { clearTimeout(corte); fallos++; PU.sinRed(true); return { status: 0, data: { message: 'Sin señal.' } }; });
+	}
+	/* 3.14.178 (auditoría, sondeos): tras fallos seguidos (sin señal o error del servidor) se pregunta cada vez menos:
+	 * ×2, ×4, ×8… hasta 2 min. Al primer acierto vuelve al ritmo normal. Así un corte no castiga al hosting. */
+	var fallos = 0;
+	function pausa(ms) { return Math.min(120000, ms * Math.pow(2, Math.min(fallos, 5)));
 	}
 
 	function tostada(txt, icono) {
@@ -114,7 +120,8 @@
 	function ruta(a, b, bici) {
 		var k = (bici ? 'b' : 'c') + a.map(function (v) { return v.toFixed(4); }).join(',') + ';' + b.map(function (v) { return v.toFixed(4); }).join(',');
 		if (rutas[k]) { return Promise.resolve(rutas[k]); }
-		var u = (C.srv || 'https://179-236-242-212.sslip.io') + '/route/v1/' + (bici ? 'cycling' : 'driving') + '/' + a[0].toFixed(6) + ',' + a[1].toFixed(6) + ';' + b[0].toFixed(6) + ',' + b[1].toFixed(6) + '?overview=full&geometries=geojson';
+		if (!C.srv) { return Promise.resolve(null); } // 3.14.178: la dirección la da solo el servidor (opción cvd_tc_ruta_api)
+		var u = C.srv + '/route/v1/' + (bici ? 'cycling' : 'driving') + '/' + a[0].toFixed(6) + ',' + a[1].toFixed(6) + ';' + b[0].toFixed(6) + ',' + b[1].toFixed(6) + '?overview=full&geometries=geojson';
 		return Promise.race([
 			fetch(u, { credentials: 'omit' }).then(function (r) { return r.json(); }).then(function (d) { var c = d && d.routes && d.routes[0] && d.routes[0].geometry && d.routes[0].geometry.coordinates; if (c && c.length > 1) { rutas[k] = c; return c; } return null; }),
 			new Promise(function (ok) { setTimeout(function () { ok(null); }, 5000); })
@@ -145,7 +152,7 @@
 		$: $, $$: $$, esc: esc, ico: ico, veh: veh, miles: miles, cup: cup, cupG: cupG, km: km, hora: hora, hhmm: hhmm, seg: seg, ahora: ahora,
 		estr: estr, cara: cara, iniciales: iniciales, tel53: tel53, telBonito: telBonito, LS: LS, api: api, tostada: tostada, hojaSobre: hojaSobre,
 		barra: barra, pintarBarra: pintarBarra, estrellas: estrellas, engancharEstrellas: engancharEstrellas, ruta: ruta, lineaLonLat: lineaLonLat, P: P,
-		enVivo: enVivo, QUIETO: QUIETO,
+		enVivo: enVivo, QUIETO: QUIETO, pausa: pausa,
 		/* Banda arriba «Sin señal…» (no tapa nada; se quita sola al volver). */
 		sinRed: function (si) {
 			var marco = $('#marco'); if (!marco) { return; }

@@ -21,6 +21,8 @@ defined( 'ABSPATH' ) || exit;
  *   «guardar enlaces permanentes» al subir.
  */
 final class CVD_Palla {
+	/** 3.14.178: huella SHA-256 (pública) del certificado de la firma nueva de las APK (3-dic-2026). */
+	public const HUELLA_NUEVA = 'CD:DB:B4:0C:52:41:80:3C:55:21:77:9E:9E:6C:53:23:1B:5B:3E:24:61:4C:51:9C:19:82:AC:D2:90:B8:BC:2D';
 	public const OPTION = 'cvd_palla';
 	public const TESTERS = 'cvd_palla_testers';
 	public const EPOCH_META = '_cvd_palla_epoch';
@@ -193,11 +195,17 @@ final class CVD_Palla {
 	private static function asset_links(): void {
 		$path = (string) wp_parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '' ), PHP_URL_PATH );
 		if ( '/.well-known/assetlinks.json' !== $path ) { return; }
-		$sha = strtoupper( preg_replace( '/[^0-9A-Fa-f:]/', '', (string) get_option( 'cvd_palla_app_sha256', '' ) ) );
+		// 3.14.178: varias huellas (la firma vieja y la nueva de 3-dic) separadas por coma o espacio en cvd_palla_app_sha256,
+		// más la huella pública de la firma nueva, para que el enlace abra la app firmada con cualquiera de las dos.
+		$shas = array();
+		foreach ( preg_split( '/[\s,;]+/', (string) get_option( 'cvd_palla_app_sha256', '' ) . ' ' . self::HUELLA_NUEVA ) as $h ) {
+			$h = strtoupper( preg_replace( '/[^0-9A-Fa-f:]/', '', (string) $h ) );
+			if ( 95 === strlen( $h ) && ! in_array( $h, $shas, true ) ) { $shas[] = $h; }
+		}
 		// 10-nov: también «Pa'llá Chofer» (company.casaviva.palla.chofer, misma firma): su enlace /palla/chofer/#k=… abre la app.
-		$list = '' === $sha ? array() : array_map( static fn( string $pkg ): array => array(
+		$list = ! $shas ? array() : array_map( static fn( string $pkg ): array => array(
 			'relation' => array( 'delegate_permission/common.handle_all_urls' ),
-			'target'   => array( 'namespace' => 'android_app', 'package_name' => $pkg, 'sha256_cert_fingerprints' => array( $sha ) ),
+			'target'   => array( 'namespace' => 'android_app', 'package_name' => $pkg, 'sha256_cert_fingerprints' => $shas ),
 		), array( 'company.casaviva.palla', 'company.casaviva.palla.chofer' ) );
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) { define( 'DONOTCACHEPAGE', true ); }
 		header( 'Content-Type: application/json' );
@@ -228,6 +236,17 @@ final class CVD_Palla {
 
 	public static function asset( string $file ): string {
 		return CVD_URL . 'assets/palla/' . $file . '?v=' . rawurlencode( CVD_VERSION );
+	}
+
+	/** 3.14.178: el número del bot/WhatsApp de Casa Viva (8 últimas cifras): a ese móvil el bot no puede escribirse a sí mismo. */
+	public static function es_movil_del_bot( string $telefono ): bool {
+		$d = substr( preg_replace( '/\D+/', '', $telefono ), -8 );
+		if ( strlen( $d ) < 8 ) { return false; }
+		foreach ( array( self::whatsapp(), (string) get_option( 'cvd_tc_telefono', CVD_Triciclub::TELEFONO ), (string) get_option( 'cvd_palla_bot_tel', '' ) ) as $b ) {
+			$b = substr( preg_replace( '/\D+/', '', $b ), -8 );
+			if ( strlen( $b ) >= 8 && $b === $d ) { return true; }
+		}
+		return false;
 	}
 
 	private static function whatsapp(): string {

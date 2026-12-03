@@ -1,3 +1,12 @@
+# CURRENT — CV-PALLA-LISTO-1203: Pa'llá transporte + Reparto sobre main (Core 3.14.178, 2026-12-03)
+
+- Base main e407f61 (3.14.177). main ya traía Pa'llá transporte por el snapshot en vivo 3.14.167 (ba29217, con CRLF); se fusiona feat/palla-transporte (918938a) y feat/palla-reparto (e63da67) con renormalización de fin de línea. Archivos de Pa'llá = punta de reparto + línea eslint de main.
+- Auditoría 10-nov: viaje colgado (cierre solo a minutos×3+30, «Ya llegué»), candado por chofer y VPS desde la opción ya estaban en 535bc13; 3.14.178 añade: no asignar si no se consigue el candado, sondeos con retroceso ×2…×32 (máx 2 min) tras fallos y 12 s mientras busca si el canal en vivo está conectado, ruta/mapa solo con la dirección del servidor (`cvd_tc_ruta_api` o constante `CVD_PV_SRV`).
+- Interruptores sin cambios: `cvd_pv` (no|prueba|si) y `cvd_pv_reparto` nace apagado (no). Pruebas WP locales (MariaDB + WooCommerce): pv-flujo 148/148, pv-reparto 140/140, pv-flujo-con-reparto 148/148, pv-simulacion 12/12; php -l 241/241; node --check assets/pv.
+- Siguiente: CI, merge, despliegue canónico con respaldo previo de Hostinger; APK Pa'llá Chofer y mensajero firmadas con llave nueva.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-PALLA-VIDEOS-1202: videos de Pa'llá en /palla/guia y bienvenida del mensajero (2026-12-02)
 
 - Core 3.14.175, solo contenido: /palla/guia suma una sección por video (ancla #v01…#v10), la bienvenida del mensajero cambia el video mal etiquetado («tutorial-mensajero», que es de gestoras) por los de Pa'llá 01 y 02, y la hora de recogida del mensajero pasa a 5:00 p. m. (Ernesto, 2-dic; la recogida del CLIENTE sigue a las 4 y el dinero se entrega antes de las 4). Los mp4 NO van en git: se suben a mano a wp-content/uploads/palla/ (docs/PALLA_VIDEOS_PUBLICACION.md); sin ellos la guía sale solo con texto. NO instalado, NO fusionado, NO subido; producción intacta.
@@ -292,6 +301,12 @@ Sustituye la entrada «BLOQUEADA» de más abajo (incidencia resuelta; ver evide
 ---
 
 # Casa Viva Platform — Checkpoint operativo
+
+## Pa'llá transporte — apps del cliente y del chofer (2026-11-05)
+
+Rama `feat/palla-transporte` (sin fusionar, sin desplegar). Servidor (D138–D140) + `assets/pv/cliente.js` (`/palla/ir/`) y `assets/pv/chofer.js` (`/palla/chofer/`) con el diseño v2 aprobado. Probado en un WordPress de prueba en el VPS: `pv-flujo.php` 76/76 y recorrido completo cliente ↔ chofer (viaje y envío con foto y código) en Chrome sin pantalla, claro y oscuro. Nace apagado (`cvd_pv = no`). Falta: prueba en el Redmi de Ernesto y subida a la web con su SÍ (pasos en `/root/archivos/palla/informe-construccion-20261105.md`).
+
+Revisión en la web real (2026-11-07, modo prueba, cuentas inventadas): precios D140/D142, viaje completo, Comida, Carga y llamadas viejas bien por HTTPS. Fallo arreglado en la rama: la ruta de bici a veces daba una vuelta enorme (550 m → 5 km, «Llega en 21 min»); ahora triciclo/moto/mensajero usan la más corta de bici o carro (`CVD_Pv_Api::trayecto`). Fallo 2: en «Viajar» el mapa no encuadraba la ruta (MapLibre sumaba la padding guardada del inicio); `assets/pv/mapa.js` la borra antes de encuadrar. `pv-flujo.php` 114/114. Sin subir. Informe: `/root/archivos/palla/informe-revision-7nov.md`.
 
 ## Activación limitada del panel de fotos
 
@@ -869,3 +884,11 @@ Bridge #190 superó las restricciones previas de Bubblewrap y llegó al exec del
 - Nuevo adaptador propuesto `guardian_runtime_evidence` versión 4.1.13: acepta exclusivamente `{}`, lee únicamente los dos ficheros de worker/predecesor de modo privado, devuelve hashes blob Git y presencia de backup, informa indicadores booleanos de tres flags de contingencia y estado de cuatro servicios fijos. No devuelve claves, valores env, texto de servicios, código ni secretos. Pruebas de integridad, alteración, argumentación y redacción. Solo activar mediante PR/CI y habilitación de la acción metadata-only en cola existente tras revisión Guardian.
 - La solicitud anterior de buzón `release_apply` #7196928916 continúa sin acuse. **No reenviar.** `github_release_gate.py` solo actualiza `github_contingency.py`, no el worker.
 - **Bloqueo de piloto:** la restricción `crm_ops_bridge_action_chk` no permite `local_sql_reconcile`; flags locales, aislamiento de Hermes y blob in situ no certificados. No ejecutar reconciliación SQL, no modificar Hermes ni iniciar VivaBot principal; cero gastos y sin infraestructura adicional.
+
+## CV-PALLA-ENTRAR-1203 (3-dic): entrar con móvil + código (auditoría de usabilidad, Hormozi)
+- Nuevo `includes/class-cvd-palla-entrar.php`: `POST palla/entrar/codigo` (móvil → código de 4 cifras por la cola del bot; `canal=sms` de respaldo), `POST palla/entrar` (móvil + código → token de 30 días), `GET palla/entrar/enlace?telefono=` (solo admin: el enlace personal, para abrirlo o enseñarlo como QR).
+- Mensajero (`/palla/`) y Chofer (`/palla/chofer`): la pantalla «sin enlace» ahora es un formulario de móvil + código; WhatsApp queda como respaldo. Antes: escribir «Pa'llá» al bot, esperar, tocar el enlace (si el móvil era el del bot no llegaba nunca).
+- Probado: pv-flujo 148, pv-reparto 140, pv-flujo-con-reparto 148, pv-simulacion 12, test-palla-ruta 10; prueba propia de los 3 endpoints (alta desconocida 404, código mal 400, código bien → token, enlace admin 401 sin sesión).
+- 3-dic (2.ª parte, mismo CV-PALLA-ENTRAR-1203): panel `/palla/admin/entrar` (administrador) con QR + código de 4 cifras de 30 min por mensajero/chofer (canal «panel», ninguna cola lo manda; el QR es el enlace que entra directo). Enlace de chofer → `/palla/chofer/#k=`, de mensajero → `/palla/#k=`.
+- El móvil del bot (`cvd_palla_whatsapp`, `cvd_tc_telefono`, opción `cvd_palla_bot_tel`) no recibe código por WhatsApp: la app dice «Pide el código al administrador». El botón de SMS solo sale si la pasarela preguntó por `/bot/pv/sms` en los últimos 10 min (`cvd_pv_sms_visto`).
+- Prueba nueva: `integration/tests/palla-entrar.php` (17 comprobaciones). Resto de pruebas Pa'llá siguen en verde.

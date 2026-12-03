@@ -13,8 +13,8 @@ android {
         applicationId = "company.casaviva.palla"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4" // 1-nov: aviso fijo solo disponible, una línea y «Desconectarme». Antes, 1.3: 29-oct noche: 🟢 Disponible / ⚪ No disponible (desconectado se apaga del todo; se apaga sola a su hora). Antes, 1.2: la bocina se calla con volumen, encendido, «Silenciar», tocando o quitando el aviso; 30 s como mucho; si otro coge la carrera, se calla sola
+        versionCode = 6
+        versionName = "1.5" // 3-dic: firma nueva + Pa'llá 3.14.178. Antes, 1.4: 1-nov: aviso fijo solo disponible, una línea y «Desconectarme». Antes, 1.3: 29-oct noche: 🟢 Disponible / ⚪ No disponible (desconectado se apaga del todo; se apaga sola a su hora). Antes, 1.2: la bocina se calla con volumen, encendido, «Silenciar», tocando o quitando el aviso; 30 s como mucho; si otro coge la carrera, se calla sola
     }
 
     signingConfigs {
@@ -32,6 +32,28 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    // 10-nov (Ernesto): dos apps del mismo código. «mensajero» = la Pa'llá 1.4 de los mensajeros de Casa Viva, SIN cambios
+    // (mismo applicationId, versión y web /palla/). «chofer» = «Pa'llá Chofer» de Pa'llá transporte: abre /palla/chofer/,
+    // suena con la bocina de siempre aunque la pantalla esté apagada y manda su posición en segundo plano.
+    flavorDimensions += "app"
+    productFlavors {
+        create("mensajero") {
+            dimension = "app"
+            manifestPlaceholders["linkPrefix"] = "/palla"
+            buildConfigField("boolean", "CHOFER", "false")
+            buildConfigField("String", "HOME", "\"https://casaviva.company/palla/\"")
+        }
+        create("chofer") {
+            dimension = "app"
+            applicationId = "company.casaviva.palla.chofer"
+            versionCode = 2
+            versionName = "1.1" // 3-dic: firma nueva + avisos de Reparto
+            manifestPlaceholders["linkPrefix"] = "/palla/chofer"
+            buildConfigField("boolean", "CHOFER", "true")
+            buildConfigField("String", "HOME", "\"https://casaviva.company/palla/chofer/\"")
         }
     }
 

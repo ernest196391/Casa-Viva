@@ -114,7 +114,7 @@ final class CVD_Pv {
 			'alta'     => home_url( '/palla/triciclub' ),
 			'cliente'  => home_url( '/palla/ir/' ),
 			'ntfy'     => CVD_Pv_Canal::url(),
-			'srv'      => untrailingslashit( (string) get_option( 'cvd_tc_ruta_api', 'https://179-236-242-212.sslip.io' ) ), // 10-nov (auditoría): mapa y rutas, sin dirección fija en el móvil
+			'srv'      => self::srv(), // 10-nov (auditoría): mapa y rutas, sin dirección fija en el móvil
 			'telefono' => preg_replace( '/\D+/', '', (string) get_option( 'cvd_tc_telefono', CVD_Triciclub::TELEFONO ) ),
 			'clases'   => CVD_Pv_Tarifa::publicas(),
 			'tamanos'  => CVD_Pv_Tarifa::TAMANOS,
@@ -193,5 +193,11 @@ final class CVD_Pv {
 		echo "if(r.mode==='navigate'){e.respondWith(fetch(r).then(res=>{if(res.ok&&u.pathname===new URL(SHELL).pathname){const cp=res.clone();caches.open(CACHE).then(c=>c.put(SHELL,cp))}return res}).catch(()=>caches.match(SHELL)));return}\n";
 		echo "if(u.pathname.indexOf('/assets/pv/')!==-1){e.respondWith(caches.match(r).then(x=>x||fetch(r).then(res=>{if(res.ok){const cp=res.clone();caches.open(CACHE).then(c=>c.put(r,cp))}return res})))}});\n";
 		exit;
+	}
+
+	/** 3.14.178: dirección del VPS de mapas y rutas en un solo sitio (opción cvd_tc_ruta_api o constante CVD_PV_SRV). */
+	public static function srv(): string {
+		$u = defined( 'CVD_PV_SRV' ) ? (string) CVD_PV_SRV : (string) get_option( 'cvd_tc_ruta_api', 'https://179-236-242-212.sslip.io' );
+		return untrailingslashit( esc_url_raw( $u ) );
 	}
 }

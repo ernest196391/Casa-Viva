@@ -811,6 +811,7 @@
 		U.pintarBarra(r, k, 'chofer');
 		var eta = $('#eta', r), llega = $('[data-llega]', r);
 		if (v.estado === 'llego' || !eta) { return; }
+		if (v.estado === 'asignado' && v.programado && v.sale_hora) { eta.textContent = 'Sale a las ' + v.sale_hora; if (llega) { llega.textContent = ''; } return; } // Reparto (D157)
 		// 10-nov (auditoría): minutos, nunca la hora del reloj (el del móvil suele estar mal y confunde).
 		if (v.estado === 'recogido') { if (m != null) { eta.textContent = (esEnvio(v) ? 'Llega en ' : 'Llegas en ') + Math.max(1, m) + ' min'; if (llega) { llega.textContent = U.km(v.km) + ' km'; } } return; }
 		eta.textContent = m == null ? 'Viene hacia ti' : (m <= 0 ? 'Llegando' : (esEnvio(v) ? 'Recoge en ' : 'Llega en ') + m + ' min');
@@ -1279,8 +1280,9 @@
 		clearTimeout(poll);
 		var v = S.viaje; if (!v || ACTIVOS.indexOf(v.estado) < 0) { return; }
 		if (v.estado === 'sin_chofer') { return; } // 10-nov (auditoría): «Nadie aceptó» ya no pregunta sin fin; sube o busca otra vez
-		var ms = document.hidden ? 30000 : (v.estado === 'buscando' ? 4000 : 15000);
-		poll = setTimeout(function () { refrescar().then(programar); }, ms);
+		// 3.14.178: con el canal en vivo conectado las ofertas llegan solas → se pregunta cada 12 s y no cada 4 s; con fallos, cada vez menos.
+		var ms = document.hidden ? 30000 : (v.estado === 'buscando' ? (vivo && vivo.vivo() ? 12000 : 4000) : 15000);
+		poll = setTimeout(function () { refrescar().then(programar, programar); }, U.pausa(ms));
 	}
 	function refrescar() {
 		var v = S.viaje; if (!v || pidiendo) { return Promise.resolve(); }
