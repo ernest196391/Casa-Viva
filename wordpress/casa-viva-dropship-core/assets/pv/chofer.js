@@ -34,7 +34,7 @@
 	var S = { cobrar: LS.json('ch.cobrar'), pos: null, visto: {}, perdidos: {}, msg: '' };
 	function api(path, body, metodo) {
 		return U.api(path, body, { 'X-Palla-Token': K }, metodo).then(function (r) {
-			if (r.status === 401) { S.msg = r.data.message || 'Tu enlace ya no vale. Pide uno nuevo por WhatsApp.'; K = ''; ir('ch-sin'); }
+			if (r.status === 401) { S.msg = r.data.message || 'Tu sesión venció. Entra otra vez con tu móvil.'; K = ''; ir('ch-sin'); }
 			else if (r.status === 403 && /^pv_(closed|not_tester)$/.test(r.data.code || '')) { S.msg = r.data.message; ir('ch-cerrado'); }
 			return r;
 		});
@@ -156,9 +156,38 @@
 		libre: true,
 		html: function () {
 			return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center">'
-				+ '<h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Abre esta página con tu enlace de Pa\'llá.') + '</p>'
-				+ (C.telefono ? '<a class="p-btn p-btn--marca" href="' + waLink(C.telefono, 'Hola, necesito mi enlace de chofer de Pa\'llá.') + '">' + ico('whatsapp', 'p-ico--20') + 'Pedir mi enlace</a>' : '')
+				+ '<h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Entra con tu móvil. Te mandamos un código.') + '</p>'
+				// 3.14.178 (auditoría 3-dic): entrar con móvil + código aquí mismo; WhatsApp queda de respaldo.
+				+ '<div style="width:100%;max-width:320px;text-align:left"><label class="pa-etq" for="ent-tel">Tu móvil</label><div class="pa-tel"><span class="pref">+53</span><label class="p-campo"><input id="ent-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx"></label></div></div>'
+				+ '<div id="ent-cod-l" style="width:100%;max-width:320px;text-align:left" hidden><label class="pa-etq" for="ent-cod">Código de 4 números</label><label class="p-campo"><input id="ent-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4"></label></div>'
+				+ '<button type="button" id="ent-btn" class="p-btn p-btn--marca">Mandarme el código</button>'
+				+ '<button type="button" id="ent-sms" class="pa-enlace" style="display:none">¿No llega? Mándamelo por SMS</button>'
+				+ (C.telefono ? '<a class="pa-enlace" href="' + waLink(C.telefono, 'Hola, necesito mi enlace de chofer de Pa\'llá.') + '">' + ico('whatsapp', 'p-ico--20') + 'O pide tu enlace por WhatsApp</a>' : '')
 				+ '<a class="pa-enlace" href="' + esc(C.alta) + '">¿Todavía no eres chofer? Date de alta</a></div></div>';
+		},
+		init: function (r) {
+			var base = String(C.api || '').replace(/pv\/$/, 'palla/'), paso = 'tel';
+			var post = function (path, body) { return fetch(base + path, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit', cache: 'no-store' }).then(function (x) { return x.json(); }).catch(function () { return { ok: false, message: 'Sin señal. Prueba otra vez.' }; }); };
+			var tel = function () { return ($('#ent-tel', r).value || '').replace(/\D+/g, ''); };
+			var pedir = function (canal) {
+				if (tel().length < 8) { U.tostada('Escribe tu móvil: 8 números.', 'alerta'); return; }
+				post('entrar/codigo', { telefono: tel(), canal: canal }).then(function (d) {
+					if (!d.ok) { U.tostada(d.message || 'No se pudo mandar el código.', 'alerta'); return; }
+					paste();
+					U.tostada(canal === 'sms' ? 'Te llega por SMS.' : 'Te llega por WhatsApp.');
+				});
+			};
+			var paste = function () { paso = 'cod'; $('#ent-cod-l', r).hidden = false; $('#ent-sms', r).style.display = ''; $('#ent-btn', r).textContent = 'Entrar'; $('#ent-cod', r).focus(); };
+			$('#ent-sms', r).addEventListener('click', function () { pedir('sms'); });
+			$('#ent-btn', r).addEventListener('click', function () {
+				if (paso === 'tel') { pedir('whatsapp'); return; }
+				var c = ($('#ent-cod', r).value || '').replace(/\D+/g, '');
+				if (c.length !== 4) { U.tostada('El código tiene 4 números.', 'alerta'); return; }
+				post('entrar', { telefono: tel(), codigo: c }).then(function (d) {
+					if (!d.ok || !d.token) { U.tostada(d.message || 'Código mal.', 'alerta'); return; }
+					lsSet('palla.k', d.token); location.replace(location.pathname);
+				});
+			});
 		}
 	};
 	SCR['ch-cerrado'] = {

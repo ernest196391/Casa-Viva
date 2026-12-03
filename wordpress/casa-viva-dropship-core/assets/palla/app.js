@@ -923,12 +923,17 @@
 
 	function screenBlocked() {
 		var b = state.blocked || {};
-		var title = { palla_token: 'Tu enlace ya no vale', palla_closed: 'Todavía no está abierta', palla_not_tester: 'Pa\'llá está en prueba', palla_not_messenger: 'Solo para mensajeros', palla_nolink: 'Abre tu enlace personal' }[b.code] || 'No puedes entrar ahora';
+		var title = { palla_token: 'Entra otra vez', palla_closed: 'Todavía no está abierta', palla_not_tester: 'Pa\'llá está en prueba', palla_not_messenger: 'Solo para mensajeros', palla_nolink: 'Entra en Pa\'llá' }[b.code] || 'No puedes entrar ahora';
 		// 3.14.69.18: en la app de Android, si se abrió sin el enlace, se puede pegar aquí.
 		var paste = NATIVE && (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<label class="pl-field" style="width:100%">Pega tu enlace de Pa\'llá<input id="pl-enlace" type="url" inputmode="url" autocomplete="off" placeholder="https://casaviva.company/palla/#k=…"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="enlace">Entrar</button>' : '';
 		// 3.14.116 (3-nov, Lázaro: «la descargué pero me dice de un enlace»): un toque abre WhatsApp con «Pa'llá» escrito y el bot contesta con el enlace.
+		// 3.14.178 (auditoría 3-dic): entrar con el móvil y un código, sin escribir al bot ni esperar un enlace.
+		var login = (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<p>Escribe tu móvil y te mandamos un código de 4 números.</p>'
+			+ '<label class="pl-field" style="width:100%">Tu móvil<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx" value="' + esc(state.entrarTel || '') + '"></label>'
+			+ (state.entrarPaso === 'codigo' ? '<label class="pl-field" style="width:100%">Código<input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="entrar">Entrar</button><p class="pl-muted">¿No llega? <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-sms">Mándamelo por SMS</button></p>'
+				: '<button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="codigo">Mandarme el código</button>') : '';
 		var ask = (b.code === 'palla_nolink' || b.code === 'palla_token') && C.whatsapp ? '<p>Toca el botón, envía el mensaje y en un momento te llega <b>tu enlace</b> por WhatsApp. Tócalo y entras.</p><a class="pl-btn pl-btn--primary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Pa\'llá') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Pedir mi enlace por WhatsApp</a>' : '';
-		return '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>' + esc(title) + '</h1>' + (ask || paste ? '' : '<p>' + esc(b.message || '') + '</p>') + ask + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
+		return '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>' + esc(title) + '</h1>' + (ask || paste || login ? '' : '<p>' + esc(b.message || '') + '</p>') + login + (login && ask ? '<p style="margin-top:18px">O pídelo por WhatsApp:</p>' + ask.replace(/<p>.*?<\/p>/, '').replace('pl-btn--primary', 'pl-btn--secondary') : ask) + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
 	}
 
 	function practiceBar() {
@@ -982,6 +987,26 @@
 		// 3.14.69.16: «Actualizar» ya no borra la pantalla: el botón gira y la lista se pone al día.
 		if (a === 'refresh' && state.hoy && !state.blocked) { if (state.busy) { return; } state.busy = 'refresh'; render(); flush().then(load).then(function () { state.busy = ''; render(); }); return; }
 		if (a === 'refresh' || a === 'retry') { state.blocked = null; state.loading = true; render(); start(); return; }
+		if (a === 'codigo' || a === 'codigo-sms') {
+			var tel = ((document.getElementById('pl-tel') || {}).value || '').replace(/\D+/g, '');
+			if (tel.length < 8) { showToast('Escribe tu móvil: 8 números.'); return; }
+			state.entrarTel = tel;
+			entrarPost('entrar/codigo', { telefono: tel, canal: a === 'codigo-sms' ? 'sms' : 'whatsapp' }).then(function (d) {
+				if (!d.ok) { showToast(d.message || 'No se pudo mandar el código.'); return; }
+				state.entrarPaso = 'codigo'; render(); showToast(d.canal === 'sms' ? 'Te llega por SMS.' : 'Te llega por WhatsApp.');
+				var c = document.getElementById('pl-cod'); if (c) { c.focus(); }
+			});
+			return;
+		}
+		if (a === 'entrar') {
+			var cod = ((document.getElementById('pl-cod') || {}).value || '').replace(/\D+/g, '');
+			if (cod.length !== 4) { showToast('El código tiene 4 números.'); return; }
+			entrarPost('entrar', { telefono: state.entrarTel, codigo: cod }).then(function (d) {
+				if (!d.ok || !d.token) { showToast(d.message || 'Código mal.'); return; }
+				store.set(PFX + 'k', d.token); state.entrarPaso = ''; state.blocked = null; state.loading = true; render(); start();
+			});
+			return;
+		}
 		if (a === 'enlace') {
 			var km = /k=([0-9a-f.]+)/i.exec((document.getElementById('pl-enlace') || {}).value || '');
 			if (!km) { showToast('Ese no es un enlace de Pa\'llá.'); return; }
@@ -1163,12 +1188,17 @@
 			.catch(function () { return ''; });
 	}
 
+	function entrarPost(path, body) {
+		return fetch(API + path, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit', cache: 'no-store' })
+			.then(function (r) { return r.json(); }).catch(function () { return { ok: false, message: 'Sin señal. Prueba otra vez.' }; });
+	}
+
 	function start() {
 		return getToken().then(function (token) {
 			state.token = token;
 			nativeToken(token); // 3.14.69.18: la app de Android se conecta a los avisos con este enlace
 			if (!token) {
-				if (!state.blocked) { state.blocked = { code: 'palla_nolink', message: 'Escribe «Pa\'llá» al WhatsApp de Casa Viva y ábrelo en este teléfono. Es solo tuyo: no lo compartas.' }; }
+				if (!state.blocked) { state.blocked = { code: 'palla_nolink', message: 'Entra con tu móvil y un código.' }; }
 				state.loading = false; render(); return;
 			}
 			return Q.all().then(function (l) { state.queue = l || []; return flush(); }).then(load);
