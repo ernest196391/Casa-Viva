@@ -1,3 +1,12 @@
+# CURRENT — CV-PALLA-LISTO-1203: Pa'llá transporte + Reparto sobre main (Core 3.14.178, 2026-12-03)
+
+- Base main e407f61 (3.14.177). main ya traía Pa'llá transporte por el snapshot en vivo 3.14.167 (ba29217, con CRLF); se fusiona feat/palla-transporte (918938a) y feat/palla-reparto (e63da67) con renormalización de fin de línea. Archivos de Pa'llá = punta de reparto + línea eslint de main.
+- Auditoría 10-nov: viaje colgado (cierre solo a minutos×3+30, «Ya llegué»), candado por chofer y VPS desde la opción ya estaban en 535bc13; 3.14.178 añade: no asignar si no se consigue el candado, sondeos con retroceso ×2…×32 (máx 2 min) tras fallos y 12 s mientras busca si el canal en vivo está conectado, ruta/mapa solo con la dirección del servidor (`cvd_tc_ruta_api` o constante `CVD_PV_SRV`).
+- Interruptores sin cambios: `cvd_pv` (no|prueba|si) y `cvd_pv_reparto` nace apagado (no). Pruebas WP locales (MariaDB + WooCommerce): pv-flujo 148/148, pv-reparto 140/140, pv-flujo-con-reparto 148/148, pv-simulacion 12/12; php -l 241/241; node --check assets/pv.
+- Siguiente: CI, merge, despliegue canónico con respaldo previo de Hostinger; APK Pa'llá Chofer y mensajero firmadas con llave nueva.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-PALLA-VIDEOS-1202: videos de Pa'llá en /palla/guia y bienvenida del mensajero (2026-12-02)
 
 - Core 3.14.175, solo contenido: /palla/guia suma una sección por video (ancla #v01…#v10), la bienvenida del mensajero cambia el video mal etiquetado («tutorial-mensajero», que es de gestoras) por los de Pa'llá 01 y 02, y la hora de recogida del mensajero pasa a 5:00 p. m. (Ernesto, 2-dic; la recogida del CLIENTE sigue a las 4 y el dinero se entrega antes de las 4). Los mp4 NO van en git: se suben a mano a wp-content/uploads/palla/ (docs/PALLA_VIDEOS_PUBLICACION.md); sin ellos la guía sale solo con texto. NO instalado, NO fusionado, NO subido; producción intacta.

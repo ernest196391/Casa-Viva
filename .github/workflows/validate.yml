@@ -145,6 +145,11 @@ jobs:
       - name: Validar contrato de incidencias operativas estructuradas
         run: node artifacts/tests/test-structured-incidents-5d.mjs
 
+      - name: Validar Pa'llá transporte y Reparto (sintaxis)
+        run: |
+          for f in wordpress/casa-viva-dropship-core/includes/class-cvd-pv*.php wordpress/casa-viva-dropship-core/includes/class-cvd-triciclub*.php wordpress/casa-viva-dropship-core/includes/class-cvd-palla*.php; do php -l "$f"; done
+          for f in wordpress/casa-viva-dropship-core/assets/pv/*.js; do node --check "$f"; done
+
       - name: Validar contador y confirmación de mensajeros
         run: |
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-cadena-mensajeros.php
