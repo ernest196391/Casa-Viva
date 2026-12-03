@@ -734,9 +734,11 @@ final class CVD_Payouts {
 			$allowed_from = $map[ $action ][0];
 			$next = $map[ $action ][1];
 			if ( ! in_array( $payout['status'], $allowed_from, true ) ) { throw new DomainException( 'Esta liquidación ya cambió de estado.' ); }
+			$cash_no_reference = false;
 			if ( 'paid' === $next && ! $reference ) {
 				if ( ! self::view( $payout )['cash'] ) { throw new InvalidArgumentException( 'Escribe la referencia de la transferencia.' ); }
 				$reference = 'Efectivo listo en la tienda';
+				$cash_no_reference = true; // 3.14.178 (Ernesto 3-dic): en efectivo la referencia es opcional; queda anotado quién lo marcó.
 			}
 
 			$order_ids = array_map( 'absint', $wpdb->get_col( $wpdb->prepare( "SELECT order_id FROM {$items_table} WHERE payout_id=%d ORDER BY id ASC", $payout_id ) ) );
@@ -785,7 +787,7 @@ final class CVD_Payouts {
 
 			if ( $programa && 'rejected' === $next ) { CVD_Programa::release_payout( $payout_id ); }
 			if ( $programa && 'paid' === $next ) { CVD_Programa::settle_payout( $payout_id, $reference, get_current_user_id() ); }
-			if ( ! self::event( $payout_id, $action, $payout['status'], $next, array_merge( array( 'reference' => $reference, 'proof' => $proof ), $requote ? array( 'toque' => array( 'from' => $requote['from'], 'to' => $requote['to'] ) ) : array() ) ) ) {
+			if ( ! self::event( $payout_id, $action, $payout['status'], $next, array_merge( array( 'reference' => $reference, 'proof' => $proof ), 'paid' === $next ? self::marked_by_meta( $cash_no_reference ) : array(), $requote ? array( 'toque' => array( 'from' => $requote['from'], 'to' => $requote['to'] ) ) : array() ) ) ) {
 				throw new RuntimeException( 'No se pudo registrar el historial de la liquidación.' );
 			}
 			$ledger_table = $wpdb->prefix . 'cvd_owner_financial_ledger';
@@ -813,6 +815,13 @@ final class CVD_Payouts {
 		return true;
 	}
 
+	/** 3.14.178: quién marcó el pago (usuario de WP) y cuándo, para el historial de la liquidación. */
+	private static function marked_by_meta( bool $cash_no_reference ): array {
+		$user_id = get_current_user_id();
+		$user = $user_id ? get_userdata( $user_id ) : false;
+		return array( 'marcado_por_id' => $user_id, 'marcado_por' => $user ? (string) $user->display_name : '', 'marcado_en' => gmdate( 'c' ), 'sin_referencia' => $cash_no_reference );
+	}
+
 	private static function event( int $payout_id, string $type, string $from, string $to, array $metadata = array() ): bool {
 		global $wpdb;
 		return 1 === $wpdb->insert(
@@ -835,6 +844,7 @@ final class CVD_Payouts {
 		$labels = array( 'requested' => 'Solicitada', 'approved' => 'Aprobada', 'paid' => 'Pagada', 'rejected' => 'Rechazada' ); $html = '<div class="cvd-payout-history"><h3>Historial de liquidaciones</h3>';
 		foreach ( $payouts as $payout ) { $view = self::view( $payout ); $html .= '<article><div><span class="cvd-badge">' . esc_html( $labels[ $payout['status']] ?? $payout['status'] ) . ( $view['cash'] && 'paid' === $payout['status'] ? ( $view['received_at'] ? ' · recibido' : ' · por recoger' ) : '' ) . '</span><strong>Liquidación #' . esc_html( $payout['id'] ) . '</strong><small>' . esc_html( $view['name'] ) . ' · ' . esc_html( get_date_from_gmt( $payout['created_at'], 'd/m/Y H:i' ) ) . '</small></div><div><b>' . esc_html( $view['pay_text'] ) . '</b>';
 			if ( $admin ) { $html .= '<small>' . esc_html( ( self::METHOD_LABELS[ $view['kind'] ] ?? ucfirst( $payout['method'] ) ) . ( $view['card'] ? ' · ' . CVD_Payout_Math::card_pretty( $view['card'] ) : ( 'other' === $view['kind'] ? ' · ' . $view['account'] : '' ) ) ) . '</small>';
+				if ( 'paid' === $payout['status'] && $view['paid_at'] ) { $marker = $view['paid_by'] ? get_userdata( $view['paid_by'] ) : false; $html .= '<small>Marcado por ' . esc_html( $marker ? (string) $marker->display_name : ( $view['paid_by'] ? 'usuario #' . $view['paid_by'] : 'sistema' ) ) . ' · ' . esc_html( get_date_from_gmt( $view['paid_at'], 'd/m/Y H:i' ) ) . '</small>'; }
 				if ( in_array( $payout['status'], array( 'requested', 'approved' ), true ) ) { $html .= '<a class="cvp-btn cvp-btn-sm" href="' . esc_url( CVD_Payout_Pay_Page::url( (int) $payout['id'] ) ) . '">Pagar</a><form method="post" enctype="multipart/form-data"><input type="hidden" name="cvd_payout_id" value="' . esc_attr( $payout['id'] ) . '">'; ob_start(); wp_nonce_field( 'cvd_admin_payout_' . $payout['id'], 'cvd_payout_admin_nonce' ); $html .= ob_get_clean(); if ( 'requested' === $payout['status'] ) { $html .= '<button name="cvd_admin_payout_action" value="approve">Aprobar</button>'; } elseif ( $view['cash'] ) { $html .= '<button name="cvd_admin_payout_action" value="pay">Listo para recoger</button>'; } else { $html .= '<input name="cvd_payment_reference" placeholder="Referencia bancaria" required><input accept="image/*" name="cvd_payment_proof" type="file"><button name="cvd_admin_payout_action" value="pay">Marcar pagada</button>'; } $html .= '<button class="is-danger" name="cvd_admin_payout_action" value="reject" formnovalidate>Rechazar</button></form>'; }
 				elseif ( $view['proof'] ) { $html .= '<a href="' . esc_url( CVD_Payout_Pay_Page::proof_url( (int) $payout['id'] ) ) . '" target="_blank" rel="noopener">Ver captura</a>'; } }
 			elseif ( $payout['reference'] ) { $html .= '<small>Referencia: ' . esc_html( $payout['reference'] ) . '</small>'; } $html .= '</div></article>'; }
