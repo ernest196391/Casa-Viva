@@ -131,7 +131,8 @@ jobs:
           mkdir -p "$dir"
           chmod 700 "$HOME/cvd-backups" "$dir"
           cd "$WP_PATH"
-          wp db export - --single-transaction --quick | gzip -6 > "$dir/db.sql.gz"
+          # El servidor nuevo (3-dic) tiene proc_open desactivado en PHP: solo para este comando se quita disable_functions.
+          php -d disable_functions= "$(command -v wp)" db export - --single-transaction --quick | gzip -6 > "$dir/db.sql.gz"
           gzip -t "$dir/db.sql.gz"
           tar -czf "$dir/plugin-${PLUGIN_SLUG}.tgz" -C "$WP_PATH/wp-content/plugins" "$PLUGIN_SLUG"
           tar -tzf "$dir/plugin-${PLUGIN_SLUG}.tgz" >/dev/null
