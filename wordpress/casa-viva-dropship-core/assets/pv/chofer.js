@@ -11,6 +11,44 @@
  * y la vista limitada de la persona de confianza (enlace #a=…: solo Recogí, Entregado y Problema). */
 (function () {
 	'use strict';
+	// 2.0 (3-dic, TWA): la app de Android abre esta web en Chrome (Trusted Web Activity) con ?twa=<paquete>. Ahí no hay
+	// window.PallaApp nativo: este puente hace lo mismo llamando a la app con intent://puente (PuenteActivity). Chrome solo
+	// abre la app tras un toque, así que lo pendiente se junta y sale en el siguiente toque. sessionStorage: solo esta
+	// pestaña de la app (la misma web abierta en Chrome normal sigue como web).
+	(function () {
+		try {
+			var q = /[?&]twa=([a-z0-9_.]+)/i.exec(location.search), ss = window.sessionStorage;
+			if (q) { ss.setItem('palla.twa', q[1]); }
+			var pkg = ss.getItem('palla.twa');
+			if (!pkg || window.PallaApp) { return; }
+			var ya = {}, pend = null;
+			try { ya = JSON.parse(ss.getItem('palla.twa.ya') || '{}') || {}; } catch (e) { ya = {}; }
+			var enviar = function () {
+				if (!pend) { return; }
+				var qs = [];
+				for (var k in pend) { if (Object.prototype.hasOwnProperty.call(pend, k)) { qs.push(k + '=' + encodeURIComponent(pend[k])); } }
+				pend = null;
+				location.href = 'intent://puente?' + qs.join('&') + '#Intent;scheme=pallaapp;package=' + pkg + ';end';
+			};
+			var poner = function (k, v, p) {
+				if (ya[k] === v) { return; }
+				ya[k] = v;
+				try { ss.setItem('palla.twa.ya', JSON.stringify(ya)); } catch (e) { }
+				pend = pend || {};
+				for (var x in p) { if (Object.prototype.hasOwnProperty.call(p, x)) { pend[x] = p[x]; } }
+				if (navigator.userActivation && navigator.userActivation.isActive) { setTimeout(enviar, 0); }
+			};
+			document.addEventListener('click', function () { if (pend) { setTimeout(enviar, 0); } }, true);
+			window.PallaApp = {
+				twa: true,
+				setToken: function (t) { if (t) { poner('t', String(t), { token: t }); } },
+				setActive: function (a) { poner('a', a ? 1 : 0, { active: a ? 1 : 0 }); },
+				setAvailable: function (on, u) { poner('v', (on ? 1 : 0) + ':' + Math.round(u || 0), { available: on ? 1 : 0, until: Math.round(u || 0) }); },
+				probarSonido: function () { delete ya.s; poner('s', 1, { sonido: 1 }); delete ya.s; },
+				status: function () { return 'activos'; }
+			};
+		} catch (e) { }
+	}());
 	var C = window.PV || {}, U = window.PU;
 	if (!U || !window.PMapa) { return; }
 	var $ = U.$, $$ = U.$$, ico = U.ico, esc = U.esc, cup = U.cup, cupG = U.cupG, miles = U.miles, LS = U.LS;
@@ -27,7 +65,7 @@
 	if (mk) { lsSet('palla.k', mk[1]); if (history.replaceState) { history.replaceState(null, '', location.pathname); } }
 	var K = lsGet('palla.k') || '';
 	// 3.14.179 (Ernesto 3-dic): si entró en Chrome y tiene la app Pa'llá Chofer, un toque pasa la sesión a la app (intent de Android).
-	if (K && /Android/i.test(navigator.userAgent) && !/PallaApp/.test(navigator.userAgent) && !lsGet('ch.sinapp')) {
+	if (K && /Android/i.test(navigator.userAgent) && !/PallaApp/.test(navigator.userAgent) && !(window.PallaApp && window.PallaApp.twa) && !lsGet('ch.sinapp')) {
 		var abrirApp = function () {
 			var b = document.createElement('div');
 			b.setAttribute('style', 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#111;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;font:15px system-ui,sans-serif;box-shadow:0 4px 16px #0005');

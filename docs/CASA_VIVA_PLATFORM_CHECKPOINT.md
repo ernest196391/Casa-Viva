@@ -898,3 +898,11 @@ Bridge #190 superó las restricciones previas de Bubblewrap y llegó al exec del
 - Arreglo: `palla/entrar/codigo` y `palla/entrar` con `app=chofer` aceptan un móvil nuevo; la cuenta se crea (misma `CVD_Triciclub_Alta::cuenta()`) solo después de acertar el código. Mensajero sin cambios (sigue exigiendo cuenta aprobada).
 - Chrome → app: en `/palla/chofer/` en Chrome Android con sesión, aviso «Abrir app» (intent con `?k=`), y chofer.js acepta `?k=` además de `#k=`.
 - Prueba `integration/tests/palla-entrar.php`: 24 comprobaciones.
+
+## CV-PALLA-TWA-1203 (3.14.180 + apps 2.0): la app abre la web en Chrome (Trusted Web Activity)
+- Apps: mensajero `company.casaviva.palla` 2.0 (versionCode 7), chofer `company.casaviva.palla.chofer` 2.0 (versionCode 3), firma nueva (CD:DB:B4:…:BC:2D).
+- MainActivity: con Chrome que soporte TWA abre la web en TWA (`?twa=<paquete>`), misma sesión que Chrome; sin él, el WebView de siempre con `window.PallaApp`.
+- «Aceptar» desde el aviso: la app hace el POST y luego abre la TWA en «Pedidos cerca». Avisos ntfy, bocina y recorrido: sin cambios (servicio nativo).
+- Puente web → app en TWA: `PuenteActivity` (intent `pallaapp://puente?token=&active=&available=&until=&sonido=`). La web (app.js y chofer.js) define un `window.PallaApp` de mentira con `?twa=` (sessionStorage) que junta lo pendiente y lo manda en el siguiente toque (Chrome exige gesto).
+- Pérdidas frente al WebView: `status()` ya no trae el estado real de la app (devuelve «activos»); el aviso a la app llega al siguiente toque, no al instante; el diálogo guiado de permisos se reduce a avisos+ubicación, batería e «Inicio automático» de Xiaomi.
+- assetlinks.json en vivo ya tiene los dos paquetes con la firma nueva (Digital Asset Links API: linked=true): sin cambio en el servidor.
