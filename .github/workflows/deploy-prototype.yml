@@ -114,7 +114,7 @@ jobs:
           live_version="$(ssh -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "cd '$WP_PATH' && wp plugin get '$PLUGIN_SLUG' --field=version")"
           php -r '[$live,$repo]=[$argv[1],$argv[2]]; if(version_compare($repo,$live,"<")){fwrite(STDERR,"Downgrade bloqueado: repo $repo < live $live\n"); exit(3);} echo "Version OK: repo $repo >= live $live\n";' "$live_version" "$repo_version"
 
-      - name: Respaldo previo (base de datos + plugin) fuera de public_html
+      - name: Respaldo previo completo (base de datos + archivos de la web + plugin) fuera de public_html
         shell: bash
         env:
           SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
@@ -135,6 +135,13 @@ jobs:
           gzip -t "$dir/db.sql.gz"
           tar -czf "$dir/plugin-${PLUGIN_SLUG}.tgz" -C "$WP_PATH/wp-content/plugins" "$PLUGIN_SLUG"
           tar -tzf "$dir/plugin-${PLUGIN_SLUG}.tgz" >/dev/null
+          # Archivos de toda la web (sin cachés). Si no hay sitio en disco, se para aquí: nada se sube sin respaldo.
+          need_kb="$(du -sk --exclude=./wp-content/cache --exclude=./wp-content/litespeed --exclude=./wp-content/upgrade . | awk '{print $1}')"
+          avail_kb="$(df -Pk "$HOME" | awk 'NR==2{print $4}')"
+          echo "web=${need_kb}KB libre=${avail_kb}KB"
+          test "$avail_kb" -gt "$need_kb"
+          tar -czf "$dir/public_html.tgz" --exclude=./wp-content/cache --exclude=./wp-content/litespeed --exclude=./wp-content/upgrade -C "$WP_PATH" .
+          tar -tzf "$dir/public_html.tgz" >/dev/null
           wp plugin get "$PLUGIN_SLUG" --field=version > "$dir/version-antes.txt"
           test "$(stat -c %s "$dir/db.sql.gz")" -gt 1000000
           ls -l "$dir"
