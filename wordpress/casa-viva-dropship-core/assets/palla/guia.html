@@ -63,6 +63,9 @@ details p{margin:0 0 14px;color:var(--muted)}
 .cta{background:var(--ink);color:#fff;padding:34px 0 44px;border:0}
 .cta h2{color:#fff}
 .cta p{color:#D9D9D6}
+.btn-dl{font-size:20px;min-height:62px}
+.inst{margin:18px 0;padding-left:22px;color:#D9D9D6}
+.inst li{margin-bottom:10px}
 .vids{display:grid;gap:18px}
 .vid{border:1px solid var(--line);border-radius:14px;padding:14px;scroll-margin-top:12px}
 .vid:target{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
@@ -79,9 +82,9 @@ footer{padding:20px 0 34px;color:var(--muted);font-size:14px;text-align:center}
 	<div class="wrap">
 		<div class="logo"><span aria-hidden="true">P</span>Pa'llá · Casa Viva</div>
 		<h1>Coge la carrera <em>con un toque</em>. El mapa te lleva. Entregas <em>deslizando</em>.</h1>
-		<p>Pa'llá es la app de Casa Viva para mensajeros. Es gratis y no tiene contraseña. Se instala con el archivo que mandamos al grupo de Mensajerías.</p>
-		<a class="btn btn-main" href="{{P}}">Pruébala ahora, sin riesgo</a>
-		<div class="small">Es una práctica con carreras inventadas: nada de lo que toques es real.</div>
+		<p>Pa'llá es la app de Casa Viva para mensajeros. Es gratis y no tiene contraseña. Descárgala e instálala en tu teléfono Android en un minuto.</p>
+		<a class="btn btn-main btn-dl" href="{{D}}" download>⬇ Descargar la app (Android)</a>
+		<div class="small">Archivo de 0,8 MB. ¿iPhone? Mira «Cómo instalarla» más abajo.</div>
 	</div>
 </header>
 
@@ -208,10 +211,14 @@ footer{padding:20px 0 34px;color:var(--muted);font-size:14px;text-align:center}
 
 <section class="cta">
 	<div class="wrap">
-		<h2>Pruébala hoy. No pierdes nada.</h2>
-		<p>Entra en la práctica, coge una carrera inventada y entrégala. En 5 minutos sabes usarla.</p>
-		<a class="btn btn-main" href="{{P}}">Abrir la práctica</a>
-		<p style="margin-top:18px">¿Quieres usarla de verdad? <b style="color:#fff">Escribe «Pa'llá» al WhatsApp de Casa Viva</b> y te llega tu enlace personal.</p>
+		<h2 id="instalar">Cómo instalarla</h2>
+		<a class="btn btn-main btn-dl" href="{{D}}" download>⬇ Descargar la app (Android)</a>
+		<ol class="inst">
+			<li><b>Toca el botón</b> y abre el archivo cuando termine de bajar. Si el teléfono pregunta, permite instalar desde esta fuente.</li>
+			<li><b>Escribe «Pa'llá»</b> por privado al WhatsApp de Casa Viva y te llega tu enlace personal.</li>
+			<li><b>Toca el enlace</b>, permite las notificaciones y toca «Conectarme».</li>
+		</ol>
+		<p><b style="color:#fff">¿iPhone?</b> No hay archivo: abre tu enlace en Safari, toca Compartir y «Añadir a pantalla de inicio». Deja la app abierta con la pantalla encendida para que suene.</p>
 	</div>
 </section>
 </main>

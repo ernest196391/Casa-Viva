@@ -285,7 +285,7 @@ final class CVD_Palla {
 
 	/**
 	 * /palla/guia (3.14.67.3, Ernesto 24-oct): página para mensajeros con capturas de cómo funciona (estilo Hormozi), abierta a
-	 * cualquiera con el enlace (sin sesión). El texto está en assets/palla/guia.html; {{A}} = carpeta assets/palla/, {{P}} = la práctica.
+	 * cualquiera con el enlace (sin sesión). El texto está en assets/palla/guia.html; {{A}} = carpeta assets/palla/, {{D}} = descarga de la app Android (3.14.177: ya no hay botón de práctica; /palla/?practica=1 sigue existiendo).
 	 */
 	private static function guide(): void {
 		$file = CVD_DIR . 'assets/palla/guia.html';
@@ -293,7 +293,7 @@ final class CVD_Palla {
 		if ( '' === $html ) { status_header( 404 ); exit; }
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'Cache-Control: public, max-age=600' );
-		echo strtr( $html, array( '{{A}}' => esc_url( CVD_URL . 'assets/palla/' ), '{{P}}' => esc_url( home_url( '/palla/?practica=1' ) ), '{{VIDEOS}}' => self::guide_videos() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- página fija del plugin.
+		echo strtr( $html, array( '{{A}}' => esc_url( CVD_URL . 'assets/palla/' ), '{{D}}' => esc_url( home_url( '/descargas/Palla.apk' ) ), '{{VIDEOS}}' => self::guide_videos() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- página fija del plugin.
 		exit;
 	}
 
@@ -306,7 +306,7 @@ final class CVD_Palla {
 	 */
 	public static function guide_video_list(): array {
 		return array(
-			array( 'id' => '01', 'slug' => 'como-entrar', 'title' => 'Cómo entrar a Pa\'llá', 'fix' => 'Instala la app con el archivo del grupo, escribe «Pa\'llá» al WhatsApp de Casa Viva y toca tu enlace.' ),
+			array( 'id' => '01', 'slug' => 'como-entrar', 'title' => 'Cómo entrar a Pa\'llá', 'fix' => 'Descarga e instala la app con el botón «Descargar la app», escribe «Pa\'llá» al WhatsApp de Casa Viva y toca tu enlace.' ),
 			array( 'id' => '02', 'slug' => 'suena-una-carrera', 'title' => 'Suena una carrera: cógela', 'fix' => 'Toca «La cojo»: el primero que toca, gana. El vale te llega por WhatsApp.' ),
 			array( 'id' => '03', 'slug' => 'no-puedo-soltar-o-pasar', 'title' => '«No puedo»: soltar o pasar', 'fix' => 'Antes de recoger: «No puedo» y «Sí, la suelto». Después de recoger: «Pasar» a un compañero.' ),
 			array( 'id' => '04', 'slug' => 'recoger-en-tienda', 'title' => 'Recoger en la tienda', 'fix' => 'Recoges de 10:00 a. m. a 5:00 p. m. Coge el vuelto que diga la tarjeta y toca «Recogí». El dinero, antes de las 4:00 p. m.' ),
