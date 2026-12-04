@@ -389,3 +389,46 @@ button.pa-celda:active{background:var(--fondo-2)}
 label.p-btn.is-cargando{opacity:.6;pointer-events:none}
 .pa-pie .p-btn+.p-btn{margin-top:8px}
 .pa-nadie{justify-content:center;margin:-2px 0 10px;text-align:center}
+/* 3.14.184 (top 8 · 4): lista vertical de vehículos, «llega en X min» y precio; «Recomendado» */
+.pa-lv{display:flex;flex-direction:column;gap:2px;max-height:min(38vh,300px);overflow-y:auto;margin:8px -8px 0;padding:0 8px;scrollbar-width:none;overscroll-behavior:contain}
+.pa-lv::-webkit-scrollbar{display:none}
+.pa-vf{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:12px;min-height:64px;padding:8px 12px 8px 4px;border:1.5px solid transparent;border-radius:var(--r);background:transparent;color:var(--tinta);text-align:left;transition:background-color var(--m1),border-color var(--m1)}
+.pa-vf img{width:64px;height:40px;object-fit:contain}
+.pa-vf__t{display:flex;flex-direction:column;min-width:0}
+.pa-vf__t b{display:flex;align-items:center;gap:6px;font:600 15px/20px var(--letra);white-space:nowrap}
+.pa-vf__t > span{font:var(--t-peq);color:var(--tinta-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pa-vf__p{font:700 17px/22px var(--letra);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pa-vf__p small{font:500 11px/1 var(--letra);color:var(--tinta-2);margin-left:3px}
+.pa-vf__rec{font:600 10.5px/16px var(--letra);font-style:normal;letter-spacing:.02em;padding:1px 7px;border-radius:var(--r-pastilla);background:var(--bien-suave);color:var(--bien)}
+.pa-vf[aria-selected="true"]{background:var(--fondo-2);border-color:var(--tinta)}
+.pa-vf.is-nadie img,.pa-vf.is-nadie .pa-vf__p{opacity:.45}
+html[data-tema="oscuro"] .pa-vf img{filter:drop-shadow(0 0 1px rgba(255,255,255,.22))}
+/* 3.14.184 (top 8 · 5): pago al lado del precio, un toque */
+.pa-linea--2{grid-template-columns:1fr 1fr}
+.pa-celda--pago{gap:4px;padding:6px 8px}
+.pa-pg{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-height:28px;padding:0 8px;border:1px solid var(--linea-fuerte);border-radius:var(--r-pastilla);background:transparent;color:var(--tinta-2);font:600 12.5px/1 var(--letra);white-space:nowrap}
+.pa-pg[aria-checked="true"]{background:var(--tinta);border-color:var(--tinta);color:var(--fondo)}
+/* 3.14.184 (top 8 · 7): tarjeta del chofer en el viaje */
+.pa-chofer--t{flex-wrap:wrap;row-gap:12px}
+.pa-chofer--t .p-cara{flex:none;border-radius:50%}
+.pa-placa{flex:none;padding:5px 10px;border:1.5px solid var(--tinta);border-radius:8px;font:700 14px/18px var(--letra);letter-spacing:.06em;font-variant-numeric:tabular-nums;text-transform:uppercase;background:var(--fondo)}
+.pa-chofer__acc{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pa-chofer__acc .p-btn{gap:8px}
+
+/* 3.14.184 (top 8 · 8): «Repetir viaje» — el último viaje, a un toque (inicio) y en Mis viajes */
+.pa-rep{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:12px 14px;border:1px solid var(--linea);border-radius:var(--r);background:var(--fondo);color:var(--tinta);text-align:left;font:inherit;cursor:pointer;transition:transform var(--m1) var(--curva)}
+.pa-rep:active{transform:scale(.98)}
+.pa-rep__ico{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--fondo-2);color:var(--tinta)}
+.pa-rep__t{display:flex;flex-direction:column;min-width:0;flex:1}
+.pa-rep__t small{font:var(--t-mini);color:var(--tinta-2)}
+.pa-rep__t b{font:600 15px/20px var(--letra);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pa-rep__p{flex:none;font:600 14px/20px var(--letra);color:var(--tinta-2)}
+.pa-rep-fin{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.pa-rep-fin small{font:var(--t-mini);color:var(--tinta-2)}
+.pa-rep-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px 3px 8px;border-radius:var(--r-pastilla);background:var(--fondo-2);color:var(--tinta);font:600 12px/18px var(--letra);font-style:normal}
+.pa-rep-chip .p-ico{width:14px;height:14px}
+/* 3.14.184 (top 8 · 8): ganado hoy sobre el mapa del chofer */
+.pa-hoy{gap:6px;cursor:default}
+.pa-hoy small{font:500 12px/1 var(--letra);color:var(--tinta-2)}
+.pa-hoy b{font:650 16px/1 var(--letra);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.pa-hoy .p-ico{color:var(--bien)}

@@ -123,6 +123,7 @@ final class CVD_Pv {
 			'ayudante'   => CVD_Pv_Tarifa::ayudante(),    // v3 Carga: precio fijo del ayudante
 			'comidaTope' => CVD_Pv_Tarifa::comida_tope(), // v3 Comida: lo más que adelanta el mensajero
 			'pesos'      => CVD_Pv_Tarifa::PESOS,
+			'ayuda'      => CVD_Palla::whatsapp(), // 3.14.184 (top 8 · 6): «Ayuda por WhatsApp» en pantallas de espera/error
 		);
 	}
 

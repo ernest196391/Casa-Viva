@@ -11,6 +11,7 @@
  * y la vista limitada de la persona de confianza (enlace #a=…: solo Recogí, Entregado y Problema). */
 (function () {
 	'use strict';
+	try { localStorage.setItem('palla.rol', 'chofer'); } catch (e0) { /* 3.14.184: la última app usada es la que abre /palla/inicio/ */ }
 	// 2.0 (3-dic, TWA): la app de Android abre esta web en Chrome (Trusted Web Activity) con ?twa=<paquete>. Ahí no hay
 	// window.PallaApp nativo: este puente hace lo mismo llamando a la app con intent://puente (PuenteActivity). Chrome solo
 	// abre la app tras un toque, así que lo pendiente se junta y sale en el siguiente toque. sessionStorage: solo esta
@@ -200,6 +201,8 @@
 		var pintar = function () { var v = cod.value.replace(/\D+/g, '').slice(0, 4); cod.value = v; cajas.forEach(function (s, i) { s.textContent = v.charAt(i); s.classList.toggle('is-act', i === Math.min(3, v.length) && document.activeElement === cod); }); if (alCambiar) { alCambiar(v); } };
 		cod.addEventListener('input', pintar); cod.addEventListener('focus', pintar); cod.addEventListener('blur', pintar);
 	}
+	// 3.14.184 (top 8 · 8, «como La Nave»): lo ganado hoy, siempre a la vista sobre el mapa del viaje.
+	function pastillaHoy() { var h = (H && H.hoy) || {}; return '<span class="pa-pastilla pa-hoy" aria-label="Ganado hoy">' + ico('ganancias', 'p-ico--16') + '<small>Hoy</small><b>' + miles(h.cup || 0) + '</b><small>CUP</small></span>'; }
 	function avisoErr(r, m) { var e = $('#err', r); if (!e) { U.tostada(m, 'alerta'); return; } e.hidden = false; e.innerHTML = ico('alerta') + '<span>' + esc(m) + '</span>'; }
 
 	SCR['ch-sin'] = {
@@ -244,7 +247,24 @@
 	};
 	SCR['ch-cerrado'] = {
 		libre: true,
-		html: function () { return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Pa\'llá todavía no está abierto.') + '</p></div></div>'; }
+		html: function () { return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><div class="pa-pend__ico">' + ico('reloj') + '</div><h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Pa\'llá todavía no está abierto.') + '</p></div>'
+			+ '<div class="pa-pie">' + U.ayuda('Hola, soy chofer de Pa\'llá y la app me dice: ' + (S.msg || 'no está abierto') + '.') + '<a class="p-btn p-btn--texto p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a></div></div>'; }
+	};
+	// 3.14.184 (top 8 · 6): antes, si chofer/hoy fallaba la 1.ª vez, se quedaba en «Pa'llá» cargando para siempre. Ahora: qué pasa, Reintentar y Ayuda.
+	SCR['ch-error'] = {
+		libre: true,
+		html: function () {
+			var e = S.err || {}, sin = !e.status;
+			return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><div class="pa-pend__ico is-alerta">' + ico(sin ? 'sin-senal' : 'alerta') + '</div>'
+				+ '<h1 class="p-titulo">' + (sin ? 'Sin conexión' : 'No pudimos abrir tu cuenta') + '</h1>'
+				+ '<p class="p-2">' + esc(sin ? (e.lento ? 'Tarda más de lo normal. Revisa los datos o el wifi y prueba otra vez.' : 'Revisa los datos o el wifi y prueba otra vez.') : (e.message || 'Algo falló de nuestro lado. Prueba otra vez en un momento.')) + '</p></div>'
+				+ '<div class="pa-pie"><button type="button" class="p-btn p-btn--marca p-btn--ancho" id="otra">Reintentar</button>'
+				+ U.ayuda('Hola, soy chofer de Pa\'llá y no me abre la app' + (e.message ? ': ' + e.message : '') + '.')
+				+ '<a class="p-btn p-btn--texto p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a></div></div>';
+		},
+		init: function (r) {
+			$('#otra', r).onclick = function () { var b = this; b.disabled = true; b.textContent = 'Probando…'; cargar().then(function () { if (actual === 'ch-error') { b.disabled = false; b.textContent = 'Reintentar'; } }); };
+		}
 	};
 	SCR['ch-alta'] = {
 		// 3.14.181 (auditoría 3-dic): nunca «Falta algo» a secas. El motivo exacto, lo que falta y UN botón que lo arregla.
@@ -254,7 +274,7 @@
 			var cuerpo, pie;
 			if (e === 'revision' || e === 'verificando') {
 				cuerpo = '<div class="pa-pend"><div class="pa-pend__ico">' + ico(e === 'verificando' ? 'reloj' : 'check') + '</div><h2 class="p-h2">' + (e === 'verificando' ? 'Comprobando tus fotos' : 'Recibido') + '</h2>'
-					+ '<p class="p-sub">' + (e === 'verificando' ? 'Tarda 1 o 2 minutos. Puedes cerrar la app: te avisamos.' : 'Ernesto lo aprueba con un toque, normalmente el mismo día. Te avisamos por WhatsApp y aquí sale «Conectarme».') + '</p>'
+					+ '<p class="p-sub">' + (e === 'verificando' ? 'Tarda 1 o 2 minutos. Puedes cerrar la app: te avisamos.' : 'Lo revisamos normalmente el mismo día. Te avisamos por WhatsApp y aquí sale «Conectarme».') + '</p>'
 					+ '<ol class="pa-pasos"><li class="is-ok">Tus datos</li><li class="is-ok">Tus fotos</li><li class="is-ahora">Aprobación</li></ol></div>';
 				pie = '<a class="p-btn p-btn--suave p-btn--ancho" href="' + esc(C.guia || '/palla/guia') + '">Ver cómo funciona</a>';
 			} else if (e === 'pendiente' && (mot || (falta.length && falta.indexOf('el tipo de vehículo') < 0))) { // sin tipo = aún no empezó: «Hazte chofer»
@@ -270,7 +290,8 @@
 					+ '<ol class="pa-pasos"><li class="is-ahora">Qué manejas</li><li>3 fotos</li><li>Aprobación</li></ol></div>';
 				pie = '<a class="p-btn p-btn--marca p-btn--ancho" href="' + alta + '">Empezar</a>';
 			}
-			pie += '<a class="p-btn p-btn--suave p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a>';
+			pie += U.ayuda(e === 'revision' || e === 'verificando' ? 'Hola, mandé mi alta de chofer en Pa\'llá y está en revisión. ¿Me pueden ayudar?' : (e === 'suspendido' ? 'Hola, mi cuenta de chofer de Pa\'llá está suspendida. ¿Qué hago?' : 'Hola, quiero ser chofer de Pa\'llá y tengo una duda con el alta.'))
+				+ '<a class="p-btn p-btn--texto p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a>'; // 3.14.184 (top 8 · 6)
 			return '<div class="pa-llena">' + cabChofer('Hola, ' + esc(nombreCorto(H && H.nombre))) + '<div class="pa-cuerpo">' + cuerpo + '<p class="p-aviso p-aviso--error" id="err" hidden></p></div><div class="pa-pie">' + pie + '</div></div>';
 		},
 		init: function (r) {
@@ -627,7 +648,7 @@
 				? filaPersona(cli.nombre, cli.nota, (env ? 'Manda: ' + esc(env.que) : 'Pasajero' + (v.pide ? ' · lo pidió ' + esc(v.pide) : '')) + (cli.viajes ? ' · ' + cli.viajes + ' viajes' : ''), cli.telefono) + '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="llegue" style="margin-top:14px">Llegué</button>'
 				: (env ? filaPersona(cli.nombre, cli.nota, 'Manda: ' + esc(env.que), cli.telefono) + recibo + '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="recogi" style="margin-top:14px"' + (adel && !env.recibo ? ' disabled' : '') + '>' + ico('check', 'p-ico--20') + ({ comida: 'Recogí la comida', carga: 'Cargado' }[v.servicio] || 'Recogí el paquete') + '</button>'
 					: cajasCodigo('Pide el código a ' + n) + '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="recogi" disabled>' + ico('check', 'p-ico--20') + 'Recogí a ' + n + '</button>');
-			return '<div class="pa-arriba"><span></span><a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
+			return '<div class="pa-arriba">' + pastillaHoy() + '<a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
 				+ '<section class="pa-hoja"><div class="p-hoja__asa"></div>'
 				+ eta(llegue ? 'Ya llegaste' : 'Recoge a ' + n + ' · <span id="eta-min">…</span>', esc(corto(v.origen.texto)), v.total, 'Fijo · ' + nombrePago(v.forma_pago).toLowerCase())
 				+ (llegue ? '<p class="p-peq" id="espera" style="margin:6px 0 0">' + esperaTxt(v) + '</p>' : '')
@@ -670,7 +691,7 @@
 			var v = H.activo, cli = v.cliente || { nombre: 'Cliente' }, env = v.envio;
 			if (env) {
 				var rn = esc(nombreCorto(env.recibe) || 'quien recibe');
-				return '<div class="pa-arriba"><span></span><a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
+				return '<div class="pa-arriba">' + pastillaHoy() + '<a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
 					+ '<section class="pa-hoja"><div class="p-hoja__asa"></div>'
 					+ eta('Entregar a ' + rn + ' · ' + U.km(v.km) + ' km', esc(corto(v.destino.texto)), v.total, nombrePago(v.forma_pago))
 					+ (v.etiqueta && v.etiqueta !== 'Paquete' ? '<p class="p-aviso" style="margin:10px 0 4px">' + ico(v.servicio === 'carga' ? 'caja' : 'efectivo') + '<span><b>' + esc(v.etiqueta) + '</b></span></p>' : '')
@@ -682,7 +703,7 @@
 					+ '<p class="p-aviso p-aviso--error" id="err" hidden></p>'
 					+ '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="fin" disabled>' + ico('check', 'p-ico--20') + 'Entregado</button></section>';
 			}
-			return '<div class="pa-arriba"><span></span><a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
+			return '<div class="pa-arriba">' + pastillaHoy() + '<a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
 				+ '<section class="pa-hoja"><div class="p-hoja__asa"></div>'
 				+ eta('Llevando a ' + esc(nombreCorto(cli.nombre)) + ' · ' + U.km(v.km) + ' km', esc(corto(v.destino.texto)), v.total, v.espera ? 'Incluye ' + cup(v.espera) + ' de espera' : nombrePago(v.forma_pago))
 				+ '<p class="p-aviso p-aviso--error" id="err" hidden></p>'
@@ -889,7 +910,8 @@
 		cargando = true;
 		return api('chofer/hoy').then(function (x) {
 			cargando = false;
-			if (!x.data.ok) { return; }
+			if (!x.data.ok) { if (!H && x.status !== 401 && !(x.status === 403 && /^pv_(closed|not_tester)$/.test(x.data.code || ''))) { S.err = { status: x.status, message: x.status ? x.data.message : '' }; ir('ch-error'); } return; }
+			if (actual === 'ch-error') { actual = null; ir(pantallaDe(x.data)); } // volvió: a lo suyo
 			var antes = H, nuevos = 0;
 			H = x.data; guardarH();
 			if (H.tema && !vivo) {
@@ -913,7 +935,7 @@
 			if (actual !== debe && (debe !== tocaba || fijas.indexOf(actual) >= 0)) { ir(debe); return; }
 			if (actual === debe && H.activo && antes && antes.activo && antes.activo.estado !== H.activo.estado) { mostrar(true); return; }
 			if (SCR[actual] && SCR[actual].actualizar) { SCR[actual].actualizar(pant); }
-		}, function () { cargando = false; });
+		}, function () { cargando = false; if (!H) { S.err = { status: 0 }; ir('ch-error'); } });
 	}
 	function programar() {
 		clearTimeout(poll);
@@ -941,7 +963,9 @@
 		if (!SCR[id]) { id = pantallaDe(); }
 		if (!K && !SCR[id].libre) { id = 'ch-sin'; }
 		if (K && !H && !SCR[id].libre) { // primera vez sin datos: espera a chofer/hoy
-			pant.innerHTML = '<div class="pa-carga" role="img" aria-label="Pa\'llá"><b>Pa\'llá</b></div>'; marco.classList.add('sin-mapa'); actual = null; return;
+			pant.innerHTML = '<div class="pa-carga" role="img" aria-label="Pa\'llá"><b>Pa\'llá</b></div>'; marco.classList.add('sin-mapa'); actual = null;
+			clearTimeout(S.cargaT); S.cargaT = setTimeout(function () { if (!H && actual === null) { S.err = { status: 0, lento: true }; ir('ch-error'); } }, 15000); // nunca carga infinita
+			return;
 		}
 		if (H && H.estado !== 'aprobado' && !SCR[id].libre) { id = 'ch-alta'; }
 		if (SCR[id].viaje && !(H && H.activo)) { id = pantallaDe(); }

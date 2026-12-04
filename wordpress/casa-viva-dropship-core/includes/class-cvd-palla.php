@@ -249,7 +249,7 @@ final class CVD_Palla {
 		return false;
 	}
 
-	private static function whatsapp(): string {
+	public static function whatsapp(): string { // 3.14.184: público (botón «Ayuda por WhatsApp» de las apps)
 		$digits = preg_replace( '/\D+/', '', (string) get_option( 'cvd_palla_whatsapp', self::WHATSAPP ) );
 		return strlen( $digits ) >= 8 ? $digits : self::WHATSAPP;
 	}

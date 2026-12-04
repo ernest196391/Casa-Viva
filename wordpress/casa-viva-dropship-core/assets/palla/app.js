@@ -6,6 +6,7 @@
  * mismo cid (el servidor no las repite). «La cojo» sin red NO va a la cola: se enseña la pantalla 5. */
 (function () {
 	'use strict';
+	try { localStorage.setItem('palla.rol', 'mensajero'); } catch (e0) { /* 3.14.184: la última app usada es la que abre /palla/inicio/ */ }
 	// 2.0 (3-dic, TWA): la app de Android abre esta web en Chrome (Trusted Web Activity) con ?twa=<paquete>. Ahí no hay
 	// window.PallaApp nativo: este puente hace lo mismo llamando a la app con intent://puente (PuenteActivity). Chrome solo
 	// abre la app tras un toque, así que lo pendiente se junta y sale en el siguiente toque. sessionStorage: solo esta
@@ -129,8 +130,11 @@
 		if (P) { return P.request(path, body); }
 		var headers = { 'Accept': 'application/json', 'X-Palla-Token': state.token };
 		if (body) { headers['Content-Type'] = 'application/json'; }
-		return fetch(API + path, { method: body ? 'POST' : 'GET', headers: headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'omit' })
+		// 3.14.184 (top 8 · 6): con señal mala el fetch podía no volver nunca → «Cargando Pa'llá» infinito. Tope de 15 s.
+		var ctl = !body && window.AbortController ? new AbortController() : null, tope = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : 0;
+		return fetch(API + path, { method: body ? 'POST' : 'GET', headers: headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'omit', signal: ctl ? ctl.signal : undefined })
 			.then(function (r) {
+				clearTimeout(tope);
 				return r.json().catch(function () { return {}; }).then(function (data) { return { status: r.status, offline: r.headers.get('X-Palla-Offline') === '1', data: data || {} }; });
 			});
 	}
@@ -973,7 +977,8 @@
 			+ (state.entrarPaso === 'codigo' ? '<label class="pl-field" style="width:100%">Código<input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="entrar">Entrar</button><p class="pl-muted">¿No llega? ' + (state.entrarSms ? '<button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-sms">Mándamelo por SMS</button> o ' : '') + 'Pídeselo al administrador: te lo da en persona.</p>'
 				: '<button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="codigo">Mandarme el código</button>') : '';
 		var ask = (b.code === 'palla_nolink' || b.code === 'palla_token') && C.whatsapp ? '<p>Toca el botón, envía el mensaje y en un momento te llega <b>tu enlace</b> por WhatsApp. Tócalo y entras.</p><a class="pl-btn pl-btn--primary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Pa\'llá') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Pedir mi enlace por WhatsApp</a>' : '';
-		return '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>' + esc(title) + '</h1>' + (ask || paste || login ? '' : '<p>' + esc(b.message || '') + '</p>') + login + (login && ask ? '<p style="margin-top:18px">O pídelo por WhatsApp:</p>' + ask.replace(/<p>.*?<\/p>/, '').replace('pl-btn--primary', 'pl-btn--secondary') : ask) + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
+		var ayuda = !ask && C.whatsapp ? '<a class="pl-btn pl-btn--secondary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, soy mensajero de Pa\'llá y la app me dice: ' + (b.message || title)) + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : ''; // 3.14.184 (top 8 · 6)
+		return '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>' + esc(title) + '</h1>' + (ask || paste || login ? '' : '<p>' + esc(b.message || '') + '</p>') + ayuda + login + (login && ask ? '<p style="margin-top:18px">O pídelo por WhatsApp:</p>' + ask.replace(/<p>.*?<\/p>/, '').replace('pl-btn--primary', 'pl-btn--secondary') : ask) + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
 	}
 
 	function practiceBar() {
@@ -990,7 +995,7 @@
 		if (state.blocked) { html = screenBlocked(); }
 		else if (!state.hoy) {
 			html = state.loading ? '<main class="pl-closed pl-loading" role="status"><div class="pl-logo" aria-hidden="true">P</div><div class="pl-bar" aria-hidden="true"></div><p class="pl-dots">Cargando Pa\'llá</p></main>' // 3.14.69.15: logo animado
-				: '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Sin conexión</h1><p>La primera vez hace falta señal para bajar tus carreras.</p><button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
+				: '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Sin conexión</h1><p>La primera vez hace falta señal para bajar tus carreras.</p><button type="button" class="pl-btn pl-btn--primary" data-act="retry">Probar otra vez</button>' + (C.whatsapp ? '<a class="pl-btn pl-btn--secondary" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, la app de mensajero de Pa\'llá no me carga.') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : '') + '</main>';
 		} else {
 			var c = r.id ? findCarrera(r.id) : null;
 			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(r.view) !== -1 && !c) { r.view = 'carreras'; }

@@ -401,7 +401,7 @@ final class CVD_Triciclub {
 		$cfg = array_merge( self::config(), array( 'palla' => home_url( '/palla/' ), 'franjas' => CVD_Triciclub_Precio::franjas(), 'pvChofer' => class_exists( 'CVD_Pv' ) && 'no' !== CVD_Pv::mode() ? home_url( '/palla/chofer/' ) : '' ) );
 		$body = 'no' === self::mode()
 			? '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Todavía no está abierto</h1><p>Sigue con Pa\'llá como siempre.</p><a class="pl-btn pl-btn--secondary" href="' . esc_url( home_url( '/palla/' ) ) . '">Volver a Pa\'llá</a></main>'
-			: '<div id="app" aria-live="polite"><main class="pl-closed pl-loading" role="status"><div class="pl-logo" aria-hidden="true">P</div><div class="pl-bar" aria-hidden="true"></div><p class="pl-dots">Cargando Triciclub</p></main></div>'
+			: '<div id="app" aria-live="polite"><main class="pl-closed pl-loading" role="status"><div class="pl-logo" aria-hidden="true">P</div><div class="pl-bar" aria-hidden="true"></div><p class="pl-dots">Cargando Pa\'llá</p></main></div>'
 				. '<script>window.TRICICLUB=' . wp_json_encode( $cfg ) . ';</script>'
 				. '<script src="' . esc_url( self::asset( 'chofer.js' ) ) . '" defer></script>';
 		echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
