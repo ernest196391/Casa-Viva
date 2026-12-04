@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Casa Viva Dropship Core
  * Description: Atribución permanente, comisiones, proveedores y cierre de pedidos por WhatsApp para WooCommerce.
- * Version: 3.14.181
+ * Version: 3.14.182
  * Author: Casa Viva
  * Requires at least: 6.5
  * Requires PHP: 8.1
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CVD_VERSION', '3.14.181' );
+define( 'CVD_VERSION', '3.14.182' );
 define( 'CVD_FILE', __FILE__ );
 define( 'CVD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CVD_URL', plugin_dir_url( __FILE__ ) );
@@ -95,8 +95,8 @@ require_once CVD_DIR . 'includes/class-cvd-encuesta.php';
 require_once CVD_DIR . 'includes/class-cvd-catalog-version.php'; // 3.14.41: el bot ve los cambios de productos al momento (Lennys, 20-oct)
 require_once CVD_DIR . 'includes/class-cvd-caja-bridge.php'; // 3.14.42: la caja NEXO cobra pedidos web y cuadra el cajón (Ernesto 20-oct)
 require_once CVD_DIR . 'includes/class-cvd-palla.php'; // 3.14.61: Pa'llá, la app del mensajero en /palla/ (Ernesto 23-oct). Nace apagada: cvd_palla = no.
-require_once CVD_DIR . 'includes/class-cvd-palla-inicio.php'; // 3.14.181: una sola Pa'llá (elegir Viajar · Chofer · Mensajero)
-require_once CVD_DIR . 'includes/class-cvd-pv-alta-aviso.php'; // 3.14.181: Ernesto aprueba choferes con un toque
+require_once CVD_DIR . 'includes/class-cvd-palla-inicio.php'; // 3.14.182: una sola Pa'llá (elegir Viajar · Chofer · Mensajero)
+require_once CVD_DIR . 'includes/class-cvd-pv-alta-aviso.php'; // 3.14.182: Ernesto aprueba choferes con un toque
 require_once CVD_DIR . 'includes/class-cvd-palla-entrar.php'; // 3.14.178: entrar con móvil + código (sin pedir el enlace).
 require_once CVD_DIR . 'includes/class-cvd-palla-api.php'; // 3.14.61: su API (casa-viva/v1/palla/…), aparte para llevarla a NEXO.
 require_once CVD_DIR . 'includes/class-cvd-palla-push.php'; // 3.14.69.1: avisos push de Pa'llá (cvd_palla_push: no | prueba | si).

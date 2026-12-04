@@ -313,6 +313,9 @@
 			var mandar = function (on, extra, b) {
 				var cuerpo = { on: on ? 1 : 0 };
 				Object.keys(extra || {}).forEach(function (k) { cuerpo[k] = extra[k]; });
+				// 3.14.182: al «Conectarme», todos los permisos de una vez (en el mismo toque): avisos, ubicación y sonido.
+				// En la app Android, setAvailable(on) hace lo mismo en nativo: avisos + ubicación juntos y luego batería.
+				if (on) { desbloquear(); try { if (!APP && window.Notification && Notification.permission === 'default') { Notification.requestPermission(); } } catch (e) { } }
 				var seguir = function (p) {
 					if (on && !p) { if (b) { b.disabled = false; } avisoErr(r, 'Activa la ubicación del teléfono para recibir pedidos.'); return; }
 					if (p) { cuerpo.lat = p.lat.toFixed(6); cuerpo.lng = p.lng.toFixed(6); }

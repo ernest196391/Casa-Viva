@@ -366,7 +366,7 @@ final class CVD_Triciclub {
 	}
 
 	private static function loading( string $texto ): string {
-		return '<main class="tc-carga" role="status"><div class="tc-carga__logo"><img src="' . esc_url( self::asset( 'logo.png' ) ) . '" alt="Triciclub" width="220" height="43"></div>'
+		return '<main class="tc-carga" role="status"><div class="tc-carga__logo">' . '<img src="' . esc_url( CVD_URL . 'assets/pv/logo/a-horizontal-claro.svg' ) . '" alt="Pa\'llá" width="180" height="48">' . '</div>'
 			. '<div class="tc-carga__via" aria-hidden="true"><svg class="tc-carga__tri" width="60" height="46" viewBox="0 0 60 46" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h34v18H6z"/><path d="M6 24h48l-4 8H8z"/><path d="M44 6l10 18"/><circle cx="14" cy="36" r="6"/><circle cx="46" cy="36" r="6"/></svg></div>'
 			. '<p class="tc-carga__txt">' . esc_html( $texto ) . '</p></main>';
 	}
@@ -377,17 +377,17 @@ final class CVD_Triciclub {
 		header( 'Referrer-Policy: no-referrer' );
 		$closed = 'no' === self::mode();
 		$body = $closed
-			? '<main class="tc-cerrado"><img src="' . esc_url( self::asset( 'logo.png' ) ) . '" alt="Triciclub" width="220" height="43"><h1>Muy pronto</h1><p>' . esc_html( self::texto_cerrado( 'closed' ) ) . '</p></main>'
+			? '<main class="tc-cerrado">' . '<img src="' . esc_url( CVD_URL . 'assets/pv/logo/a-horizontal-claro.svg' ) . '" alt="Pa\'llá" width="180" height="48">' . '<h1>Muy pronto</h1><p>' . esc_html( self::texto_cerrado( 'closed' ) ) . '</p></main>'
 			: '<div id="app" aria-live="polite">' . self::loading( 'Buscando triciclos cerca de ti' ) . '</div>'
-				. '<noscript><main class="tc-cerrado"><h1>Activa JavaScript</h1><p>Triciclub necesita JavaScript.</p></main></noscript>'
+				. '<noscript><main class="tc-cerrado"><h1>Activa JavaScript</h1><p>Pa\'llá necesita JavaScript.</p></main></noscript>'
 				. '<script>window.TRICICLUB=' . wp_json_encode( self::config() ) . ';</script>'
 				. '<script src="' . esc_url( self::asset( 'app.js' ) ) . '" defer></script>';
 		echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-			. '<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#087a3d"><title>Triciclub</title>'
+			. '<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0E0E0E"><title>Pa\'llá</title>'
 			. '<link rel="manifest" href="' . esc_url( home_url( '/triciclub/manifest.webmanifest' ) ) . '">'
-			. '<link rel="icon" href="' . esc_url( self::asset( 'icon.svg' ) ) . '" type="image/svg+xml">'
-			. '<link rel="apple-touch-icon" href="' . esc_url( self::asset( 'icon-192.png' ) ) . '">'
-			. '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Triciclub">'
+			. '<link rel="icon" href="' . esc_url( CVD_URL . 'assets/pv/logo/a-icono-oscuro.svg' ) . '" type="image/svg+xml">'
+			. '<link rel="apple-touch-icon" href="' . esc_url( CVD_URL . 'assets/pv/icon-192.png' ) . '">'
+			. '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pa\'llá">'
 			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'app.css' ) ) . '">'
 			. '</head><body>' . $body . '</body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- armado con esc_* arriba.
 		exit;
@@ -419,20 +419,20 @@ final class CVD_Triciclub {
 		$scope = (string) wp_parse_url( home_url( '/triciclub/' ), PHP_URL_PATH );
 		echo wp_json_encode( array(
 			'id'               => $scope,
-			'name'             => 'Triciclub · triciclos en La Habana',
-			'short_name'       => 'Triciclub',
-			'description'      => 'Pide un triciclo para ti, un paquete o una carga. Ves el precio antes y no cambia.',
+			'name'             => 'Pa\'llá · viajes en La Habana',
+			'short_name'       => 'Pa\'llá',
+			'description'      => 'Pide un viaje, un paquete o una carga. Ves el precio antes y no cambia.',
 			'lang'             => 'es',
 			'start_url'        => $scope . '?source=pwa',
 			'scope'            => $scope,
 			'display'          => 'standalone',
 			'orientation'      => 'portrait',
-			'background_color' => '#087a3d',
-			'theme_color'      => '#087a3d',
+			'background_color' => '#0E0E0E',
+			'theme_color'      => '#0E0E0E',
 			'icons'            => array(
-				array( 'src' => self::asset( 'icon-192.png' ), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any' ),
-				array( 'src' => self::asset( 'icon-512.png' ), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any' ),
-				array( 'src' => self::asset( 'icon-maskable-512.png' ), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable' ),
+				array( 'src' => CVD_URL . 'assets/pv/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any' ),
+				array( 'src' => CVD_URL . 'assets/pv/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any' ),
+				array( 'src' => CVD_URL . 'assets/pv/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable' ),
 			),
 		), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 		exit;
