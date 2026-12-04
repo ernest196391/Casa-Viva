@@ -550,7 +550,8 @@
 	}
 	function altaPasos(f, est) {
 		var fi = (S.hoy && S.hoy.ficha) || {}, fotos = fi.fotos || {}, ga = S.altaGrupo || grupoAlta(f.tipo);
-		var paso = S.paso || (!f.tipo ? 1 : (fotosFaltan(f.tipo).length ? 2 : 3));
+		if (!S.paso) { S.paso = !f.tipo ? 1 : (fotosFaltan(f.tipo).length ? 2 : 3); } // se fija al entrar: elegir el tipo no salta de paso solo
+		var paso = S.paso;
 		if (est === 'verificando' || est === 'revision') { paso = 3; }
 		var x = '<ol class="tc-pasos">' + ['Qué manejas', 'Tus fotos', 'Listo'].map(function (t, i) { return '<li class="' + (i + 1 < paso ? 'ok' : (i + 1 === paso ? 'ahora' : '')) + '"><button type="button" data-act="paso" data-id="' + (i + 1) + '"' + (est === 'verificando' || est === 'revision' ? ' disabled' : '') + '>' + (i + 1) + ' · ' + t + '</button></li>'; }).join('') + '</ol>';
 		if (paso === 1) {
