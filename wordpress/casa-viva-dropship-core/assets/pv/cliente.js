@@ -571,6 +571,7 @@
 	// ---------- Viajar: los 7 vehículos 3D con su precio (de más barato a más caro), como La Nave ----------
 	SCR.viajar = {
 		mapa: function () {
+			if (!S.origen || !S.destino) { return null; }
 			var c = rutaCot(), q = claseCot(), et = esc(corto(S.destino.texto)) + (q ? ' · ' + q.minutos + ' min' : '');
 			if (!c) { return sinRuta(et); }
 			return { ruta: c, ver: c, arriba: 60, pins: [['origen', c[0]], ['destino', c[c.length - 1], et]] };
@@ -1388,7 +1389,7 @@
 		limpiar();
 		var s = SCR[id]; actual = id;
 		pant.innerHTML = s.html();
-		var cfg = s.mapa ? s.mapa() : null;
+		var cfg = null; try { cfg = s.mapa ? s.mapa() : null; } catch (e) { cfg = null; } // 3.14.185: un mapa sin datos (p. ej. #viajar sin destino) no deja la pantalla en blanco
 		marco.classList.toggle('sin-mapa', !cfg);
 		marco.classList.toggle('sin-red', !!(cfg && cfg.offline));
 		if (cfg && !cfg.offline) {
