@@ -145,7 +145,7 @@ jobs:
       - name: Validar contrato de incidencias operativas estructuradas
         run: node artifacts/tests/test-structured-incidents-5d.mjs
 
-      - name: Validar Pa'llá transporte y Reparto (sintaxis)
+      - name: "Validar Pa'llá transporte y Reparto (sintaxis)"
         run: |
           for f in wordpress/casa-viva-dropship-core/includes/class-cvd-pv*.php wordpress/casa-viva-dropship-core/includes/class-cvd-triciclub*.php wordpress/casa-viva-dropship-core/includes/class-cvd-palla*.php; do php -l "$f"; done
           for f in wordpress/casa-viva-dropship-core/assets/pv/*.js; do node --check "$f"; done
@@ -227,19 +227,19 @@ jobs:
       - name: Validar cobro y pagador dividido
         run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/split-payment-obligations.php
 
-      - name: Validar Pa'llá transporte: flujo completo
+      - name: "Validar Pa'llá transporte: flujo completo"
         run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/pv-flujo.php
 
-      - name: Validar Pa'llá reparto
+      - name: "Validar Pa'llá reparto"
         run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/pv-reparto.php
 
-      - name: Validar Pa'llá reparto (simulación de despacho)
+      - name: "Validar Pa'llá reparto (simulación de despacho)"
         run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/pv-simulacion.php
 
-      - name: Validar Pa'llá entrar con móvil + código
+      - name: "Validar Pa'llá entrar con móvil + código"
         run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/palla-entrar.php
 
-      - name: Validar Pa'llá alta de chofer y aprobar con un toque
+      - name: "Validar Pa'llá alta de chofer y aprobar con un toque"
         run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/pv-alta-aviso.php
 
       - name: Mostrar diagnóstico si falla
