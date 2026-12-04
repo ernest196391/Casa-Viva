@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Casa Viva Dropship Core
  * Description: Atribución permanente, comisiones, proveedores y cierre de pedidos por WhatsApp para WooCommerce.
- * Version: 3.14.188
+ * Version: 3.14.189
  * Author: Casa Viva
  * Requires at least: 6.5
  * Requires PHP: 8.1
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CVD_VERSION', '3.14.188' );
+define( 'CVD_VERSION', '3.14.189' );
 define( 'CVD_FILE', __FILE__ );
 define( 'CVD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CVD_URL', plugin_dir_url( __FILE__ ) );
@@ -72,6 +72,7 @@ require_once CVD_DIR . 'includes/class-cvd-contabilidad-math.php';
 require_once CVD_DIR . 'includes/class-cvd-contabilidad.php'; // 3.14.125: costo de cada línea al vender y /bot/contabilidad (D135)
 require_once CVD_DIR . 'includes/class-cvd-delivery-when.php';
 require_once CVD_DIR . 'includes/class-cvd-gestora-stock.php';
+require_once CVD_DIR . 'includes/class-cvd-self-assign-rules.php'; // 4-dic-2026 (#6991): autoasignación de un mensajero
 require_once CVD_DIR . 'includes/class-cvd-direct-dispatch.php';
 require_once CVD_DIR . 'includes/class-cvd-cadena-mensajeros.php'; // 3.14.160: cadena de mensajeros (1.º, 2.º, reloj 10/20, sin freno)
 require_once CVD_DIR . 'includes/class-cvd-messenger-cash.php';
