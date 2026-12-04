@@ -85,7 +85,14 @@
 		gpsError = '';
 		return new Promise(function (ok) {
 			if (!navigator.geolocation) { gpsError = 'ausente'; ok(null); return; }
-			var hecho = false;
+			var hecho = false, t0 = Date.now();
+			var tipo = function (e) {
+				if (e && e.code === 1) { return 'denegado'; }
+				if (e && e.code === 3) { return 'timeout'; }
+				// En la TWA, sin permiso de la app Chrome suele mandar code 2 (no 1) y falla en <1 s. No es que el GPS esté apagado.
+				if (e && e.code === 2 && (Date.now() - t0) < 2000) { return 'denegado'; }
+				return 'ausente';
+			};
 			var fin = function (p, err) {
 				if (hecho) { return; }
 				hecho = true;
@@ -95,9 +102,9 @@
 			};
 			// Primero: red / última conocida (rápido, vale en interiores). Si niegan el permiso, no insistimos.
 			navigator.geolocation.getCurrentPosition(function (p) { fin(puntoGps(p)); }, function (e) {
-				if (e && e.code === 1) { fin(null, 'denegado'); return; }
+				if (tipo(e) === 'denegado') { fin(null, 'denegado'); return; }
 				navigator.geolocation.getCurrentPosition(function (p) { fin(puntoGps(p)); }, function (e2) {
-					fin(null, e2 && e2.code === 1 ? 'denegado' : (e2 && e2.code === 3 ? 'timeout' : 'ausente'));
+					fin(null, tipo(e2));
 				}, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
 			}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
 		});
