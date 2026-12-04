@@ -10,6 +10,8 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  // Librerías de terceros ya minificadas (MapLibre, pmtiles) servidas desde nuestro dominio: no se lintan.
+  { ignores: ["wordpress/**/assets/**/vendor/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 ];
 
