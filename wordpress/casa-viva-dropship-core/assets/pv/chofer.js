@@ -201,6 +201,8 @@
 		var pintar = function () { var v = cod.value.replace(/\D+/g, '').slice(0, 4); cod.value = v; cajas.forEach(function (s, i) { s.textContent = v.charAt(i); s.classList.toggle('is-act', i === Math.min(3, v.length) && document.activeElement === cod); }); if (alCambiar) { alCambiar(v); } };
 		cod.addEventListener('input', pintar); cod.addEventListener('focus', pintar); cod.addEventListener('blur', pintar);
 	}
+	// 3.14.184 (top 8 · 8, «como La Nave»): lo ganado hoy, siempre a la vista sobre el mapa del viaje.
+	function pastillaHoy() { var h = (H && H.hoy) || {}; return '<span class="pa-pastilla pa-hoy" aria-label="Ganado hoy">' + ico('ganancias', 'p-ico--16') + '<small>Hoy</small><b>' + miles(h.cup || 0) + '</b><small>CUP</small></span>'; }
 	function avisoErr(r, m) { var e = $('#err', r); if (!e) { U.tostada(m, 'alerta'); return; } e.hidden = false; e.innerHTML = ico('alerta') + '<span>' + esc(m) + '</span>'; }
 
 	SCR['ch-sin'] = {
@@ -646,7 +648,7 @@
 				? filaPersona(cli.nombre, cli.nota, (env ? 'Manda: ' + esc(env.que) : 'Pasajero' + (v.pide ? ' · lo pidió ' + esc(v.pide) : '')) + (cli.viajes ? ' · ' + cli.viajes + ' viajes' : ''), cli.telefono) + '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="llegue" style="margin-top:14px">Llegué</button>'
 				: (env ? filaPersona(cli.nombre, cli.nota, 'Manda: ' + esc(env.que), cli.telefono) + recibo + '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="recogi" style="margin-top:14px"' + (adel && !env.recibo ? ' disabled' : '') + '>' + ico('check', 'p-ico--20') + ({ comida: 'Recogí la comida', carga: 'Cargado' }[v.servicio] || 'Recogí el paquete') + '</button>'
 					: cajasCodigo('Pide el código a ' + n) + '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="recogi" disabled>' + ico('check', 'p-ico--20') + 'Recogí a ' + n + '</button>');
-			return '<div class="pa-arriba"><span></span><a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
+			return '<div class="pa-arriba">' + pastillaHoy() + '<a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
 				+ '<section class="pa-hoja"><div class="p-hoja__asa"></div>'
 				+ eta(llegue ? 'Ya llegaste' : 'Recoge a ' + n + ' · <span id="eta-min">…</span>', esc(corto(v.origen.texto)), v.total, 'Fijo · ' + nombrePago(v.forma_pago).toLowerCase())
 				+ (llegue ? '<p class="p-peq" id="espera" style="margin:6px 0 0">' + esperaTxt(v) + '</p>' : '')
@@ -689,7 +691,7 @@
 			var v = H.activo, cli = v.cliente || { nombre: 'Cliente' }, env = v.envio;
 			if (env) {
 				var rn = esc(nombreCorto(env.recibe) || 'quien recibe');
-				return '<div class="pa-arriba"><span></span><a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
+				return '<div class="pa-arriba">' + pastillaHoy() + '<a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
 					+ '<section class="pa-hoja"><div class="p-hoja__asa"></div>'
 					+ eta('Entregar a ' + rn + ' · ' + U.km(v.km) + ' km', esc(corto(v.destino.texto)), v.total, nombrePago(v.forma_pago))
 					+ (v.etiqueta && v.etiqueta !== 'Paquete' ? '<p class="p-aviso" style="margin:10px 0 4px">' + ico(v.servicio === 'carga' ? 'caja' : 'efectivo') + '<span><b>' + esc(v.etiqueta) + '</b></span></p>' : '')
@@ -701,7 +703,7 @@
 					+ '<p class="p-aviso p-aviso--error" id="err" hidden></p>'
 					+ '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="fin" disabled>' + ico('check', 'p-ico--20') + 'Entregado</button></section>';
 			}
-			return '<div class="pa-arriba"><span></span><a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
+			return '<div class="pa-arriba">' + pastillaHoy() + '<a class="pa-pastilla" href="' + navegar(v) + '">' + ico('navegar', 'p-ico--16') + 'Navegar</a></div>'
 				+ '<section class="pa-hoja"><div class="p-hoja__asa"></div>'
 				+ eta('Llevando a ' + esc(nombreCorto(cli.nombre)) + ' · ' + U.km(v.km) + ' km', esc(corto(v.destino.texto)), v.total, v.espera ? 'Incluye ' + cup(v.espera) + ' de espera' : nombrePago(v.forma_pago))
 				+ '<p class="p-aviso p-aviso--error" id="err" hidden></p>'

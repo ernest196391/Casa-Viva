@@ -194,6 +194,7 @@
 				+ s4('comida', 'Comida', 'De donde sea', ['comida'])
 				+ s4('carga', 'Carga', 'Hasta 300 kg', ['tric-carga'])
 				+ '</nav>'
+				+ '<div id="repetir">' + filaRepetir(ultimoRepetible(LS.json('viajes'))) + '</div>'
 				+ (rec ? '<div class="pa-recientes">' + rec + '</div>' : '')
 				+ '</section>';
 		},
@@ -215,8 +216,16 @@
 				});
 			}
 			pintarCercanos();
+			var engRep = function () { var b = $('[data-repetir]', r); if (b) { b.onclick = function () { repetir(ultimoRepetible(LS.json('viajes')), 'inicio'); }; } };
+			engRep();
+			if (K) { api('viajes', null, 'GET', 1).then(function (x) { if (x.data && x.data.ok) { LS.set('viajes', JSON.stringify(x.data.viajes)); var c = $('#repetir', r); if (c && actual === 'inicio') { c.innerHTML = filaRepetir(ultimoRepetible(x.data.viajes)); engRep(); } } }); }
 		}
 	};
+	// 3.14.184 (top 8 · 8): el último viaje, a un toque: «Repetir» → precios.
+	function filaRepetir(x) {
+		if (!x) { return ''; }
+		return '<button type="button" class="pa-rep" data-repetir="1"><span class="pa-rep__ico">' + ico('repetir') + '</span><span class="pa-rep__t"><small>Repetir viaje</small><b>' + esc(corto(x.origen && x.origen.texto)) + ' → ' + esc(corto(x.destino.texto)) + '</b></span><span class="pa-rep__p">' + cup(x.total) + '</span></button>';
+	}
 	function pintarCercanos() {
 		if (!S.origen) { return; }
 		api('cercanos?' + qs({ lat: S.origen.lat, lng: S.origen.lng }), null, 'GET', 2).then(function (x) {
@@ -1018,19 +1027,25 @@
 	};
 
 	// ---------- Mis viajes (tocar = repetir) ----------
+	// 3.14.184 (top 8 · 8): «Repetir viaje» pone el mismo origen y destino y va directo a los precios (sin recogida ni búsqueda).
+	function repetir(x, atras) {
+		if (!x || !x.destino || !x.destino.texto) { return; }
+		S.destino = { texto: x.destino.texto, lat: x.destino.lat, lng: x.destino.lng }; S.precio = 0; S.cot = null;
+		if (x.origen && x.origen.texto) { S.origen = { texto: x.origen.texto, lat: x.origen.lat, lng: x.origen.lng }; S.origenT = Date.now(); }
+		if (x.clase === 'mensajero') { S.svc = 'mens'; S.modo = servDe(x); guardar(); ir(pantallaEnvio()); return; }
+		S.modo = 'viajar'; S.svc = 'viajar'; if (x.clase) { S.clase = x.clase; } S.recAtras = atras || 'viajes'; guardar();
+		if (!S.origen) { S.para = 'origen'; guardar(); ir('destino'); return; }
+		ir('viajar');
+	}
+	function ultimoRepetible(l) { return (l || []).filter(function (x) { return x.clase !== 'mensajero' && x.estado === 'terminado' && x.destino && x.destino.texto; })[0] || null; }
 	SCR.viajes = {
 		html: function () {
-			return '<div class="pa-llena"><div class="pa-cab">' + volver('inicio') + '<h1>Mis pedidos</h1></div><div class="pa-cuerpo" style="gap:0" id="lista">' + pintarViajes(LS.json('viajes')) + '</div></div>';
+			return '<div class="pa-llena"><div class="pa-cab">' + volver('inicio') + '<h1>Mis viajes</h1></div><div class="pa-cuerpo" style="gap:0" id="lista">' + pintarViajes(LS.json('viajes')) + '</div></div>';
 		},
 		init: function (r) {
 			var enganchar = function () {
 				$$('[data-rep]', r).forEach(function (a) {
-					a.onclick = function () {
-						var x = (LS.json('viajes') || [])[+a.dataset.rep]; if (!x) { return; }
-						S.origen = x.origen; S.destino = x.destino; S.precio = 0; S.cot = null;
-						if (x.clase === 'mensajero') { S.svc = 'mens'; S.modo = servDe(x); guardar(); ir(pantallaEnvio()); return; }
-						S.modo = 'viajar'; S.svc = 'viajar'; S.clase = x.clase; S.recAtras = 'viajes'; guardar(); ir('recogida');
-					};
+					a.onclick = function () { repetir((LS.json('viajes') || [])[+a.dataset.rep], 'viajes'); };
 				});
 			};
 			enganchar();
@@ -1050,7 +1065,7 @@
 			var estado = x.estado === 'cancelado' ? ' · cancelado' : (x.estado === 'sin_chofer' ? ' · sin chofer' : '');
 			var sv = servDe(x), SV = { paquete: 'Paquete', comida: 'Comida', carga: 'Carga' };
 			var t = x.clase === 'mensajero' ? (x.que ? x.que + ' a ' : (sv === 'paquete' ? 'Envío a ' : SV[sv] + ' a ')) + corto(x.destino.texto) : corto(x.destino.texto);
-			h += '<button type="button" class="p-fila pa-viaje pa-pedido-h" data-rep="' + i + '"><img src="' + U.veh(imgServ(x)) + '" alt="" width="56" height="34"><span class="p-fila__txt"><b>' + esc(t) + '</b><span>' + esc(SV[sv] || nombreDe(x.clase)) + ' · ' + cuando + (x.chofer ? ' · ' + esc(nombreCorto(x.chofer)) : '') + (x.foto ? ' · con foto' : '') + estado + '</span></span><span class="p-fila__fin">' + (x.estado === 'terminado' ? cup(x.total) : '') + '</span></button>';
+			h += '<button type="button" class="p-fila pa-viaje pa-pedido-h" data-rep="' + i + '" aria-label="Repetir: ' + esc(t) + '"><img src="' + U.veh(imgServ(x)) + '" alt="" width="56" height="34"><span class="p-fila__txt"><b>' + esc(t) + '</b><span>' + esc(SV[sv] || nombreDe(x.clase)) + ' · ' + cuando + (x.chofer ? ' · ' + esc(nombreCorto(x.chofer)) : '') + (x.foto ? ' · con foto' : '') + estado + '</span></span><span class="p-fila__fin pa-rep-fin">' + (x.estado === 'terminado' ? '<small>' + cup(x.total) + '</small>' : '') + '<i class="pa-rep-chip">' + ico('repetir') + 'Repetir</i></span></button>';
 		});
 		return h + '<p class="p-aviso" style="margin-top:20px">' + ico('guardado') + '</p>';
 	}
@@ -1382,7 +1397,7 @@
 			if (cfg.listo && s.listo) { PMapa.iniciar(mapaEl, TEMA).then(function () { if (actual === id) { s.listo(pant); } }); }
 		}
 		if (s.init) { s.init(pant); }
-		var titulos = { inicio: '', entrar: 'Entrar', codigo: 'Código', destino: 'Destino', fijar: 'Fijar en el mapa', recogida: 'Recogida', pasajero: 'Quién viaja', tipo: 'Viajar', precio: 'Viajar', viajar: 'Viajar', comida: 'Comida', carga: 'Carga', buscando: 'Buscando', viene: 'Tu chofer viene', viaje: 'En viaje', llegada: 'Pagar', viajes: 'Mis pedidos', perfil: 'Perfil', envio: 'Paquete', 'envio-recibe': 'Quién recibe', 'envio-precio': 'Precio', 'envio-seguimiento': 'Envío', 'envio-entregado': 'Entregado', sinconexion: 'Sin señal' };
+		var titulos = { inicio: '', entrar: 'Entrar', codigo: 'Código', destino: 'Destino', fijar: 'Fijar en el mapa', recogida: 'Recogida', pasajero: 'Quién viaja', tipo: 'Viajar', precio: 'Viajar', viajar: 'Viajar', comida: 'Comida', carga: 'Carga', buscando: 'Buscando', viene: 'Tu chofer viene', viaje: 'En viaje', llegada: 'Pagar', viajes: 'Mis viajes', perfil: 'Perfil', envio: 'Paquete', 'envio-recibe': 'Quién recibe', 'envio-precio': 'Precio', 'envio-seguimiento': 'Envío', 'envio-entregado': 'Entregado', sinconexion: 'Sin señal' };
 		document.title = (titulos[id] ? titulos[id] + ' · ' : '') + 'Pa\'llá';
 		if (!mismo) { pant.scrollTop = 0; }
 	}
