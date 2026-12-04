@@ -262,7 +262,7 @@ final class CVD_Triciclub_Alta {
 		} elseif ( empty( $f['perfil'] ) ) {
 			$falta[] = 'tu foto';
 		}
-		if ( empty( $f['triciclo'] ) ) { $falta[] = $nuevo ? 'la foto del vehículo' : 'la foto del triciclo'; }
+		if ( empty( $f['triciclo'] ) ) { $falta[] = 'la foto del vehículo'; }
 		return $falta;
 	}
 

@@ -1,9 +1,10 @@
 /* Triciclub · app del cliente (Core 3.14.117). Diseño aprobado por Ernesto el 3-nov:
    https://claude.ai/artifact/26MHKm6pBFA6hThU85MSb6 · verde #087a3d, tinta #0B1A12, naranja #E8590C (destino). */
 :root {
-	--tc-verde: #087a3d; --tc-verde-osc: #05592C; --tc-verde-cl: #E9F4ED; --tc-verde-txt: #DDF3E6;
-	--tc-tinta: #0B1A12; --tc-gris: #4A5D52; --tc-borde: #D5E2D9; --tc-linea: #E9F0EB;
-	--tc-fondo: #F6F8F4; --tc-blanco: #FFFFFF; --tc-naranja: #E8590C; --tc-naranja-cl: #FFF1E8; --tc-naranja-txt: #8A3306;
+	/* 3.14.182: colores Pa'llá (antes verde Triciclub): tinta casi negra y el amarillo de la marca como acento. */
+	--tc-verde: #0E0E0E; --tc-verde-osc: #000000; --tc-verde-cl: #FFF6DB; --tc-verde-txt: #FFC21A;
+	--tc-tinta: #0E0E0E; --tc-gris: #5B5B57; --tc-borde: #E4E4DF; --tc-linea: #EFEFEA;
+	--tc-fondo: #F6F6F3; --tc-blanco: #FFFFFF; --tc-naranja: #E8590C; --tc-naranja-cl: #FFF1E8; --tc-naranja-txt: #8A3306;
 	--tc-rojo: #A3360A;
 }
 * { box-sizing: border-box; }

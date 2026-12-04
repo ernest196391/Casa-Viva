@@ -509,7 +509,7 @@
 		else if (est === 'revision') { x += '<p class="tc-aviso" role="status">👀 Ernesto está mirando tus datos y lo aprueba con un toque. Te avisamos por WhatsApp.</p>'; }
 		else if (est !== 'aprobado' && est !== 'suspendido') { x += '<p class="tc-aviso">' + (motivo ? '↩ Corrige esto y vuelve a enviar: <b>' + esc(motivo) + '</b>' : 'Di qué manejas, haz las 3 fotos con la cámara y toca «Enviar». Te avisamos al aprobarte.') + '</p>'; }
 		if (est === 'suspendido') { x += '<p class="tc-aviso">Tu cuenta está parada' + (h.ficha && h.ficha.motivo ? ': ' + esc(h.ficha.motivo) : '') + '. Escríbenos por WhatsApp.</p>'; }
-		if (est !== 'aprobado') { x += bloqueTriciclo(f, est); }
+		if (est !== 'aprobado') { return x + altaPasos(f, est) + '</section>'; } // 3.14.182: alta en 3 pasos; precios y extras, en Mi perfil
 		x += '<h2 class="tc-h2">💰 Mis precios</h2><p class="tc-small">Los pones tú' + (est !== 'aprobado' ? ' (puedes cambiarlos cuando quieras)' : '') + '. El cliente ve el de cada vehículo según la hora y elige.</p>'
 			+ '<div class="tc-tres-campos"><label class="tc-field"><span>CUP por km</span><input class="tc-input" inputmode="numeric" data-f="precio_km" value="' + esc(f.precio_km) + '"></label>'
 			+ '<label class="tc-field"><span>hasta el km</span><input class="tc-input" inputmode="decimal" data-f="km_tramo" value="' + esc(f.km_tramo) + '"></label>'
@@ -532,13 +532,60 @@
 		return x;
 	}
 
+	// 3.14.182 (Ernesto 3-dic): alta en 3 pasos. 1) Qué manejas (Taxi · Triciclo · Moto · Mensajero) 2) 3 fotos con la
+	// cámara 3) Listo: enviar. Plazas, kilos y motor salen del tipo; precios y extras vienen de base y se cambian en Mi perfil.
+	var GRUPOS = [['taxi', 'Taxi', 'Carro · 4 a 7 personas', ['taxi_basico', 'taxi_clasico', 'taxi_xl']], ['tric', 'Triciclo', 'Bici, eléctrico, motor o carga', ['bici', 'electrico', 'electrico_xl', 'motor', 'carga']], ['moto', 'Moto', '1 persona · rápido', ['moto']], ['mens', 'Mensajero', 'Envíos en moto o bici', ['mensajero']]];
+	var PLAZAS = { bici: 2, electrico: 4, electrico_xl: 8, motor: 4, moto: 1, taxi_basico: 4, taxi_clasico: 4, taxi_xl: 7, carga: 0, mensajero: 0 };
+	function grupoAlta(tipo) { var g = GRUPOS.filter(function (x) { return x[3].indexOf(tipo) >= 0; })[0]; return g ? g[0] : ''; }
+	function ponerTipo(f, id) {
+		var tp = TIPOS.filter(function (t) { return t.id === id; })[0] || {};
+		f.tipo = id; if (tp.motor) { f.motor = tp.motor; }
+		if (id === 'carga') { f.servicios = ['carga', 'paquete']; if (!(+f.carga_kg >= 20)) { f.carga_kg = 300; } }
+		else if (id === 'mensajero') { f.servicios = ['paquete']; }
+		else { if (usoDe(f.servicios || []) === 'carga' || !(f.servicios || []).length || (f.servicios || []).join() === 'paquete') { f.servicios = ['viaje', 'paquete']; } if (!(+f.plazas >= 1)) { f.plazas = PLAZAS[id] || 1; } }
+	}
+	function fotosFaltan(tipo) {
+		var fotos = ((S.hoy && S.hoy.ficha) || {}).fotos || {};
+		return fotosDe(tipo).filter(function (p) { return !/si la tienes/.test(p[2]) && !fotos[p[0]] && !(FOTO[p[0]] && FOTO[p[0]].estado === 'ok'); });
+	}
+	function altaPasos(f, est) {
+		var fi = (S.hoy && S.hoy.ficha) || {}, fotos = fi.fotos || {}, ga = S.altaGrupo || grupoAlta(f.tipo);
+		var paso = S.paso || (!f.tipo ? 1 : (fotosFaltan(f.tipo).length ? 2 : 3));
+		if (est === 'verificando' || est === 'revision') { paso = 3; }
+		var x = '<ol class="tc-pasos">' + ['Qué manejas', 'Tus fotos', 'Listo'].map(function (t, i) { return '<li class="' + (i + 1 < paso ? 'ok' : (i + 1 === paso ? 'ahora' : '')) + '"><button type="button" data-act="paso" data-id="' + (i + 1) + '"' + (est === 'verificando' || est === 'revision' ? ' disabled' : '') + '>' + (i + 1) + ' · ' + t + '</button></li>'; }).join('') + '</ol>';
+		if (paso === 1) {
+			x += '<h2 class="tc-h2">¿Qué manejas?</h2>';
+			if (fi.propio || !fi.nombre) { x += '<label class="tc-field"><span>Tu nombre</span><input class="tc-input" data-f="nombre" maxlength="60" autocomplete="name" value="' + esc(f.nombre) + '"></label>'; }
+			x += '<div class="tc-tipos tc-grupos">' + GRUPOS.map(function (g) { var on = ga === g[0]; return '<button type="button" class="tc-tipo' + (on ? ' tc-tipo--sel' : '') + '" data-act="grupo" data-id="' + g[0] + '" aria-pressed="' + on + '"><b>' + g[1] + '</b><small>' + g[2] + '</small></button>'; }).join('') + '</div>';
+			var g = GRUPOS.filter(function (x) { return x[0] === ga; })[0];
+			if (g && g[3].length > 1) {
+				x += '<p class="tc-strong" style="margin:4px 0 0">¿Cuál?</p><div class="tc-elige">' + g[3].map(function (id) { var t = TIPOS.filter(function (y) { return y.id === id; })[0]; return t ? '<button type="button" class="tc-elige__b' + (f.tipo === id ? ' tc-elige__b--sel' : '') + '" data-act="tipo" data-id="' + id + '">' + esc(t.nombre) + '</button>' : ''; }).join('') + '</div>';
+			}
+			if (grupoDe(f.tipo) === 'taxi') { x += '<div class="tc-dos-campos"><label class="tc-field"><span>Chapa del carro</span><input class="tc-input" data-f="chapa" maxlength="16" value="' + esc(f.chapa) + '" placeholder="P123456"></label><label class="tc-field"><span>Color</span><input class="tc-input" data-f="color" maxlength="20" value="' + esc(f.color) + '"></label></div>'; }
+			var ok1 = f.tipo && grupoAlta(f.tipo) === ga && (grupoDe(f.tipo) !== 'taxi' || String(f.chapa || '').trim());
+			x += '<button type="button" class="tc-btn" data-act="paso" data-id="2"' + (ok1 || ga === 'taxi' ? '' : ' disabled') + '>Siguiente: las fotos</button>';
+		} else if (paso === 2) {
+			x += '<h2 class="tc-h2">Tus fotos</h2><p class="tc-small">Con la cámara, con buena luz. Toca cada una.</p><div class="tc-fotos">';
+			fotosDe(f.tipo).forEach(function (p) { x += htmlFoto(p, fotos[p[0]]); });
+			var faltan = fotosFaltan(f.tipo);
+			x += '</div><button type="button" class="tc-btn" data-act="paso" data-id="3"' + (faltan.length ? ' disabled' : '') + '>' + (faltan.length ? 'Falta: ' + esc(faltan.map(function (p) { return p[1].toLowerCase(); }).join(', ')) : 'Siguiente') + '</button>';
+		} else {
+			var t = TIPOS.filter(function (y) { return y.id === f.tipo; })[0] || {};
+			x += '<h2 class="tc-h2">' + (est === 'revision' || est === 'verificando' ? 'Enviado' : 'Listo') + '</h2><div class="tc-resumen"><p><b>' + esc(t.nombre || 'Vehículo') + '</b> · ' + esc(t.sub || '') + '</p><p>' + fotosDe(f.tipo).filter(function (p) { return fotos[p[0]] || (FOTO[p[0]] && FOTO[p[0]].estado === 'ok'); }).length + ' fotos puestas</p></div>'
+				+ '<p class="tc-small">Los precios vienen puestos de base. Los cambias cuando quieras en <b>Mi perfil</b>, después de aprobarte.</p>';
+			if (fi.faltan && fi.faltan.length && fi.enviado && est === 'pendiente') { x += '<p class="tc-small">Falta: ' + esc(fi.faltan.join(', ')) + '.</p>'; }
+			if (est !== 'verificando' && est !== 'revision') { x += '<button type="button" class="tc-btn" data-act="alta"' + (S.busy ? ' disabled' : '') + '>Enviar</button><p class="tc-small tc-centro">Te avisamos por WhatsApp al aprobarte.</p>'; }
+		}
+		return x;
+	}
+
 	// 3.14.130: el tipo (como lo elige el cliente), el motor, qué hace, cuántos lleva y las fotos.
 	function bloqueTriciclo(f, est) {
 		var fi = (S.hoy && S.hoy.ficha) || {}, fotos = fi.fotos || {}, uso = usoDe(f.servicios || []);
 		var x = '<h2 class="tc-h2">Mi vehículo</h2>';
 		if (est !== 'aprobado' && (fi.propio || !fi.nombre)) { x += '<label class="tc-field"><span>Tu nombre</span><input class="tc-input" data-f="nombre" maxlength="60" autocomplete="name" value="' + esc(f.nombre) + '"></label>'; }
 		x += '<p class="tc-strong" style="margin:4px 0 0">¿Qué tienes?</p><div class="tc-tipos">';
-		TIPOS.forEach(function (t) { var on = f.tipo === t.id; x += '<button type="button" class="tc-tipo' + (on ? ' tc-tipo--sel' : '') + '" data-act="tipo" data-id="' + t.id + '" aria-pressed="' + on + '">' + iconoTipo(t, 40, on ? '#fff' : '#087a3d') + '<b>' + esc(t.nombre) + '</b><small>' + esc(t.sub) + '</small></button>'; });
+		TIPOS.forEach(function (t) { var on = f.tipo === t.id; x += '<button type="button" class="tc-tipo' + (on ? ' tc-tipo--sel' : '') + '" data-act="tipo" data-id="' + t.id + '" aria-pressed="' + on + '">' + iconoTipo(t, 40, on ? '#FFC21A' : '#0E0E0E') + '<b>' + esc(t.nombre) + '</b><small>' + esc(t.sub) + '</small></button>'; });
 		var gr = grupoDe(f.tipo);
 		x += '</div>';
 		if (gr === 'taxi') { // 5-nov (Pa'llá): chapa y color del carro; licencia y LOT obligatorias (fotos abajo)
@@ -610,12 +657,9 @@
 		else if (a === 'guardar') { guardar(); }
 		else if (a === 'alta') { enviarAlta(); }
 		else if (a === 'foto') { var fx = FOTO[id] || {}; if (fx.estado === 'subiendo') { return; } if (fx.estado === 'error' && fx.blob) { subir(id, fx.blob); } else { abrirCamara(id); } }
-		else if (a === 'tipo' && S.form) {
-			var tp = TIPOS.filter(function (t) { return t.id === id; })[0] || {};
-			S.form.tipo = id; if (tp.motor) { S.form.motor = tp.motor; }
-			if (id === 'carga') { S.form.servicios = ['carga', 'paquete']; } else if (usoDe(S.form.servicios) === 'carga') { S.form.servicios = ['viaje', 'paquete']; }
-			S.sucio = true; render();
-		}
+		else if (a === 'tipo' && S.form) { ponerTipo(S.form, id); S.sucio = true; render(); }
+		else if (a === 'grupo' && S.form) { S.altaGrupo = id; var gg = GRUPOS.filter(function (x) { return x[0] === id; })[0]; if (gg && gg[3].length === 1) { ponerTipo(S.form, gg[3][0]); } else if (grupoAlta(S.form.tipo) !== id) { S.form.tipo = ''; } S.sucio = true; render(); }
+		else if (a === 'paso') { if (+id >= 2 && S.form && (!S.form.tipo || (grupoDe(S.form.tipo) === 'taxi' && !String(S.form.chapa || '').trim()))) { toast(S.form.tipo ? 'Pon la chapa del carro.' : 'Elige qué manejas.'); return; } S.paso = +id; if (S.sucio && S.form) { api('chofer/perfil', S.form).then(function (r) { if (r.data && r.data.ok) { S.sucio = false; } }); } render(); window.scrollTo(0, 0); }
 		else if (a === 'motor' && S.form) { S.form.motor = id; S.sucio = true; render(); }
 		else if (a === 'uso' && S.form) { S.form.servicios = (USOS.filter(function (u) { return u[0] === id; })[0] || USOS[0])[2].slice(); S.sucio = true; render(); }
 		else if (a === 'conectar') { audioCtx(); conectar(true); }

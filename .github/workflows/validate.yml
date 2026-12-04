@@ -227,6 +227,21 @@ jobs:
       - name: Validar cobro y pagador dividido
         run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/split-payment-obligations.php
 
+      - name: Validar Pa'llá transporte: flujo completo
+        run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/pv-flujo.php
+
+      - name: Validar Pa'llá reparto
+        run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/pv-reparto.php
+
+      - name: Validar Pa'llá reparto (simulación de despacho)
+        run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/pv-simulacion.php
+
+      - name: Validar Pa'llá entrar con móvil + código
+        run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/palla-entrar.php
+
+      - name: Validar Pa'llá alta de chofer y aprobar con un toque
+        run: docker compose -f integration/compose.yml run --rm --no-deps cli wp eval-file /var/www/html/integration-tests/pv-alta-aviso.php
+
       - name: Mostrar diagnóstico si falla
         if: failure()
         run: scripts/integration.sh logs
