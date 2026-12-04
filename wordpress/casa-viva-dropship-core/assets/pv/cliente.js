@@ -71,12 +71,58 @@
 	function nombreCorto(n) { return String(n || '').split(' ')[0]; }
 	function vibrar(p) { try { if (navigator.vibrate) { navigator.vibrate(p); } } catch (e) { } }
 	function waLink(tel, txt) { return 'https://wa.me/' + U.tel53(tel) + (txt ? '?text=' + encodeURIComponent(txt) : ''); }
+	// 3.14.186: no mentir con «Activa la ubicación» si el GPS ya está encendido.
+	// Causa real en la TWA: la app no tiene el permiso (falla en 1 s, code 1). Además, el GPS fino a 8 s falla en interiores.
+	var gpsError = '';
+	function puntoGps(p) { var a = [p.coords.longitude, p.coords.latitude]; a.acc = p.coords.accuracy; return a; }
+	function gpsCache() {
+		if (S.origen && S.origen.lat && Date.now() - (S.origenT || 0) < 600000) {
+			var a = [S.origen.lng, S.origen.lat]; a.acc = S.origen.acc || 80; a.cache = true; return a;
+		}
+		return null;
+	}
 	function gps() {
+		gpsError = '';
 		return new Promise(function (ok) {
-			if (!navigator.geolocation) { ok(null); return; }
-			var hecho = false; setTimeout(function () { if (!hecho) { hecho = true; ok(null); } }, 9000);
-			navigator.geolocation.getCurrentPosition(function (p) { if (!hecho) { hecho = true; var a = [p.coords.longitude, p.coords.latitude]; a.acc = p.coords.accuracy; ok(a); } }, function () { if (!hecho) { hecho = true; ok(null); } }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+			if (!navigator.geolocation) { gpsError = 'ausente'; ok(null); return; }
+			var hecho = false;
+			var fin = function (p, err) {
+				if (hecho) { return; }
+				hecho = true;
+				if (p) { ok(p); return; }
+				var c = gpsCache(); if (c) { ok(c); return; }
+				gpsError = err || 'timeout'; ok(null);
+			};
+			// Primero: red / última conocida (rápido, vale en interiores). Si niegan el permiso, no insistimos.
+			navigator.geolocation.getCurrentPosition(function (p) { fin(puntoGps(p)); }, function (e) {
+				if (e && e.code === 1) { fin(null, 'denegado'); return; }
+				navigator.geolocation.getCurrentPosition(function (p) { fin(puntoGps(p)); }, function (e2) {
+					fin(null, e2 && e2.code === 1 ? 'denegado' : (e2 && e2.code === 3 ? 'timeout' : 'ausente'));
+				}, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+			}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
 		});
+	}
+	function paqueteTwa() {
+		try { var q = new URLSearchParams(location.search).get('twa'); if (q) { return q; } } catch (e) { }
+		return /chofer/.test(location.pathname) ? 'company.casaviva.palla.chofer' : 'company.casaviva.palla';
+	}
+	function abrirAjustesApp() {
+		var pkg = paqueteTwa();
+		location.href = 'intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;scheme=package;package=' + encodeURIComponent(pkg) + ';end';
+	}
+	function avisoGps(enDestino) {
+		if (gpsError === 'denegado') {
+			U.hojaSobre('<h2 class="p-h2" style="margin:0 0 8px">Permitir ubicación</h2><p class="p-2">El GPS del móvil está encendido, pero Pa\'llá aún no tiene permiso para usarlo. Un toque, activas «Ubicación» y listo.</p><button type="button" class="p-btn p-btn--marca p-btn--ancho" id="gps-ok">Permitir ubicación</button>' + (enDestino ? '<a class="p-btn p-btn--texto p-btn--ancho" href="#fijar" data-cerrar>O fijarla en el mapa</a>' : '<button type="button" class="p-btn p-btn--texto p-btn--ancho" data-cerrar>Ahora no</button>'), function (h) {
+				var b = $('#gps-ok', h);
+				if (b) {
+					b.onclick = function () {
+						h.remove(); abrirAjustesApp();
+					};
+				}
+			});
+			return;
+		}
+		U.tostada(gpsError === 'timeout' ? 'Tardó en encontrar tu posición. Fíjala en el mapa o prueba otra vez.' : 'No encontramos tu posición. Fíjala en el mapa.', 'alerta');
 	}
 	// 10-nov: el servidor pega el punto a la calle más cercana (lat/lng ya en la calle; `pegado` si lo movió).
 	function lugarDe(p) { return api('donde?' + qs({ lat: p[1].toFixed(6), lng: p[0].toFixed(6) }), null, 'GET', 3).then(function (r) { var d = r.data || {}; return { texto: d.texto || 'Punto en el mapa', barrio: d.barrio || '', lat: d.lat != null ? +d.lat : p[1], lng: d.lng != null ? +d.lng : p[0], pegado: !!d.pegado }; }); }
@@ -274,27 +320,35 @@
 				+ '<div class="pa-cuerpo" style="gap:4px">'
 				+ (dos ? '<div class="pa-od"><span class="pm-pin pm-pin--yo"></span><span class="pm-pin pm-pin--destino"></span>' + campo('qo', c === 'origen' ? '' : (S.origen ? S.origen.texto : ''), 'Recoger en', c === 'origen') + campo('qd', c === 'destino' ? '' : (S.destino ? S.destino.texto : ''), 'Llevar a', c === 'destino') + '</div>'
 					: campo('qd', '', 'Dirección', true))
-				+ '<div id="sug" style="margin-top:8px"></div></div>'
-				+ '<div class="pa-fijo"><a class="p-fila" href="#fijar"><span class="p-fila__ico">' + ico('mapa') + '</span><span class="p-fila__txt"><b>Fijar en el mapa</b></span></a></div></div>';
+				+ '<div id="sug" style="margin-top:8px"></div></div></div>';
 		},
 		init: function (r) {
 			var c = campoDe(S.para), sug = $('#sug', r), q = $(c === 'origen' ? '#qo' : '#qd', r), espera = 0, n = 0, lista = [];
 			var cerca = S.origen ? [S.origen.lng, S.origen.lat] : null;
 			var resaltar = function (t, x) { var i = t.toLowerCase().indexOf(x.toLowerCase()); return i < 0 || !x ? esc(t) : esc(t.slice(0, i)) + '<em class="pa-resaltar">' + esc(t.slice(i, i + x.length)) + '</em>' + esc(t.slice(i + x.length)); };
+			var mismo = function (a, b) { return a && b && Math.abs((+a.lat || 0) - (+b.lat || 0)) < 1e-5 && Math.abs((+a.lng || 0) - (+b.lng || 0)) < 1e-5; };
 			var base = function () {
 				lista = [];
 				var h = '';
-				if (campoDe(S.para) === 'origen' || S.para === 'casa' || S.para === 'trabajo') { lista.push({ gps: true }); h += filaLugar('data-i="0"', 'gps', 'Donde estoy ahora', 'Con el GPS del móvil'); }
+				// 3.14.186: «Fijar en el mapa» va primero (ya no abajo del todo). Sin sugerencias inventadas: solo GPS, casa/trabajo y recientes de verdad.
+				h += filaLugar('data-fijar="1"', 'mapa', 'Fijar en el mapa', 'Mueve el pin a la calle');
+				if (campoDe(S.para) === 'origen' || S.para === 'casa' || S.para === 'trabajo') { lista.push({ gps: true }); h += filaLugar('data-i="' + (lista.length - 1) + '"', 'gps', 'Dónde estoy ahora', 'Usar la ubicación del móvil'); }
 				var lug = (S.yo && S.yo.lugares) || {};
 				[['casa', 'Casa'], ['trabajo', 'Trabajo']].forEach(function (x) { if (lug[x[0]] && S.para !== x[0]) { lista.push(lug[x[0]]); h += filaLugar('data-i="' + (lista.length - 1) + '"', x[0], x[1], esc(lug[x[0]].texto)); } });
-				(S.recientes || []).forEach(function (x) { lista.push(x); h += filaLugar('data-i="' + (lista.length - 1) + '"', 'reloj', esc(corto(x.texto)), esc(x.texto)); });
+				(S.recientes || []).forEach(function (x) {
+					if (!x || !x.texto) { return; }
+					if (mismo(x, S.origen) || mismo(x, S.destino)) { return; } // no repetir lo ya elegido (parecía un chip «pegado»)
+					var tit = corto(x.texto), resto = String(x.texto).indexOf(',') > 0 ? String(x.texto).slice(String(x.texto).indexOf(',') + 1).trim() : '';
+					lista.push(x); h += filaLugar('data-i="' + (lista.length - 1) + '"', 'reloj', esc(tit), resto && resto !== tit ? esc(resto) : '');
+				});
 				sug.innerHTML = h; enganchar();
+				var fj = $('[data-fijar]', sug); if (fj) { fj.onclick = function () { ir('fijar'); }; }
 			};
 			var enganchar = function () {
 				$$('[data-i]', sug).forEach(function (b) {
 					b.onclick = function () {
 						var x = lista[+b.dataset.i], para = S.para;
-						if (x.gps) { b.disabled = true; gps().then(function (p) { b.disabled = false; if (!p) { U.tostada('Activa la ubicación del móvil', 'alerta'); return; } lugarDe(p).then(function (l) { l.acc = p.acc; ponerLugar(para, l); if (campoDe(para) === 'origen') { S.origenT = Date.now(); } trasElegir(para); }); }); return; }
+						if (x.gps) { b.disabled = true; gps().then(function (p) { b.disabled = false; if (!p) { avisoGps(true); return; } lugarDe(p).then(function (l) { l.acc = p.acc; ponerLugar(para, l); if (campoDe(para) === 'origen') { S.origenT = Date.now(); } trasElegir(para); }); }); return; }
 						ponerLugar(para, { texto: x.texto, lat: x.lat, lng: x.lng }); trasElegir(para);
 					};
 				});
