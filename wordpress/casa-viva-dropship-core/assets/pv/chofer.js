@@ -257,7 +257,7 @@
 					+ '<p class="p-sub">' + (e === 'verificando' ? 'Tarda 1 o 2 minutos. Puedes cerrar la app: te avisamos.' : 'Ernesto lo aprueba con un toque, normalmente el mismo día. Te avisamos por WhatsApp y aquí sale «Conectarme».') + '</p>'
 					+ '<ol class="pa-pasos"><li class="is-ok">Tus datos</li><li class="is-ok">Tus fotos</li><li class="is-ahora">Aprobación</li></ol></div>';
 				pie = '<a class="p-btn p-btn--suave p-btn--ancho" href="' + esc(C.guia || '/palla/guia') + '">Ver cómo funciona</a>';
-			} else if (e === 'pendiente' && (mot || falta.length)) {
+			} else if (e === 'pendiente' && (mot || (falta.length && falta.indexOf('el tipo de vehículo') < 0))) { // sin tipo = aún no empezó: «Hazte chofer»
 				cuerpo = '<div class="pa-pend"><div class="pa-pend__ico is-alerta">' + ico('alerta') + '</div><h2 class="p-h2">' + (mot ? 'Hay que cambiar una cosa' : 'Te falta poco') + '</h2>'
 					+ '<p class="p-aviso p-aviso--error">' + esc(mot || ('Falta: ' + falta.join(', ') + '.')) + '</p></div>';
 				pie = foto ? '<label class="p-btn p-btn--marca p-btn--ancho" id="cfoto">' + ico('camara') + '<span>Cambiar la foto</span><input type="file" accept="image/*" capture="environment" hidden></label><a class="p-btn p-btn--suave p-btn--ancho" href="' + alta + '">Ver todo mi alta</a>'
