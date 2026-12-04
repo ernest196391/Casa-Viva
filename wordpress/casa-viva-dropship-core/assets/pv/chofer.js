@@ -148,32 +148,61 @@
 
 	// ---------- GPS y posición ----------
 	var vigia = null, envio = 0;
-	// 3.14.186: mismo criterio que el pasajero — no decir «activa la ubicación» si lo que falta es el permiso de la app.
+	// 3.14.190: misma lógica que el pasajero (red/caché, fino 20 s, code 2 rápido en la TWA = permiso). Al conectarse no se ofrece «fijar en el mapa».
 	var gpsError = '';
+	function puntoGpsCh(p) { return { lat: p.coords.latitude, lng: p.coords.longitude, prec: Math.round(p.coords.accuracy || 0) }; }
 	function gpsUna() {
 		gpsError = '';
 		return new Promise(function (ok) {
 			if (!navigator.geolocation) { gpsError = 'ausente'; ok(null); return; }
-			var hecho = false;
+			var hecho = false, t0 = Date.now();
+			var tipo = function (e) {
+				if (e && e.code === 1) { return 'denegado'; }
+				if (e && e.code === 3) { return 'timeout'; }
+				if (e && e.code === 2 && (Date.now() - t0) < 2000) { return 'denegado'; }
+				return 'ausente';
+			};
 			var fin = function (p, err) {
 				if (hecho) { return; }
 				hecho = true;
 				if (p) { S.pos = p; ok(p); return; }
-				if (S.pos) { ok(S.pos); return; }
+				if (S.pos && err !== 'denegado') { ok(S.pos); return; }
 				gpsError = err || 'timeout'; ok(null);
 			};
-			navigator.geolocation.getCurrentPosition(function (p) { fin({ lat: p.coords.latitude, lng: p.coords.longitude, prec: Math.round(p.coords.accuracy || 0) }); }, function (e) {
-				if (e && e.code === 1) { fin(null, 'denegado'); return; }
-				navigator.geolocation.getCurrentPosition(function (p) { fin({ lat: p.coords.latitude, lng: p.coords.longitude, prec: Math.round(p.coords.accuracy || 0) }); }, function (e2) {
-					fin(null, e2 && e2.code === 1 ? 'denegado' : (e2 && e2.code === 3 ? 'timeout' : 'ausente'));
+			navigator.geolocation.getCurrentPosition(function (p) { fin(puntoGpsCh(p)); }, function (e) {
+				if (tipo(e) === 'denegado') { fin(null, 'denegado'); return; }
+				navigator.geolocation.getCurrentPosition(function (p) { fin(puntoGpsCh(p)); }, function (e2) {
+					fin(null, tipo(e2));
 				}, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
 			}, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
 		});
 	}
+	function paqueteTwa() {
+		try { var q = new URLSearchParams(location.search).get('twa'); if (q) { return q; } } catch (e) { }
+		return 'company.casaviva.palla.chofer';
+	}
 	function abrirAjustesApp() {
-		var pkg = 'company.casaviva.palla.chofer';
-		try { var q = new URLSearchParams(location.search).get('twa'); if (q) { pkg = q; } } catch (e) { }
-		location.href = 'intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;scheme=package;package=' + encodeURIComponent(pkg) + ';end';
+		location.href = 'intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;scheme=package;package=' + encodeURIComponent(paqueteTwa()) + ';end';
+	}
+	function avisoGpsChofer(alOk) {
+		if (gpsError === 'denegado') {
+			U.hojaSobre('<h2 class="p-h2" style="margin:0 0 8px">Permitir ubicación</h2><p class="p-2">Tu GPS está encendido, pero Pa\'llá Chofer necesita permiso para ver dónde estás y mandarte viajes cerca.</p><button type="button" class="p-btn p-btn--marca p-btn--ancho" id="gps-ok">Permitir ubicación</button><button type="button" class="p-btn p-btn--suave p-btn--ancho" id="gps-re" style="margin-top:8px">Reintentar</button>', function (h) {
+				var ok = $('#gps-ok', h), re = $('#gps-re', h);
+				if (ok) { ok.onclick = function () { abrirAjustesApp(); }; }
+				if (re) {
+					re.onclick = function () {
+						re.disabled = true;
+						gpsUna().then(function (p) {
+							re.disabled = false;
+							if (p) { h.remove(); if (alOk) { alOk(p); } }
+							else if (gpsError !== 'denegado') { U.tostada('Todavía no encontramos tu posición. Prueba otra vez.', 'alerta'); }
+						});
+					};
+				}
+			});
+			return;
+		}
+		U.tostada(gpsError === 'timeout' ? 'Tardó en encontrar tu posición. Prueba otra vez.' : 'No encontramos tu posición. Prueba otra vez.', 'alerta');
 	}
 	function seguirGps() {
 		var hace = H && H.ficha && (H.ficha.disponible || H.activo);
@@ -358,7 +387,7 @@
 				// En la app Android, setAvailable(on) hace lo mismo en nativo: avisos + ubicación juntos y luego batería.
 				if (on) { desbloquear(); try { if (!APP && window.Notification && Notification.permission === 'default') { Notification.requestPermission(); } } catch (e) { } }
 				var seguir = function (p) {
-					if (on && !p) { if (b) { b.disabled = false; } avisoErr(r, gpsError === 'denegado' ? 'Pa\'llá no tiene permiso de ubicación. Toca aquí: Ajustes → Permisos → Ubicación.' : 'No encontramos tu posición. Prueba otra vez o fíjala más tarde.'); if (gpsError === 'denegado') { var e=$('#err', r); if (e) { e.onclick = function () { abrirAjustesApp(); }; e.style.cursor='pointer'; } } return; }
+					if (on && !p) { if (b) { b.disabled = false; } avisoGpsChofer(seguir); return; }
 					if (p) { cuerpo.lat = p.lat.toFixed(6); cuerpo.lng = p.lng.toFixed(6); }
 					api('chofer/disponible', cuerpo).then(function (x) {
 						if (b) { b.disabled = false; }
