@@ -25,7 +25,7 @@
 	function iniciales(n) { return String(n || '?').split(/\s+/).map(function (x) { return x.charAt(0); }).join('').slice(0, 2).toUpperCase(); }
 	function cara(ch, px) {
 		var st = px ? ' style="width:' + px + 'px;height:' + px + 'px"' : '';
-		return ch && ch.foto ? '<img class="p-cara" src="' + esc(ch.foto) + '" alt=""' + st + ' style="object-fit:cover' + (px ? ';width:' + px + 'px;height:' + px + 'px' : '') + '">' : '<span class="p-cara"' + st + '>' + esc(iniciales(ch && ch.nombre)) + '</span>';
+		return ch && ch.foto ? '<img class="p-cara" src="' + esc(ch.foto) + '" alt="" style="object-fit:cover' + (px ? ';width:' + px + 'px;height:' + px + 'px' : '') + '">' : '<span class="p-cara"' + st + '>' + esc(iniciales(ch && ch.nombre)) + '</span>';
 	}
 	function tel53(t) { var d = String(t || '').replace(/\D+/g, ''); return d.length === 8 ? '53' + d : d; }
 	function telBonito(t) { var d = tel53(t); return d.length === 10 ? '+53 ' + d.charAt(2) + ' ' + d.substr(3, 3) + ' ' + d.substr(6) : d; }
@@ -148,8 +148,14 @@
 	}
 
 	var avisoRed = null;
+	// 3.14.184 (top 8 · 6): botón «Ayuda por WhatsApp» (número de window.PV.ayuda) para toda pantalla de espera, bloqueo o error.
+	function ayuda(txt, cls) {
+		var n = String((window.PV || {}).ayuda || '').replace(/\D+/g, '');
+		if (!n) { return ''; }
+		return '<a class="p-btn ' + (cls || 'p-btn--suave') + ' p-btn--ancho" href="https://wa.me/' + n + '?text=' + encodeURIComponent(txt || 'Hola, necesito ayuda con Pa\'llá.') + '" target="_blank" rel="noopener">' + ico('whatsapp', 'p-ico--20') + 'Ayuda por WhatsApp</a>';
+	}
 	window.PU = {
-		$: $, $$: $$, esc: esc, ico: ico, veh: veh, miles: miles, cup: cup, cupG: cupG, km: km, hora: hora, hhmm: hhmm, seg: seg, ahora: ahora,
+		$: $, $$: $$, esc: esc, ico: ico, ayuda: ayuda, veh: veh, miles: miles, cup: cup, cupG: cupG, km: km, hora: hora, hhmm: hhmm, seg: seg, ahora: ahora,
 		estr: estr, cara: cara, iniciales: iniciales, tel53: tel53, telBonito: telBonito, LS: LS, api: api, tostada: tostada, hojaSobre: hojaSobre,
 		barra: barra, pintarBarra: pintarBarra, estrellas: estrellas, engancharEstrellas: engancharEstrellas, ruta: ruta, lineaLonLat: lineaLonLat, P: P,
 		enVivo: enVivo, QUIETO: QUIETO, pausa: pausa,

@@ -4,7 +4,7 @@
  * abren aquí: /palla/inicio/  →  «¿Qué quieres hacer hoy?»  Viajar o pedir · Chofer · Mensajero.
  * - La elección se guarda en el móvil (localStorage «palla.rol») y la próxima vez entra directo (sin pasar por aquí).
  * - /palla/inicio/?elegir=1 vuelve a enseñar las tres (el «Cambiar» de cada app).
- * - ?app=chofer|mensajero solo marca cuál sale primero (la app desde la que se abrió).
+ * - ?app=chofer|mensajero: 3.14.184, si no hay rol guardado entra directo a esa app (y la recuerda); con ?elegir=1 solo marca cuál sale primero.
  * Página estática y ligera (sin mapa, sin API): cacheable, 0 consultas.
  */
 defined( 'ABSPATH' ) || exit;
@@ -44,7 +44,7 @@ final class CVD_Palla_Inicio {
 		$js = 'var R={ir:' . wp_json_encode( home_url( '/palla/ir/' ) ) . ',chofer:' . wp_json_encode( home_url( '/palla/chofer/' ) ) . ',mensajero:' . wp_json_encode( home_url( '/palla/' ) ) . '};'
 			. 'var q=new URLSearchParams(location.search),h=location.hash||"",ls=function(k,v){try{if(v===undefined){return localStorage.getItem(k);}localStorage.setItem(k,v);}catch(e){return null;}};'
 			. 'var m=/(?:^#|&)k=([0-9A-Za-z._-]+)/.exec(h);if(m){ls("palla.k",m[1]);history.replaceState(null,"",location.pathname+location.search);h="";}'
-			. 'var r=ls("palla.rol");if(r&&R[r]&&!q.get("elegir")){location.replace(R[r]+h);}else{document.documentElement.className="ver";}'
+			. 'var r=ls("palla.rol");if(!q.get("elegir")&&!(r&&R[r])&&R[q.get("app")]){r=q.get("app");ls("palla.rol",r);}if(r&&R[r]&&!q.get("elegir")){location.replace(R[r]+h);}else{document.documentElement.className="ver";}'
 			. 'document.addEventListener("DOMContentLoaded",function(){var app=q.get("app");var e=app&&document.querySelector(\'[data-rol="\'+app+\'"]\');if(e){e.classList.add("es");var h1=document.querySelector("h1");h1.parentNode.insertBefore(e,h1.nextSibling);}});'
 			. 'document.addEventListener("click",function(ev){var a=ev.target.closest&&ev.target.closest(".rol");if(a){ls("palla.rol",a.getAttribute("data-rol"));}});';
 		return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'

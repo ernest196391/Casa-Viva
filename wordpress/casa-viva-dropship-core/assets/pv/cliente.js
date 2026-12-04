@@ -9,6 +9,7 @@
  * solo al volver la señal. */
 (function () {
 	'use strict';
+	try { localStorage.setItem('palla.rol', 'ir'); } catch (e0) { /* 3.14.184: la última app usada es la que abre /palla/inicio/ */ }
 	var C = window.PV || {}, U = window.PU;
 	if (!U || !window.PMapa) { return; }
 	var $ = U.$, $$ = U.$$, ico = U.ico, esc = U.esc, cup = U.cup, cupG = U.cupG, miles = U.miles, LS = U.LS;
@@ -74,7 +75,7 @@
 		return new Promise(function (ok) {
 			if (!navigator.geolocation) { ok(null); return; }
 			var hecho = false; setTimeout(function () { if (!hecho) { hecho = true; ok(null); } }, 9000);
-			navigator.geolocation.getCurrentPosition(function (p) { if (!hecho) { hecho = true; ok([p.coords.longitude, p.coords.latitude]); } }, function () { if (!hecho) { hecho = true; ok(null); } }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+			navigator.geolocation.getCurrentPosition(function (p) { if (!hecho) { hecho = true; var a = [p.coords.longitude, p.coords.latitude]; a.acc = p.coords.accuracy; ok(a); } }, function () { if (!hecho) { hecho = true; ok(null); } }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
 		});
 	}
 	// 10-nov: el servidor pega el punto a la calle más cercana (lat/lng ya en la calle; `pegado` si lo movió).
@@ -95,9 +96,9 @@
 	SCR.cerrado = {
 		libre: true,
 		html: function () {
-			return '<div class="pa-llena">' + (K ? '' : '<div class="pa-cab">' + volver('entrar') + '</div>') + '<div class="pa-cuerpo" style="padding-top:' + (K ? 96 : 32) + 'px;align-items:center;text-align:center">' + LOGO
+			return '<div class="pa-llena">' + (K ? '' : '<div class="pa-cab">' + volver('inicio') + '</div>') + '<div class="pa-cuerpo" style="padding-top:' + (K ? 96 : 32) + 'px;align-items:center;text-align:center">' + LOGO
 				+ '<h1 class="p-titulo">Pa\'llá</h1><p class="p-2">' + esc(S.cerrado || 'Pa\'llá todavía no está abierto. Muy pronto.') + '</p>'
-				+ (C.telefono ? '<a class="p-btn p-btn--suave" href="' + waLink(C.telefono) + '">' + ico('whatsapp', 'p-ico--20') + 'Escríbenos</a>' : '') + '</div></div>';
+				+ '</div><div class="pa-pie">' + (U.ayuda('Hola, quiero usar Pa\'llá y me dice: ' + (S.cerrado || 'no está abierto') + '.') || (C.telefono ? '<a class="p-btn p-btn--suave p-btn--ancho" href="' + waLink(C.telefono) + '">' + ico('whatsapp', 'p-ico--20') + 'Escríbenos</a>' : '')) + '</div></div>';
 		}
 	};
 
@@ -106,7 +107,8 @@
 		libre: true,
 		html: function () {
 			return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:64px">' + LOGO
-				+ '<div><h1 class="p-titulo">Muévete por La Habana</h1><p class="p-2" style="margin:6px 0 0">Taxi, triciclo o mensajero. Tú pones el precio.</p></div>'
+				+ (LS.json('pend') ? '<div><h1 class="p-titulo">Último paso: tu móvil</h1><p class="p-2" style="margin:6px 0 0">Te mandamos un código y tu pedido sale solo. Una vez y ya.</p></div>'
+					: '<div><h1 class="p-titulo">Muévete por La Habana</h1><p class="p-2" style="margin:6px 0 0">Taxi, triciclo o mensajero. Tú pones el precio.</p></div>')
 				+ '<div><label class="pa-etq" for="tel">Tu móvil</label>'
 				+ '<div class="pa-tel"><span class="pref">+53</span><label class="p-campo"><input id="tel" inputmode="tel" autocomplete="tel-national" maxlength="12" value="' + esc(LS.get('tel') || '') + '" placeholder="5 123 4567" aria-label="Número de móvil"></label></div>'
 				+ '<p class="p-aviso p-aviso--error" id="err" hidden></p></div>'
@@ -204,12 +206,12 @@
 				};
 			});
 			$('#desde', r).onclick = function () { S.para = 'origen'; guardar(); ir('destino'); };
-			$$('[data-rec]', r).forEach(function (b) { b.onclick = function () { var x = S.recientes[+b.dataset.rec]; S.modo = 'viajar'; S.svc = 'viajar'; S.destino = { texto: x.texto, lat: x.lat, lng: x.lng }; S.precio = 0; S.cot = null; if (S.origen) { S.recAtras = 'inicio'; guardar(); ir('recogida'); } else { guardar(); ir('destino'); } }; });
+			$$('[data-rec]', r).forEach(function (b) { b.onclick = function () { var x = S.recientes[+b.dataset.rec]; S.modo = 'viajar'; S.svc = 'viajar'; S.destino = { texto: x.texto, lat: x.lat, lng: x.lng }; S.precio = 0; S.cot = null; if (S.origen) { S.recAtras = 'inicio'; guardar(); ir(gpsBueno() ? 'viajar' : 'recogida'); } else { guardar(); ir('destino'); } }; });
 			if (!S.origen || Date.now() - (S.origenT || 0) > 600000) {
 				gps().then(function (p) {
 					if (!p) { var d = $('#desde-t'); if (d && !S.origen) { d.textContent = 'Toca para decir dónde estás'; } return; }
 					S.origenT = Date.now();
-					return lugarDe(p).then(function (l) { S.origen = l; S.cot = null; guardar(); var d = $('#desde-t'); if (d && actual === 'inicio') { d.textContent = corto(l.texto); escenaActual(); pintarCercanos(); } });
+					return lugarDe(p).then(function (l) { l.acc = p.acc; S.origen = l; S.cot = null; guardar(); var d = $('#desde-t'); if (d && actual === 'inicio') { d.textContent = corto(l.texto); escenaActual(); pintarCercanos(); } });
 				});
 			}
 			pintarCercanos();
@@ -238,6 +240,7 @@
 		S[c] = { texto: l.texto, lat: l.lat, lng: l.lng }; if (c === 'origen') { S.origenT = Date.now(); }
 		S.precio = 0; S.cot = null; guardar();
 	}
+	function gpsBueno() { var o = S.origen; return !!(o && o.acc && o.acc <= 30 && Date.now() - (S.origenT || 0) < 600000); }
 	function trasElegir(para) {
 		var c = campoDe(para);
 		if (c === 'casa' || c === 'trabajo') { ir('perfil'); return; }
@@ -246,7 +249,8 @@
 		if (!S.origen) { S.para = 'origen'; guardar(); mostrar(true); return; }
 		// 10-nov (Ernesto, «como La Nave»): al elegir el destino, se confirma la recogida en el mapa (mueves el mapa y
 		// «Recoger aquí»); después, los precios. Si se cambia la recogida desde «Desde…», va directo a los precios.
-		if (c === 'destino') { S.recAtras = 'destino'; guardar(); ir('recogida'); return; }
+		// 3.14.184 (top 8 · 3): con buen GPS (≤ 30 m, de hace menos de 10 min) no se pregunta: directo a los precios; «Desde…» lo cambia.
+		if (c === 'destino') { if (gpsBueno()) { S.recAtras = 'viajar'; guardar(); ir('viajar'); return; } S.recAtras = 'destino'; guardar(); ir('recogida'); return; }
 		ir('viajar');
 	}
 	function pantallaEnvio() { return S.modo === 'comida' || S.modo === 'carga' ? S.modo : 'envio'; }
@@ -281,7 +285,7 @@
 				$$('[data-i]', sug).forEach(function (b) {
 					b.onclick = function () {
 						var x = lista[+b.dataset.i], para = S.para;
-						if (x.gps) { b.disabled = true; gps().then(function (p) { b.disabled = false; if (!p) { U.tostada('Activa la ubicación del móvil', 'alerta'); return; } lugarDe(p).then(function (l) { ponerLugar(para, l); trasElegir(para); }); }); return; }
+						if (x.gps) { b.disabled = true; gps().then(function (p) { b.disabled = false; if (!p) { U.tostada('Activa la ubicación del móvil', 'alerta'); return; } lugarDe(p).then(function (l) { l.acc = p.acc; ponerLugar(para, l); if (campoDe(para) === 'origen') { S.origenT = Date.now(); } trasElegir(para); }); }); return; }
 						ponerLugar(para, { texto: x.texto, lat: x.lat, lng: x.lng }); trasElegir(para);
 					};
 				});
@@ -462,7 +466,7 @@
 	// 10-nov: si el precio no llega (red móvil), un botón grande para volver a intentarlo sin salir de la pantalla.
 	function errReintentar(el, msg) {
 		el.innerHTML = '<div class="pa-reint"><p class="p-aviso p-aviso--error">' + ico('alerta') + '<span>' + esc(msg) + '</span></p>'
-			+ '<button type="button" class="p-btn p-btn--marca p-btn--ancho" data-reint>Reintentar</button></div>';
+			+ '<button type="button" class="p-btn p-btn--marca p-btn--ancho" data-reint>Reintentar</button>' + U.ayuda('Hola, Pa\'llá me da este error: ' + msg, 'p-btn--texto') + '</div>';
 		$('[data-reint]', el).onclick = function () { this.disabled = true; this.textContent = 'Probando…'; mostrar(true); };
 	}
 	function claseCot() { var l = (S.cot && S.cot.clases) || []; return l.filter(function (c) { return c.clase === S.clase; })[0] || l[0] || null; }
@@ -523,10 +527,10 @@
 					+ '<button type="button" class="p-btn p-btn--icono pa-pm" id="mas" aria-label="Subir 10 CUP"' + (p >= q.max ? ' disabled' : '') + '>' + ico('mas') + '</button></div>';
 			} else {
 				var etq = p === j ? 'Precio justo' : 'Tu oferta · ' + (p > j ? '+' : '−') + Math.round(Math.abs(p - j) / j * 100) + ' %';
-				h = '<div class="pa-linea">'
+				h = '<div class="pa-linea' + (cfg.sinLlega ? ' pa-linea--2' : '') + '">'
 					+ '<button type="button" class="pa-celda pa-celda--pr is-toca" id="pr" aria-label="' + cup(p) + '. Toca para ofrecer otro precio"><b>' + cupG(p) + '</b><span>' + etq + ico('mas-menos', 'pa-mm') + '</span></button>'
-					+ '<button type="button" class="pa-celda" id="pago"><b>' + nombrePago() + '</b><span>Pago' + ico('abajo', 'pa-mm') + '</span></button>'
-					+ '<div class="pa-celda"><b>' + cfg.llega() + '</b><span>Llega</span></div></div>';
+					+ '<div class="pa-celda pa-celda--pago" role="radiogroup" aria-label="Cómo pagas">' + ['efectivo', 'transferencia'].map(function (v) { return '<button type="button" class="pa-pg" role="radio" data-pg="' + v + '" aria-checked="' + ((S.pago || 'efectivo') === v) + '">' + ico(v === 'efectivo' ? 'efectivo' : 'transfer', 'p-ico--16') + nombrePago(v) + '</button>'; }).join('') + '</div>'
+					+ (cfg.sinLlega ? '' : '<div class="pa-celda"><b>' + cfg.llega() + '</b><span>Llega</span></div>') + '</div>';
 			}
 			// 3.14.181 (auditoría 3-dic): sin chofer cerca no se pide «al vacío»: «Avísame» y miramos cada 30 s.
 			var nadie = !cfg.puedeVacio && cfg.llega() === '—'; // los envíos sí: el reparto los asigna aunque no se vea nadie
@@ -544,7 +548,7 @@
 			if ((x = $('#listo-pr', el))) { x.onclick = function () { abierto = false; pintar(); }; }
 			if ((x = $('#menos', el))) { x.onclick = function () { poner(precioDe(cfg.q) - 10); }; }
 			if ((x = $('#mas', el))) { x.onclick = function () { poner(precioDe(cfg.q) + 10); }; }
-			if ((x = $('#pago', el))) { x.onclick = function () { hojaPago(pintar); }; }
+			$$('[data-pg]', el).forEach(function (b) { b.onclick = function () { S.pago = b.dataset.pg; guardar(); pintar(); }; }); // 3.14.184 (top 8 · 5): un toque, al lado del precio
 			if ((x = $('#pedir', el))) { x.onclick = function () { this.disabled = true; cfg.alPedir(precioDe(cfg.q)); }; }
 			if (cfg.alPintar) { cfg.alPintar(p); }
 		}
@@ -568,8 +572,7 @@
 				+ '<section class="pa-hoja pa-hoja--viajar"><div class="p-hoja__asa"></div>'
 				+ '<div class="pa-od2"><a href="#recogida"><span class="pm-pin pm-pin--yo"></span><span>Desde ' + esc(corto(S.origen.texto)) + '</span></a><a href="#destino" id="a-dest"><span class="pm-pin pm-pin--destino"></span><b>' + esc(corto(S.destino.texto)) + '</b></a></div>'
 				+ filaQuien()
-				+ '<div class="pa-carr" role="listbox" aria-label="Vehículos" id="carr">' + esqueleto() + '</div>'
-				+ '<p class="pa-resumen-l" id="res"></p>'
+				+ '<div class="pa-lv" role="listbox" aria-label="Vehículos" id="carr">' + esqueleto() + '</div>'
 				+ '<div id="bloque"></div></section>';
 		},
 		init: function (r) {
@@ -581,18 +584,23 @@
 				if (cq.error) { errReintentar($('#carr', r), cq.error); return; }
 				var l = cq.clases;
 				// Sale marcado el último vehículo que usó el cliente (1.ª vez: Triciclo eléctrico), o el que ya tocó.
-				if (!l.some(function (c) { return c.clase === S.clase; })) { S.clase = cq.ultima || 'tric_electrico'; S.precio = 0; guardar(); }
+				// 3.14.184 (top 8 · 4, «como La Nave»): lista vertical con «llega en X min» y precio; «Recomendado» = el que llega antes (empate: el más barato).
+				var rec = l.filter(function (c) { return c.llega != null; }).sort(function (a, b) { return a.llega - b.llega || a.justo - b.justo; })[0];
+				if (!l.some(function (c) { return c.clase === S.clase; })) { S.clase = cq.ultima || (rec && rec.clase) || 'tric_electrico'; S.precio = 0; guardar(); }
 				var carr = $('#carr', r);
 				carr.innerHTML = l.map(function (c) {
-					var k = CLASES[c.clase] || {};
-					return '<button type="button" class="pa-v' + (c.llega == null ? ' is-nadie' : '') + '" role="option" data-t="' + c.clase + '" aria-selected="' + (S.clase === c.clase) + '">'
-						+ '<img src="' + U.veh(k.img) + '" alt="" width="100" height="60"><b>' + esc(k.nombre) + '</b><span>' + miles(c.justo) + '</span></button>';
+					var k = CLASES[c.clase] || {}, pl = k.plazas ? k.plazas + (/kg/.test(k.plazas) ? '' : (k.plazas === '1' ? ' plaza' : ' plazas')) : '';
+					return '<button type="button" class="pa-vf' + (c.llega == null ? ' is-nadie' : '') + (rec && rec.clase === c.clase ? ' is-rec' : '') + '" role="option" data-t="' + c.clase + '" aria-selected="' + (S.clase === c.clase) + '">'
+						+ '<img src="' + U.veh(k.img) + '" alt="" width="72" height="44" loading="lazy">'
+						+ '<span class="pa-vf__t"><b>' + esc(k.nombre) + (rec && rec.clase === c.clase ? '<i class="pa-vf__rec">Recomendado</i>' : '') + '</b>'
+						+ '<span>' + (c.llega == null ? 'Nadie cerca ahora' : 'Llega en ' + c.llega + ' min') + (pl ? ' · ' + pl : '') + '</span></span>'
+						+ '<span class="pa-vf__p">' + miles(c.justo) + '<small>CUP</small></span></button>';
 				}).join('');
 				var cfg = {
 					q: claseCot(),
 					llega: function () { var q = claseCot(); return q.llega == null ? '—' : q.llega + ' min'; },
 					boton: function () { return 'Pedir ' + esc(nombreDe(S.clase)); }, // 10-nov (auditoría): el precio ya sale 2 veces encima
-					alPintar: function () { var q = claseCot(), k = CLASES[q.clase] || {}; $('#res', r).textContent = (k.plazas ? k.plazas + (/kg/.test(k.plazas) ? '' : (k.plazas === '1' ? ' plaza' : ' plazas')) + ' · ' : '') + q.minutos + ' min'; }, // 10-nov: el nombre ya está en la tarjeta y «nadie cerca» en «Llega —»
+					sinLlega: true, // la lista ya dice cuándo llega cada uno
 					alPedir: function (p) {
 						var q = claseCot();
 						pedir({ grupo: 'viajar', nombre: nombreDe(q.clase) }, { cid: cid(), firma: q.firma, precio: p, primera: 0, forma_pago: S.pago, origen_texto: S.origen.texto, destino_texto: S.destino.texto, nota: S.nota, pasajero: S.pas && S.pas.otro ? { nombre: S.pas.nombre, telefono: S.pas.tel } : null });
@@ -600,8 +608,7 @@
 				};
 				var bloque = bloquePrecio($('#bloque', r), cfg);
 				var sel = $('[aria-selected="true"]', carr);
-				// Solo se desplaza si el elegido no se ve: los más baratos quedan a la vista.
-				if (sel && sel.offsetLeft + sel.offsetWidth > carr.clientWidth) { carr.style.scrollBehavior = 'auto'; carr.scrollLeft = sel.offsetLeft - (carr.clientWidth - sel.offsetWidth) / 2; carr.style.scrollBehavior = ''; }
+				if (sel && sel.offsetTop + sel.offsetHeight > carr.clientHeight) { carr.scrollTop = sel.offsetTop - 8; } // el elegido, a la vista
 				$$('[data-t]', carr).forEach(function (b) {
 					b.onclick = function () {
 						var antes = claseCot();
@@ -628,7 +635,7 @@
 
 	// ---------- Pedir (se guarda en el móvil; si no hay red, sale solo al volver) ----------
 	var reintento = 0;
-	function pedir(meta, body) { LS.set('pend', JSON.stringify({ meta: meta, body: body, t: Date.now() })); enviarPend(); }
+	function pedir(meta, body) { LS.set('pend', JSON.stringify({ meta: meta, body: body, t: Date.now() })); if (!K) { ir('entrar'); return; } enviarPend(); } // sin sesión: el móvil y sale solo al entrar
 	function enviarPend(otraVez) {
 		var p = LS.json('pend'); clearTimeout(reintento);
 		if (!p || !K) { return; }
@@ -843,12 +850,14 @@
 		eta.textContent = m == null ? 'Viene hacia ti' : (m <= 0 ? 'Llegando' : (esEnvio(v) ? 'Recoge en ' : 'Llega en ') + m + ' min');
 		if (llega) { llega.textContent = ''; }
 	}
+	// 3.14.184 (top 8 · 7): tarjeta del chofer: foto grande, nombre y estrellas, vehículo y color, la chapa como placa, Llamar y WhatsApp.
 	function filaChofer(ch, sub) {
 		var tel = ch.telefono ? U.tel53(ch.telefono) : '';
-		return '<div class="pa-chofer">' + U.cara(ch) + '<div class="pa-chofer__q"><b>' + esc(ch.nombre) + ' ' + U.estr(ch.nota) + '</b><span>' + sub + '</span></div>'
-			+ (tel ? '<a class="p-btn p-btn--icono" href="tel:+' + tel + '" aria-label="Llamar">' + ico('telefono', 'p-ico--20') + '</a><a class="p-btn p-btn--icono" href="' + waLink(tel) + '" aria-label="Mensaje por WhatsApp">' + ico('whatsapp', 'p-ico--20') + '</a>' : '') + '</div>';
+		return '<div class="pa-chofer pa-chofer--t">' + U.cara(ch, 56) + '<div class="pa-chofer__q"><b>' + esc(ch.nombre) + ' ' + U.estr(ch.nota) + '</b><span>' + sub + '</span></div>'
+			+ (ch.chapa ? '<span class="pa-placa" aria-label="Chapa ' + esc(ch.chapa) + '">' + esc(ch.chapa) + '</span>' : '')
+			+ (tel ? '<div class="pa-chofer__acc"><a class="p-btn p-btn--suave" href="tel:+' + tel + '">' + ico('telefono', 'p-ico--20') + 'Llamar</a><a class="p-btn p-btn--suave" href="' + waLink(tel) + '" target="_blank" rel="noopener">' + ico('whatsapp', 'p-ico--20') + 'WhatsApp</a></div>' : '') + '</div>';
 	}
-	function subChofer(ch, v) { return esc(ch.tipo) + (ch.color ? ' ' + esc(ch.color.toLowerCase()) : '') + (ch.chapa ? ' · ' + esc(ch.chapa) : '') + (ch.lot_ok && grupoDe(v.clase) === 'taxi' ? ' · LOT al día' : ''); }
+	function subChofer(ch, v) { return esc(ch.tipo) + (ch.color ? ' ' + esc(ch.color.toLowerCase()) : '') + (ch.lot_ok && grupoDe(v.clase) === 'taxi' ? ' · LOT al día' : ''); }
 	function hojaAyuda() {
 		U.hojaSobre('<p class="p-h2" style="margin:0 0 8px">¿Necesitas ayuda?</p>'
 			+ '<a class="p-fila" href="tel:106"><span class="p-fila__ico" style="color:var(--error)">' + ico('telefono') + '</span><span class="p-fila__txt"><b>Policía (106)</b><span>Si estás en peligro</span></span></a>'
@@ -1354,10 +1363,12 @@
 		var hoja = $('.pa-hoja', pant);
 		PMapa.escena(cfg, hoja ? hoja.offsetHeight : 0);
 	}
+	// 3.14.184 (top 8 · 1): sin código se puede mirar todo hasta el precio; el móvil se pide solo al tocar «Pedir».
+	['inicio', 'destino', 'fijar', 'recogida', 'pasajero', 'viajar', 'tipo', 'precio', 'envio', 'envio-recibe', 'comida', 'carga', 'envio-precio'].forEach(function (id) { if (SCR[id]) { SCR[id].invitado = true; } });
 	function mostrar(mismo) {
-		var id = decodeURIComponent(location.hash.slice(1)) || (K ? pantallaDe(S.viaje && ACTIVOS.indexOf(S.viaje.estado) >= 0 ? S.viaje : null) : 'entrar');
+		var id = decodeURIComponent(location.hash.slice(1)) || (K ? pantallaDe(S.viaje && ACTIVOS.indexOf(S.viaje.estado) >= 0 ? S.viaje : null) : 'inicio');
 		if (!SCR[id]) { id = 'inicio'; }
-		if (!K && !SCR[id].libre) { id = 'entrar'; }
+		if (!K && !SCR[id].libre && !SCR[id].invitado) { id = 'entrar'; } // 3.14.184: sin sesión se ve el mapa y el precio
 		if (SCR[id].viaje && !S.viaje) { id = 'inicio'; }
 		limpiar();
 		var s = SCR[id]; actual = id;
@@ -1390,7 +1401,7 @@
 		});
 	}
 	function arrancar() {
-		ir(location.hash && SCR[location.hash.slice(1)] && !SCR[location.hash.slice(1)].libre ? location.hash.slice(1) : (S.viaje && ACTIVOS.indexOf(S.viaje.estado) >= 0 ? pantallaDe(S.viaje) : 'inicio'));
+		ir(location.hash && SCR[location.hash.slice(1)] && !SCR[location.hash.slice(1)].libre ? location.hash.slice(1) : (S.viaje && ACTIVOS.indexOf(S.viaje.estado) >= 0 ? pantallaDe(S.viaje) : (LS.json('pend') ? 'buscando' : 'inicio')));
 		if (S.viaje) { seguir(); }
 		cargarYo().then(function () { if (LS.json('pend')) { enviarPend(); } });
 	}
@@ -1398,5 +1409,5 @@
 	PMapa.iniciar(mapaEl, TEMA); // el plano sale al momento; el mapa de verdad (si hay red) entra después
 	window.addEventListener('hashchange', function () { mostrar(); });
 	U.sw();
-	if (K) { arrancar(); } else { if (!location.hash || !SCR[location.hash.slice(1)] || !SCR[location.hash.slice(1)].libre) { history.replaceState && history.replaceState(null, '', location.pathname + '#entrar'); } mostrar(); }
+	if (K) { arrancar(); } else { var h0 = SCR[location.hash.slice(1)]; if (!h0 || !(h0.libre || h0.invitado)) { history.replaceState && history.replaceState(null, '', location.pathname + '#inicio'); } mostrar(); }
 })();

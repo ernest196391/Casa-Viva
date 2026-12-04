@@ -11,6 +11,7 @@
  * y la vista limitada de la persona de confianza (enlace #a=…: solo Recogí, Entregado y Problema). */
 (function () {
 	'use strict';
+	try { localStorage.setItem('palla.rol', 'chofer'); } catch (e0) { /* 3.14.184: la última app usada es la que abre /palla/inicio/ */ }
 	// 2.0 (3-dic, TWA): la app de Android abre esta web en Chrome (Trusted Web Activity) con ?twa=<paquete>. Ahí no hay
 	// window.PallaApp nativo: este puente hace lo mismo llamando a la app con intent://puente (PuenteActivity). Chrome solo
 	// abre la app tras un toque, así que lo pendiente se junta y sale en el siguiente toque. sessionStorage: solo esta
@@ -244,7 +245,24 @@
 	};
 	SCR['ch-cerrado'] = {
 		libre: true,
-		html: function () { return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Pa\'llá todavía no está abierto.') + '</p></div></div>'; }
+		html: function () { return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><div class="pa-pend__ico">' + ico('reloj') + '</div><h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Pa\'llá todavía no está abierto.') + '</p></div>'
+			+ '<div class="pa-pie">' + U.ayuda('Hola, soy chofer de Pa\'llá y la app me dice: ' + (S.msg || 'no está abierto') + '.') + '<a class="p-btn p-btn--texto p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a></div></div>'; }
+	};
+	// 3.14.184 (top 8 · 6): antes, si chofer/hoy fallaba la 1.ª vez, se quedaba en «Pa'llá» cargando para siempre. Ahora: qué pasa, Reintentar y Ayuda.
+	SCR['ch-error'] = {
+		libre: true,
+		html: function () {
+			var e = S.err || {}, sin = !e.status;
+			return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><div class="pa-pend__ico is-alerta">' + ico(sin ? 'sin-senal' : 'alerta') + '</div>'
+				+ '<h1 class="p-titulo">' + (sin ? 'Sin conexión' : 'No pudimos abrir tu cuenta') + '</h1>'
+				+ '<p class="p-2">' + esc(sin ? (e.lento ? 'Tarda más de lo normal. Revisa los datos o el wifi y prueba otra vez.' : 'Revisa los datos o el wifi y prueba otra vez.') : (e.message || 'Algo falló de nuestro lado. Prueba otra vez en un momento.')) + '</p></div>'
+				+ '<div class="pa-pie"><button type="button" class="p-btn p-btn--marca p-btn--ancho" id="otra">Reintentar</button>'
+				+ U.ayuda('Hola, soy chofer de Pa\'llá y no me abre la app' + (e.message ? ': ' + e.message : '') + '.')
+				+ '<a class="p-btn p-btn--texto p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a></div></div>';
+		},
+		init: function (r) {
+			$('#otra', r).onclick = function () { var b = this; b.disabled = true; b.textContent = 'Probando…'; cargar().then(function () { if (actual === 'ch-error') { b.disabled = false; b.textContent = 'Reintentar'; } }); };
+		}
 	};
 	SCR['ch-alta'] = {
 		// 3.14.181 (auditoría 3-dic): nunca «Falta algo» a secas. El motivo exacto, lo que falta y UN botón que lo arregla.
@@ -254,7 +272,7 @@
 			var cuerpo, pie;
 			if (e === 'revision' || e === 'verificando') {
 				cuerpo = '<div class="pa-pend"><div class="pa-pend__ico">' + ico(e === 'verificando' ? 'reloj' : 'check') + '</div><h2 class="p-h2">' + (e === 'verificando' ? 'Comprobando tus fotos' : 'Recibido') + '</h2>'
-					+ '<p class="p-sub">' + (e === 'verificando' ? 'Tarda 1 o 2 minutos. Puedes cerrar la app: te avisamos.' : 'Ernesto lo aprueba con un toque, normalmente el mismo día. Te avisamos por WhatsApp y aquí sale «Conectarme».') + '</p>'
+					+ '<p class="p-sub">' + (e === 'verificando' ? 'Tarda 1 o 2 minutos. Puedes cerrar la app: te avisamos.' : 'Lo revisamos normalmente el mismo día. Te avisamos por WhatsApp y aquí sale «Conectarme».') + '</p>'
 					+ '<ol class="pa-pasos"><li class="is-ok">Tus datos</li><li class="is-ok">Tus fotos</li><li class="is-ahora">Aprobación</li></ol></div>';
 				pie = '<a class="p-btn p-btn--suave p-btn--ancho" href="' + esc(C.guia || '/palla/guia') + '">Ver cómo funciona</a>';
 			} else if (e === 'pendiente' && (mot || (falta.length && falta.indexOf('el tipo de vehículo') < 0))) { // sin tipo = aún no empezó: «Hazte chofer»
@@ -270,7 +288,8 @@
 					+ '<ol class="pa-pasos"><li class="is-ahora">Qué manejas</li><li>3 fotos</li><li>Aprobación</li></ol></div>';
 				pie = '<a class="p-btn p-btn--marca p-btn--ancho" href="' + alta + '">Empezar</a>';
 			}
-			pie += '<a class="p-btn p-btn--suave p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a>';
+			pie += U.ayuda(e === 'revision' || e === 'verificando' ? 'Hola, mandé mi alta de chofer en Pa\'llá y está en revisión. ¿Me pueden ayudar?' : (e === 'suspendido' ? 'Hola, mi cuenta de chofer de Pa\'llá está suspendida. ¿Qué hago?' : 'Hola, quiero ser chofer de Pa\'llá y tengo una duda con el alta.'))
+				+ '<a class="p-btn p-btn--texto p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a>'; // 3.14.184 (top 8 · 6)
 			return '<div class="pa-llena">' + cabChofer('Hola, ' + esc(nombreCorto(H && H.nombre))) + '<div class="pa-cuerpo">' + cuerpo + '<p class="p-aviso p-aviso--error" id="err" hidden></p></div><div class="pa-pie">' + pie + '</div></div>';
 		},
 		init: function (r) {
@@ -889,7 +908,8 @@
 		cargando = true;
 		return api('chofer/hoy').then(function (x) {
 			cargando = false;
-			if (!x.data.ok) { return; }
+			if (!x.data.ok) { if (!H && x.status !== 401 && !(x.status === 403 && /^pv_(closed|not_tester)$/.test(x.data.code || ''))) { S.err = { status: x.status, message: x.status ? x.data.message : '' }; ir('ch-error'); } return; }
+			if (actual === 'ch-error') { actual = null; ir(pantallaDe(x.data)); } // volvió: a lo suyo
 			var antes = H, nuevos = 0;
 			H = x.data; guardarH();
 			if (H.tema && !vivo) {
@@ -913,7 +933,7 @@
 			if (actual !== debe && (debe !== tocaba || fijas.indexOf(actual) >= 0)) { ir(debe); return; }
 			if (actual === debe && H.activo && antes && antes.activo && antes.activo.estado !== H.activo.estado) { mostrar(true); return; }
 			if (SCR[actual] && SCR[actual].actualizar) { SCR[actual].actualizar(pant); }
-		}, function () { cargando = false; });
+		}, function () { cargando = false; if (!H) { S.err = { status: 0 }; ir('ch-error'); } });
 	}
 	function programar() {
 		clearTimeout(poll);
@@ -941,7 +961,9 @@
 		if (!SCR[id]) { id = pantallaDe(); }
 		if (!K && !SCR[id].libre) { id = 'ch-sin'; }
 		if (K && !H && !SCR[id].libre) { // primera vez sin datos: espera a chofer/hoy
-			pant.innerHTML = '<div class="pa-carga" role="img" aria-label="Pa\'llá"><b>Pa\'llá</b></div>'; marco.classList.add('sin-mapa'); actual = null; return;
+			pant.innerHTML = '<div class="pa-carga" role="img" aria-label="Pa\'llá"><b>Pa\'llá</b></div>'; marco.classList.add('sin-mapa'); actual = null;
+			clearTimeout(S.cargaT); S.cargaT = setTimeout(function () { if (!H && actual === null) { S.err = { status: 0, lento: true }; ir('ch-error'); } }, 15000); // nunca carga infinita
+			return;
 		}
 		if (H && H.estado !== 'aprobado' && !SCR[id].libre) { id = 'ch-alta'; }
 		if (SCR[id].viaje && !(H && H.activo)) { id = pantallaDe(); }

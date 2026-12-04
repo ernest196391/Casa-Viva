@@ -36,6 +36,7 @@ final class CVD_Pv_Api {
 		$c = array( __CLASS__, 'auth_cliente' );
 		$d = array( __CLASS__, 'auth_chofer' );
 		$open = '__return_true';
+		$g = array( __CLASS__, 'auth_invitado' );
 		$r = static function ( string $path, string $method, string $cb, $perm ): void {
 			register_rest_route( self::NS, '/pv/' . $path, array( 'methods' => $method, 'callback' => array( __CLASS__, $cb ), 'permission_callback' => $perm ) );
 		};
@@ -44,11 +45,11 @@ final class CVD_Pv_Api {
 		$r( 'cliente/entrar', 'POST', 'entrar', $open );
 		$r( 'yo', 'GET', 'yo', $c );
 		$r( 'yo', 'POST', 'yo_guardar', $c );
-		$r( 'donde', 'GET', 'donde', $c );
-		$r( 'sugerir', 'GET', 'sugerir', $c );
-		$r( 'lugar', 'GET', 'lugar', $c );
-		$r( 'cercanos', 'GET', 'cercanos', $c );
-		$r( 'cotizar', 'GET', 'cotizar', $c );
+		$r( 'donde', 'GET', 'donde', $g ); // 3.14.184: también sin sesión (ver mapa y precio antes de dar el móvil)
+		$r( 'sugerir', 'GET', 'sugerir', $g ); // 3.14.184: también sin sesión (ver mapa y precio antes de dar el móvil)
+		$r( 'lugar', 'GET', 'lugar', $g ); // 3.14.184: también sin sesión (ver mapa y precio antes de dar el móvil)
+		$r( 'cercanos', 'GET', 'cercanos', $g ); // 3.14.184: también sin sesión (ver mapa y precio antes de dar el móvil)
+		$r( 'cotizar', 'GET', 'cotizar', $g ); // 3.14.184: también sin sesión (ver mapa y precio antes de dar el móvil)
 		$r( 'viajes', 'GET', 'mis_viajes', $c );
 		$r( 'viajes', 'POST', 'pedir', $c );
 		$r( 'viajes/(?P<uuid>[a-f0-9-]{36})', 'GET', 'ver', $c );
@@ -95,6 +96,21 @@ final class CVD_Pv_Api {
 	public static function auth_cliente( WP_REST_Request $request ) {
 		$c = CVD_Pv::request_cliente( $request );
 		return is_wp_error( $c ) ? $c : true;
+	}
+
+	/**
+	 * 3.14.184 (top 8, «como La Nave»): mapa, sugerencias y precio también SIN sesión; el móvil se pide al tocar «Pedir».
+	 * Con token, igual que antes. Sin token: abierto salvo Pa'llá cerrada, con tope por IP (300 cada 10 min).
+	 */
+	public static function auth_invitado( WP_REST_Request $request ) {
+		if ( '' !== trim( (string) $request->get_header( 'x_tc_token' ) ) ) { return self::auth_cliente( $request ); }
+		if ( 'no' === CVD_Pv::mode() ) { return new WP_Error( 'pv_closed', CVD_Pv::texto_cerrado( 'closed' ), array( 'status' => 403 ) ); }
+		$ip = (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- solo para el tope.
+		$k = 'cvd_pv_inv_' . substr( md5( $ip ), 0, 16 );
+		$n = (int) get_transient( $k );
+		if ( $n >= 300 ) { return new WP_Error( 'pv_limit', 'Demasiadas consultas. Espera un poco.', array( 'status' => 429 ) ); }
+		set_transient( $k, $n + 1, 10 * MINUTE_IN_SECONDS );
+		return true;
 	}
 
 	public static function auth_chofer( WP_REST_Request $request ) {
