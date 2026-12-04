@@ -32,9 +32,30 @@ public class MainActivity extends Activity {
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
 
+    // 2.0 (TWA): con Chrome, esta pantalla solo abre la TWA (y hace el «Aceptar» de un aviso); sin Chrome, el WebView de siempre.
+    private boolean twa;
+    private com.google.androidbrowserhelper.trusted.TwaLauncher twaLauncher;
+
+    private void abrirTwa(Intent in) {
+        if (BuildConfig.CHOFER && in != null && in.hasExtra("aceptar")) { aceptarDesdeAviso(in); return; }
+        String url = urlFrom(in);
+        if (in != null) { in.removeExtra("open"); in.setData(null); }
+        if (twaLauncher != null) { twaLauncher.destroy(); }
+        twaLauncher = Twa.abrir(this, url, null);
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        twa = Twa.disponible(this);
+        if (twa) {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+            }
+            if (Prefs.needsService(this)) { AvisosService.start(this); }
+            abrirTwa(getIntent());
+            return;
+        }
         // Solo la copia de pruebas (debug, la del teléfono simulado): la pantalla se puede manejar desde el ordenador.
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) { WebView.setWebContentsDebuggingEnabled(true); }
         web = new WebView(this);
@@ -106,7 +127,7 @@ public class MainActivity extends Activity {
             } finally {
                 if (h != null) { h.disconnect(); }
             }
-            runOnUiThread(() -> web.loadUrl(url)); // la lista ya trae su oferta (o «lo cogió otro»)
+            runOnUiThread(() -> { if (twa) { twaLauncher = Twa.abrir(this, url, null); } else { web.loadUrl(url); } }); // la lista ya trae su oferta (o «lo cogió otro»)
         }, "palla-aceptar").start();
     }
 
@@ -114,6 +135,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (twa) { abrirTwa(intent); return; }
         if (BuildConfig.CHOFER && intent.hasExtra("aceptar")) { aceptarDesdeAviso(intent); return; }
         if (intent.getData() != null || intent.hasExtra("open")) { web.loadUrl(urlFrom(intent)); }
     }
@@ -188,6 +210,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (twa) { AvisosService.stopAlarm(this); return; }
         if (BuildConfig.CHOFER && web != null) { web.resumeTimers(); web.onResume(); }
         if (BuildConfig.CHOFER) { checkPermisos(); } // 10-nov: al volver de Ajustes, el paso siguiente
         AvisosService.stopAlarm(this); // al abrir la app, la bocina se calla
@@ -218,12 +241,25 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        web.saveState(out);
+        if (web != null) { web.saveState(out); }
+    }
+
+    /** 2.0 (TWA): al volver de la TWA (atrás) se cierra la app, como un lanzador de TWA. */
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (twa) { finish(); }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (twaLauncher != null) { twaLauncher.destroy(); twaLauncher = null; }
+        super.onDestroy();
     }
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) { web.goBack(); } else { super.onBackPressed(); }
+        if (web != null && web.canGoBack()) { web.goBack(); } else { super.onBackPressed(); }
     }
 
     @Override
@@ -254,7 +290,7 @@ public class MainActivity extends Activity {
             String open = intent.getStringExtra("open");
             if (open != null && isPalla(Uri.parse(open))) { return open; }
         }
-        return HOME;
+        return BuildConfig.START; // 2.1: el icono abre /palla/inicio/ (recuerda lo elegido); los avisos siguen yendo a HOME
     }
 
     /** window.PallaApp en la web. Los métodos corren en un hilo del WebView: nada de pantalla aquí. */

@@ -80,10 +80,10 @@ final class CVD_Triciclub {
 
 	public static function texto_cerrado( string $reason ): string {
 		return array(
-			'closed'        => 'Triciclub todavía no está abierto. Muy pronto.',
-			'not_tester'    => 'Triciclub está en prueba con pocas personas. Te avisamos cuando abra para todos.',
-			'not_messenger' => 'Para llevar viajes de Triciclub tienes que ser mensajero aprobado.',
-			'blocked'       => 'Tu cuenta está parada. Llama a Triciclub.',
+			'closed'        => 'Pa\'llá Viajes todavía no está abierto. Muy pronto.',
+			'not_tester'    => 'Los viajes de Pa\'llá están en prueba con pocas personas. Te avisamos cuando abra para todos.',
+			'not_messenger' => 'Para llevar viajes de Pa\'llá tienes que estar aprobado.',
+			'blocked'       => 'Tu cuenta está parada. Escríbenos por WhatsApp.',
 		)[ $reason ] ?? 'No puedes entrar ahora.';
 	}
 
@@ -277,7 +277,7 @@ final class CVD_Triciclub {
 	public static function texto_codigo( string $codigo, string $app ): string {
 		return 'pv' === $app
 			? 'Pa\'llá: tu código es ' . $codigo . '. Vence en 15 minutos. No se lo des a nadie.'
-			: 'Triciclub: tu código es ' . $codigo . '. Vence en 15 minutos. No se lo des a nadie.';
+			: 'Pa\'llá: tu código es ' . $codigo . '. Vence en 15 minutos. No se lo des a nadie.';
 	}
 
 	/** GET /bot/triciclub/codigos — los códigos por mandar (uno a uno por WhatsApp; nunca en masa). */
@@ -400,12 +400,12 @@ final class CVD_Triciclub {
 		header( 'Referrer-Policy: no-referrer' );
 		$cfg = array_merge( self::config(), array( 'palla' => home_url( '/palla/' ), 'franjas' => CVD_Triciclub_Precio::franjas(), 'pvChofer' => class_exists( 'CVD_Pv' ) && 'no' !== CVD_Pv::mode() ? home_url( '/palla/chofer/' ) : '' ) );
 		$body = 'no' === self::mode()
-			? '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Triciclub todavía no está abierto</h1><p>Sigue con Pa\'llá como siempre.</p><a class="pl-btn pl-btn--secondary" href="' . esc_url( home_url( '/palla/' ) ) . '">Volver a Pa\'llá</a></main>'
+			? '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Todavía no está abierto</h1><p>Sigue con Pa\'llá como siempre.</p><a class="pl-btn pl-btn--secondary" href="' . esc_url( home_url( '/palla/' ) ) . '">Volver a Pa\'llá</a></main>'
 			: '<div id="app" aria-live="polite"><main class="pl-closed pl-loading" role="status"><div class="pl-logo" aria-hidden="true">P</div><div class="pl-bar" aria-hidden="true"></div><p class="pl-dots">Cargando Triciclub</p></main></div>'
 				. '<script>window.TRICICLUB=' . wp_json_encode( $cfg ) . ';</script>'
 				. '<script src="' . esc_url( self::asset( 'chofer.js' ) ) . '" defer></script>';
 		echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-			. '<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#121212"><title>Pa\'llá · Triciclub</title>'
+			. '<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#121212"><title>Pa\'llá · Chofer</title>'
 			. '<link rel="stylesheet" href="' . esc_url( CVD_Palla::asset( 'app.css' ) ) . '">'
 			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'app.css' ) ) . '">' // 3.14.122: mapa a pantalla completa y hoja, como el cliente
 			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'chofer.css' ) ) . '">'

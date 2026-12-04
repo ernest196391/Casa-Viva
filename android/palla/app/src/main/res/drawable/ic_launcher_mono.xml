@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 3.14.181: icono Pa'llá en vector (logo assets/pv/logo/a-icono-oscuro.svg), zona segura 66dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.2027" android:scaleY="0.2027" android:translateX="-2.96" android:translateY="4.95">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M133,96H275a104,104 0 0,1 0,208H230V388H133ZM230,172V228H267a28,28 0 0,0 0,-56Z"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="30" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M230,388C286,388 352,380 398,330"/>
+        <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="12" android:pathData="M375,326a27,27 0 1,0 54,0a27,27 0 1,0 -54,0"/>
+    </group>
+</vector>

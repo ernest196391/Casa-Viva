@@ -10,8 +10,11 @@
 (function () {
 	'use strict';
 	if (window.PallaMapa) { return; }
-	var GL = 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
-	var PMT = 'https://cdn.jsdelivr.net/npm/pmtiles@4.3.0/dist/pmtiles.js';
+	// 3.14.181: desde nuestro dominio (assets/pv/vendor/, mismas versiones); cdnjs/jsdelivr solo si no se sabe dónde estamos.
+	var YO = (document.currentScript && document.currentScript.src) || '';
+	var VEN = YO ? YO.replace(/palla\/[^\/]*(\?.*)?$/, 'pv/vendor/') : '';
+	var GL = VEN || 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
+	var PMT = VEN ? VEN + 'pmtiles.js' : 'https://cdn.jsdelivr.net/npm/pmtiles@4.3.0/dist/pmtiles.js';
 	// El mapa lleva la fecha en el nombre: al subir uno nuevo al VPS se cambia aquí (y la caché del teléfono no se mezcla).
 	var BASE = window.PALLA_MAPA_BASE || 'https://179-236-242-212.sslip.io/mapa/';
 	var TILES = BASE + 'cuba-20261031.pmtiles';

@@ -495,6 +495,23 @@
 	// entre min y max (los da el servidor: −20 %…+50 %, nunca bajo el mínimo); el botón cambia a la vez.
 	// =====================================================================================
 	function difTxt(p, j) { return p === j ? 'Precio justo' : (p > j ? '+' : '−') + Math.round(Math.abs(p - j) / j * 100) + ' % · justo ' + miles(j); }
+	var avisa = { on: false, t: 0, pant: '', hasta: 0 };
+	function avisaIni() {
+		if (!avisa.on) { avisa.on = true; avisa.pant = location.hash; avisa.hasta = Date.now() + 30 * 60000; try { if (window.Notification && Notification.permission === 'default') { Notification.requestPermission(); } } catch (e) { } }
+		clearTimeout(avisa.t);
+		avisa.t = setTimeout(function () {
+			if (!avisa.on) { return; }
+			if (location.hash !== avisa.pant || Date.now() > avisa.hasta) { avisaFin(false); return; }
+			S.cot = null; mostrar(true); // vuelve a cotizar: si ya hay chofer, pintar() lo detecta
+		}, 30000);
+	}
+	function avisaFin(hay) {
+		avisa.on = false; clearTimeout(avisa.t);
+		if (!hay) { return; }
+		try { navigator.vibrate && navigator.vibrate([200, 80, 200]); } catch (e) { }
+		U.tostada('¡Ya hay chofer cerca! Pídelo ahora.');
+		try { if (document.hidden && window.Notification && Notification.permission === 'granted') { new Notification('Pa\'llá', { body: 'Ya hay chofer cerca. Pídelo ahora.', tag: 'palla-avisa' }); } } catch (e) { }
+	}
 	function bloquePrecio(el, cfg) {
 		var abierto = false;
 		function pintar() {
@@ -511,15 +528,24 @@
 					+ '<button type="button" class="pa-celda" id="pago"><b>' + nombrePago() + '</b><span>Pago' + ico('abajo', 'pa-mm') + '</span></button>'
 					+ '<div class="pa-celda"><b>' + cfg.llega() + '</b><span>Llega</span></div></div>';
 			}
+			// 3.14.181 (auditoría 3-dic): sin chofer cerca no se pide «al vacío»: «Avísame» y miramos cada 30 s.
+			var nadie = !cfg.puedeVacio && cfg.llega() === '—'; // los envíos sí: el reparto los asigna aunque no se vea nadie
+			if (!nadie && avisa.on) { avisaFin(true); }
 			el.innerHTML = h + (S.cot && S.cot.noche ? '<p class="p-aviso" style="justify-content:center;margin:-4px 0 8px">' + ico('luna') + 'Tarifa de noche</p>' : '')
-				+ '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="pedir">' + cfg.boton(p) + '</button>';
+				+ (nadie ? '<p class="p-aviso pa-nadie" role="status">' + ico(avisa.on ? 'reloj' : 'alerta') + '<span>' + (avisa.on ? 'Buscando chofer… te avisamos aquí en cuanto haya uno cerca.' : 'Ahora mismo no hay choferes libres cerca.') + '</span></p>'
+					+ '<button type="button" class="p-btn ' + (avisa.on ? 'p-btn--suave' : 'p-btn--marca') + ' p-btn--ancho" id="avisame">' + (avisa.on ? 'Dejar de buscar' : 'Avísame cuando haya un chofer') + '</button>'
+					: '<button type="button" class="p-btn p-btn--marca p-btn--ancho" id="pedir">' + cfg.boton(p) + '</button>');
+			if (nadie) {
+				$('#avisame', el).onclick = function () { if (avisa.on) { avisaFin(false); pintar(); return; } avisaIni(); pintar(); };
+				if (avisa.on) { avisaIni(); }
+			}
 			var x;
 			if ((x = $('#pr', el))) { x.onclick = function () { abierto = true; pintar(); }; }
 			if ((x = $('#listo-pr', el))) { x.onclick = function () { abierto = false; pintar(); }; }
 			if ((x = $('#menos', el))) { x.onclick = function () { poner(precioDe(cfg.q) - 10); }; }
 			if ((x = $('#mas', el))) { x.onclick = function () { poner(precioDe(cfg.q) + 10); }; }
 			if ((x = $('#pago', el))) { x.onclick = function () { hojaPago(pintar); }; }
-			$('#pedir', el).onclick = function () { this.disabled = true; cfg.alPedir(precioDe(cfg.q)); };
+			if ((x = $('#pedir', el))) { x.onclick = function () { this.disabled = true; cfg.alPedir(precioDe(cfg.q)); }; }
 			if (cfg.alPintar) { cfg.alPintar(p); }
 		}
 		function poner(v) { S.precio = Math.min(cfg.q.max, Math.max(cfg.q.min, v)); guardar(); pintar(); }
@@ -1032,6 +1058,7 @@
 				+ '<p class="pa-etq">Seguridad</p>' + fila('id="ayuda"', 'escudo', 'Ayuda en un viaje', 'Policía 106 y Pa\'llá')
 				+ '<p class="pa-etq">Pantalla</p><div class="pa-seg" style="grid-template-columns:1.4fr 1fr 1fr">' + op('auto', 'Auto') + op('claro', 'Claro') + op('oscuro', 'Oscuro') + '</div>'
 				+ '<p class="pa-etq">Más</p>' + fila('id="pago"', S.pago === 'transferencia' ? 'transfer' : 'efectivo', 'Pago preferido', nombrePago()) + '<a class="p-fila" href="#viajes"><span class="p-fila__ico">' + ico('lista') + '</span><span class="p-fila__txt"><b>Mis viajes</b></span></a>'
+				+ '<a class="p-fila" href="/palla/inicio/?elegir=1"><span class="p-fila__ico">' + ico('sigue') + '</span><span class="p-fila__txt"><b>Cambiar de app</b><span>Viajar · Chofer · Mensajero</span></span></a>'
 				+ '<button type="button" class="p-fila" id="salir" style="color:var(--error)"><span class="p-fila__ico" style="color:var(--error)">' + ico('salir') + '</span><span class="p-fila__txt"><b>Salir</b></span></button>'
 				+ '</div></div>';
 		},
@@ -1228,7 +1255,7 @@
 				escenaActual();
 				var adel = modo === 'comida' && e.paga ? e.pagaCup : 0, cobrar = modo === 'comida' ? (e.paga ? e.pagaCup : (e.cobrar ? e.cobrarCup : 0)) : (e.cobrar ? e.cobrarCup : 0);
 				bloquePrecio($('#bloque', r), {
-					q: q,
+					q: q, puedeVacio: true,
 					llega: function () { return q.llega == null ? '—' : q.llega + ' min'; },
 					boton: function (p) { return 'Pedir ' + (carga ? 'triciclo' : 'mensajero') + ' · ' + cup(p); },
 					alPintar: function (p) {

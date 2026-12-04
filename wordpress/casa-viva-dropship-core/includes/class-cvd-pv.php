@@ -63,7 +63,9 @@ final class CVD_Pv {
 		if ( ! $u instanceof WP_User ) { return new WP_Error( 'pv_token', 'Tu enlace ya no vale. Pide uno nuevo por WhatsApp.', array( 'status' => 401 ) ); }
 		$mode = self::mode();
 		if ( 'no' === $mode ) { return new WP_Error( 'pv_closed', self::texto_cerrado( 'closed' ), array( 'status' => 403 ) ); }
-		if ( 'prueba' === $mode && ! in_array( $u->ID, CVD_Triciclub::testers(), true ) ) { return new WP_Error( 'pv_not_tester', self::texto_cerrado( 'not_tester' ), array( 'status' => 403 ) ); }
+		// 3.14.181: quien se está dando de alta como chofer puede leer chofer/hoy (ve su alta guiada, nunca «estamos en
+		// prueba»); lo demás sigue cerrado hasta que Ernesto lo aprueba (al aprobarlo entra en la lista de prueba).
+		if ( 'prueba' === $mode && ! in_array( $u->ID, CVD_Triciclub::testers(), true ) && ! ( preg_match( '#/pv/chofer/(hoy|app)$#', (string) $request->get_route() ) ) ) { return new WP_Error( 'pv_not_tester', self::texto_cerrado( 'not_tester' ), array( 'status' => 403 ) ); }
 		return $u;
 	}
 

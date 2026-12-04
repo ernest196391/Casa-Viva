@@ -105,7 +105,7 @@ final class CVD_Triciclub_Api {
 		$reason = CVD_Triciclub::cliente_bloqueado( $tel );
 		if ( '' !== $reason ) { return self::fail( 'tc_' . $reason, CVD_Triciclub::texto_cerrado( $reason ), 403 ); }
 		$err = CVD_Triciclub::pedir_codigo( $tel, self::ip() );
-		if ( 'limit' === $err ) { return self::fail( 'limit', 'Ya pediste varios códigos. Espera una hora o llama a Triciclub.', 429 ); }
+		if ( 'limit' === $err ) { return self::fail( 'limit', 'Ya pediste varios códigos. Espera una hora o escríbenos por WhatsApp.', 429 ); }
 		return self::out( array( 'ok' => true, 'message' => 'Te mandamos un código por WhatsApp. Llega en 1 o 2 minutos.' ) );
 	}
 
@@ -346,7 +346,7 @@ final class CVD_Triciclub_Api {
 	 */
 	private static function avisar_chofer( object $viaje ): void {
 		$txt = sprintf( '%s → %s · %s CUP. Tienes %d s para aceptar.', self::corto( (string) $viaje->origen_texto ) ?: 'Recogida', self::corto( (string) $viaje->destino_texto ) ?: 'destino', number_format( (int) $viaje->precio, 0, ',', '.' ), self::ESPERA );
-		self::aviso( (int) $viaje->chofer_id, 'tc_pedido', '🛺 Triciclub: te piden un ' . self::servicio_txt( (string) $viaje->servicio ), $txt, array( 'tc', 'pedido' ) );
+		self::aviso( (int) $viaje->chofer_id, 'tc_pedido', 'Pa\'llá: te piden un ' . self::servicio_txt( (string) $viaje->servicio ), $txt, array( 'tc', 'pedido' ) );
 	}
 
 	private static function corto( string $t ): string { return trim( explode( ',', $t )[0] ); }
@@ -621,7 +621,7 @@ final class CVD_Triciclub_Api {
 		global $wpdb;
 		$u = self::user( $request );
 		$ch = CVD_Triciclub::chofer_de( $u->ID );
-		if ( ! $ch || 'aprobado' !== $ch->estado ) { return self::fail( 'no_aprobado', 'Triciclub todavía no aprobó tu triciclo. Te avisamos.', 403 ); }
+		if ( ! $ch || 'aprobado' !== $ch->estado ) { return self::fail( 'no_aprobado', 'Todavía no aprobamos tu alta. Te avisamos.', 403 ); }
 		$on = rest_sanitize_boolean( $request->get_param( 'on' ) );
 		$lat = self::coord( $request->get_param( 'lat' ), true );
 		$lng = self::coord( $request->get_param( 'lng' ), false );

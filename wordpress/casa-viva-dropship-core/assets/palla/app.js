@@ -6,6 +6,44 @@
  * mismo cid (el servidor no las repite). «La cojo» sin red NO va a la cola: se enseña la pantalla 5. */
 (function () {
 	'use strict';
+	// 2.0 (3-dic, TWA): la app de Android abre esta web en Chrome (Trusted Web Activity) con ?twa=<paquete>. Ahí no hay
+	// window.PallaApp nativo: este puente hace lo mismo llamando a la app con intent://puente (PuenteActivity). Chrome solo
+	// abre la app tras un toque, así que lo pendiente se junta y sale en el siguiente toque. sessionStorage: solo esta
+	// pestaña de la app (la misma web abierta en Chrome normal sigue como web).
+	(function () {
+		try {
+			var q = /[?&]twa=([a-z0-9_.]+)/i.exec(location.search), ss = window.sessionStorage;
+			if (q) { ss.setItem('palla.twa', q[1]); }
+			var pkg = ss.getItem('palla.twa');
+			if (!pkg || window.PallaApp) { return; }
+			var ya = {}, pend = null;
+			try { ya = JSON.parse(ss.getItem('palla.twa.ya') || '{}') || {}; } catch (e) { ya = {}; }
+			var enviar = function () {
+				if (!pend) { return; }
+				var qs = [];
+				for (var k in pend) { if (Object.prototype.hasOwnProperty.call(pend, k)) { qs.push(k + '=' + encodeURIComponent(pend[k])); } }
+				pend = null;
+				location.href = 'intent://puente?' + qs.join('&') + '#Intent;scheme=pallaapp;package=' + pkg + ';end';
+			};
+			var poner = function (k, v, p) {
+				if (ya[k] === v) { return; }
+				ya[k] = v;
+				try { ss.setItem('palla.twa.ya', JSON.stringify(ya)); } catch (e) { }
+				pend = pend || {};
+				for (var x in p) { if (Object.prototype.hasOwnProperty.call(p, x)) { pend[x] = p[x]; } }
+				if (navigator.userActivation && navigator.userActivation.isActive) { setTimeout(enviar, 0); }
+			};
+			document.addEventListener('click', function () { if (pend) { setTimeout(enviar, 0); } }, true);
+			window.PallaApp = {
+				twa: true,
+				setToken: function (t) { if (t) { poner('t', String(t), { token: t }); } },
+				setActive: function (a) { poner('a', a ? 1 : 0, { active: a ? 1 : 0 }); },
+				setAvailable: function (on, u) { poner('v', (on ? 1 : 0) + ':' + Math.round(u || 0), { available: on ? 1 : 0, until: Math.round(u || 0) }); },
+				probarSonido: function () { delete ya.s; poner('s', 1, { sonido: 1 }); delete ya.s; },
+				status: function () { return 'activos'; }
+			};
+		} catch (e) { }
+	}());
 	var C = window.PALLA || {};
 	// Modo práctica (/palla/?practica=1, practica.js): misma app con carreras inventadas; nada toca pedidos reales.
 	var P = /[?&]practica=1(?:&|$)/.test(location.search) ? window.PALLA_PRACTICA || null : null;
@@ -901,6 +939,7 @@
 		var n = c ? c.number : (o ? o.number : '');
 		var html = '<header class="pl-top"><h1 class="pl-h1">Ayuda</h1></header>' + offlineBar();
 		html += '<main class="pl-main">';
+		html += '<a class="pl-card" href="/palla/inicio/?elegir=1" style="display:block;text-decoration:none;color:inherit"><div class="pl-strong">Cambiar de app</div><div>Viajar o pedir · Chofer · Mensajero</div></a>'; // 3.14.181: una sola Pa'llá
 		// 29-oct (Ernesto: «no se entiende»): «Sin señal» solo cuando de verdad no hay señal.
 		if (state.offline) { html += '<section class="pl-card"><div class="pl-strong">Sin señal</div><div>Lo que ya cogiste sigue aquí, y lo que toques se manda solo al volver la señal.</div></section>'; }
 		if (state.queue.length) { html += '<div class="pl-note">' + icon('sincronizar', 20) + '<div>' + state.queue.length + (state.queue.length === 1 ? ' acción guardada' : ' acciones guardadas') + ', esperando la señal.</div></div>'; }
@@ -1161,7 +1200,7 @@
 		var r = route(), c = findCarrera(r.id), box = document.getElementById('pl-bring');
 		if (c && box && r.view === 'entregado') { box.innerHTML = bringNote(c); }
 	}
-	window.addEventListener('hashchange', function () { var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
+	window.addEventListener('hashchange', function () { var km = /(?:^#|&)k=([0-9a-f.]+)/i.exec(location.hash || ''); if (km) { store.set(PFX + 'k', km[1]); location.replace(location.pathname + location.search); return; } var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
 	window.addEventListener('online', function () { flush().then(load); });
 	document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && state.token) { lockScreen(); flush().then(load); } });
 	setInterval(function () {

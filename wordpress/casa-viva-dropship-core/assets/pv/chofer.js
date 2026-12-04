@@ -11,6 +11,44 @@
  * y la vista limitada de la persona de confianza (enlace #a=…: solo Recogí, Entregado y Problema). */
 (function () {
 	'use strict';
+	// 2.0 (3-dic, TWA): la app de Android abre esta web en Chrome (Trusted Web Activity) con ?twa=<paquete>. Ahí no hay
+	// window.PallaApp nativo: este puente hace lo mismo llamando a la app con intent://puente (PuenteActivity). Chrome solo
+	// abre la app tras un toque, así que lo pendiente se junta y sale en el siguiente toque. sessionStorage: solo esta
+	// pestaña de la app (la misma web abierta en Chrome normal sigue como web).
+	(function () {
+		try {
+			var q = /[?&]twa=([a-z0-9_.]+)/i.exec(location.search), ss = window.sessionStorage;
+			if (q) { ss.setItem('palla.twa', q[1]); }
+			var pkg = ss.getItem('palla.twa');
+			if (!pkg || window.PallaApp) { return; }
+			var ya = {}, pend = null;
+			try { ya = JSON.parse(ss.getItem('palla.twa.ya') || '{}') || {}; } catch (e) { ya = {}; }
+			var enviar = function () {
+				if (!pend) { return; }
+				var qs = [];
+				for (var k in pend) { if (Object.prototype.hasOwnProperty.call(pend, k)) { qs.push(k + '=' + encodeURIComponent(pend[k])); } }
+				pend = null;
+				location.href = 'intent://puente?' + qs.join('&') + '#Intent;scheme=pallaapp;package=' + pkg + ';end';
+			};
+			var poner = function (k, v, p) {
+				if (ya[k] === v) { return; }
+				ya[k] = v;
+				try { ss.setItem('palla.twa.ya', JSON.stringify(ya)); } catch (e) { }
+				pend = pend || {};
+				for (var x in p) { if (Object.prototype.hasOwnProperty.call(p, x)) { pend[x] = p[x]; } }
+				if (navigator.userActivation && navigator.userActivation.isActive) { setTimeout(enviar, 0); }
+			};
+			document.addEventListener('click', function () { if (pend) { setTimeout(enviar, 0); } }, true);
+			window.PallaApp = {
+				twa: true,
+				setToken: function (t) { if (t) { poner('t', String(t), { token: t }); } },
+				setActive: function (a) { poner('a', a ? 1 : 0, { active: a ? 1 : 0 }); },
+				setAvailable: function (on, u) { poner('v', (on ? 1 : 0) + ':' + Math.round(u || 0), { available: on ? 1 : 0, until: Math.round(u || 0) }); },
+				probarSonido: function () { delete ya.s; poner('s', 1, { sonido: 1 }); delete ya.s; },
+				status: function () { return 'activos'; }
+			};
+		} catch (e) { }
+	}());
 	var C = window.PV || {}, U = window.PU;
 	if (!U || !window.PMapa) { return; }
 	var $ = U.$, $$ = U.$$, ico = U.ico, esc = U.esc, cup = U.cup, cupG = U.cupG, miles = U.miles, LS = U.LS;
@@ -27,7 +65,7 @@
 	if (mk) { lsSet('palla.k', mk[1]); if (history.replaceState) { history.replaceState(null, '', location.pathname); } }
 	var K = lsGet('palla.k') || '';
 	// 3.14.179 (Ernesto 3-dic): si entró en Chrome y tiene la app Pa'llá Chofer, un toque pasa la sesión a la app (intent de Android).
-	if (K && /Android/i.test(navigator.userAgent) && !/PallaApp/.test(navigator.userAgent) && !lsGet('ch.sinapp')) {
+	if (K && /Android/i.test(navigator.userAgent) && !/PallaApp/.test(navigator.userAgent) && !(window.PallaApp && window.PallaApp.twa) && !lsGet('ch.sinapp')) {
 		var abrirApp = function () {
 			var b = document.createElement('div');
 			b.setAttribute('style', 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#111;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;font:15px system-ui,sans-serif;box-shadow:0 4px 16px #0005');
@@ -209,11 +247,48 @@
 		html: function () { return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Pa\'llá todavía no está abierto.') + '</p></div></div>'; }
 	};
 	SCR['ch-alta'] = {
+		// 3.14.181 (auditoría 3-dic): nunca «Falta algo» a secas. El motivo exacto, lo que falta y UN botón que lo arregla.
 		html: function () {
-			var e = H ? H.estado : 'nuevo';
-			var txt = { revision: 'Estamos revisando tus papeles. Te avisamos por WhatsApp.', suspendido: 'Tu cuenta de chofer está parada. Escríbenos por WhatsApp.', pendiente: 'Falta algo en tu alta. Míralo y vuelve a mandarla.' }[e] || 'Todavía no eres chofer de Pa\'llá. Termina tu alta.';
-			return '<div class="pa-llena">' + cabChofer('Hola, ' + esc(nombreCorto(H && H.nombre))) + '<div class="pa-cuerpo"><p class="p-aviso">' + ico('info') + esc(txt) + '</p></div>'
-				+ '<div class="pa-pie"><a class="p-btn p-btn--marca p-btn--ancho" href="' + esc((H && H.alta) || C.alta) + '">' + (e === 'revision' ? 'Ver mi alta' : 'Terminar mi alta') + '</a></div></div>';
+			var e = H ? H.estado : 'nuevo', mot = (H && H.motivo) || '', falta = (H && H.falta) || [], alta = esc((H && H.alta) || C.alta);
+			var foto = /foto|tricic|veh[ií]c|carro|moto|bici/i.test(mot) || (falta.length === 1 && /foto del/.test(falta[0]));
+			var cuerpo, pie;
+			if (e === 'revision' || e === 'verificando') {
+				cuerpo = '<div class="pa-pend"><div class="pa-pend__ico">' + ico(e === 'verificando' ? 'reloj' : 'check') + '</div><h2 class="p-h2">' + (e === 'verificando' ? 'Comprobando tus fotos' : 'Recibido') + '</h2>'
+					+ '<p class="p-sub">' + (e === 'verificando' ? 'Tarda 1 o 2 minutos. Puedes cerrar la app: te avisamos.' : 'Ernesto lo aprueba con un toque, normalmente el mismo día. Te avisamos por WhatsApp y aquí sale «Conectarme».') + '</p>'
+					+ '<ol class="pa-pasos"><li class="is-ok">Tus datos</li><li class="is-ok">Tus fotos</li><li class="is-ahora">Aprobación</li></ol></div>';
+				pie = '<a class="p-btn p-btn--suave p-btn--ancho" href="' + esc(C.guia || '/palla/guia') + '">Ver cómo funciona</a>';
+			} else if (e === 'pendiente' && (mot || falta.length)) {
+				cuerpo = '<div class="pa-pend"><div class="pa-pend__ico is-alerta">' + ico('alerta') + '</div><h2 class="p-h2">' + (mot ? 'Hay que cambiar una cosa' : 'Te falta poco') + '</h2>'
+					+ '<p class="p-aviso p-aviso--error">' + esc(mot || ('Falta: ' + falta.join(', ') + '.')) + '</p></div>';
+				pie = foto ? '<label class="p-btn p-btn--marca p-btn--ancho" id="cfoto">' + ico('camara') + '<span>Cambiar la foto</span><input type="file" accept="image/*" capture="environment" hidden></label><a class="p-btn p-btn--suave p-btn--ancho" href="' + alta + '">Ver todo mi alta</a>'
+					: '<a class="p-btn p-btn--marca p-btn--ancho" href="' + alta + '">' + (mot ? 'Corregirlo' : 'Completar mi alta') + '</a>';
+			} else if (e === 'suspendido') {
+				cuerpo = '<p class="p-aviso p-aviso--error">' + ico('alerta') + 'Tu cuenta de chofer está parada' + (mot ? ': ' + esc(mot) : '') + '. Escríbenos por WhatsApp.</p>';
+				pie = '';
+			} else {
+				cuerpo = '<div class="pa-pend"><h2 class="p-h2">Hazte chofer de Pa\'llá</h2><p class="p-sub">3 pasos, 5 minutos: qué manejas, 3 fotos con la cámara y listo.</p>'
+					+ '<ol class="pa-pasos"><li class="is-ahora">Qué manejas</li><li>3 fotos</li><li>Aprobación</li></ol></div>';
+				pie = '<a class="p-btn p-btn--marca p-btn--ancho" href="' + alta + '">Empezar</a>';
+			}
+			pie += '<a class="p-btn p-btn--suave p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a>';
+			return '<div class="pa-llena">' + cabChofer('Hola, ' + esc(nombreCorto(H && H.nombre))) + '<div class="pa-cuerpo">' + cuerpo + '<p class="p-aviso p-aviso--error" id="err" hidden></p></div><div class="pa-pie">' + pie + '</div></div>';
+		},
+		init: function (r) {
+			var e = H ? H.estado : '';
+			if (e === 'revision' || e === 'verificando') { clearInterval(S.altaT); S.altaT = setInterval(function () { if (actual !== 'ch-alta') { clearInterval(S.altaT); return; } cargar(); }, e === 'verificando' ? 20000 : 45000); }
+			var lab = $('#cfoto', r); if (!lab) { return; }
+			var inp = $('input', lab), err = $('#err', r), TC = String(C.api || '').replace(/pv\/?$/, 'triciclub/');
+			inp.onchange = function () {
+				var f = inp.files && inp.files[0]; if (!f) { return; }
+				lab.classList.add('is-cargando'); $('span', lab).textContent = 'Subiendo…';
+				var fd = new FormData(); fd.append('cual', 'triciclo'); fd.append('foto', f);
+				var h = { 'X-Palla-Token': K };
+				fetch(TC + 'chofer/foto', { method: 'POST', headers: h, body: fd }).then(function (x) { return x.json(); })
+					.then(function (d) { if (!d || !d.ok) { throw new Error((d && d.message) || 'No se pudo subir la foto.'); } return fetch(TC + 'chofer/alta', { method: 'POST', headers: { 'X-Palla-Token': K, 'Content-Type': 'application/json' }, body: '{}' }); })
+					.then(function (x) { return x.json(); })
+					.then(function (d) { if (!d || !d.ok) { throw new Error((d && d.message) || 'No se pudo enviar.'); } if (H) { H.estado = d.estado; H.motivo = ''; } mostrar(true); cargar(); })
+					.catch(function (x) { lab.classList.remove('is-cargando'); $('span', lab).textContent = 'Cambiar la foto'; err.hidden = false; err.textContent = x.message || 'Sin señal. Prueba otra vez.'; });
+			};
 		}
 	};
 
@@ -759,6 +834,7 @@
 				+ '<p class="pa-etq">Papeles</p>' + (f.papeles || []).map(doc).join('')
 				+ '<a class="p-fila" href="#ch-deuda" style="border-top:1px solid var(--linea);margin-top:12px"><span class="p-fila__ico">' + ico('moneda') + '</span><span class="p-fila__txt"><b>Lo que debo a Pa\'llá</b></span>' + ico('sigue', 'p-ico--20') + '</a>'
 				+ '<a class="p-fila" href="' + esc(C.alta) + '"><span class="p-fila__ico">' + ico('editar') + '</span><span class="p-fila__txt"><b>Cambiar mis papeles</b></span>' + ico('sigue', 'p-ico--20') + '</a>'
+				+ '<a class="p-fila" href="/palla/inicio/?elegir=1"><span class="p-fila__ico">' + ico('sigue') + '</span><span class="p-fila__txt"><b>Cambiar de app</b><span>Viajar · Chofer · Mensajero</span></span>' + ico('sigue', 'p-ico--20') + '</a>'
 				+ confianzaHtml()
 				+ (APP && APP.probarSonido ? '<button type="button" class="p-fila" id="probar" style="width:100%;border:0;background:none;font:inherit;text-align:left"><span class="p-fila__ico">' + ico('campana') + '</span><span class="p-fila__txt"><b>Probar el sonido</b><span>Suena como un pedido nuevo. Tócalo para callarlo.</span></span></button>' : '')
 				+ '</div></div>';
@@ -823,7 +899,7 @@
 			}
 			seguirGps();
 			if (!!H.activo !== !!(antes && antes.activo)) { mandarPos(); } // al coger o soltar un viaje, la posición sale ya (y luego cada 10 s)
-			if (H.estado !== 'aprobado') { if (actual !== 'ch-alta') { ir('ch-alta'); } return; }
+			if (H.estado !== 'aprobado') { if (actual !== 'ch-alta') { ir('ch-alta'); } else if (!antes || antes.estado !== H.estado || antes.motivo !== H.motivo) { mostrar(true); } return; }
 			(H.pedidos || []).forEach(function (p) { if (!S.visto[p.id]) { S.visto[p.id] = 1; if (antes) { nuevos++; } } });
 			var tn = turnoDe(); if (tn && !S.visto['t' + tn.id]) { S.visto['t' + tn.id] = 1; nuevos++; } // Reparto: «Te toca» suena
 			if (nuevos && !H.activo) { sonar(); }
@@ -957,7 +1033,7 @@
 	if (AY) { ayudaApp(); return; }
 
 	PMapa.iniciar(mapaEl, TEMA);
-	window.addEventListener('hashchange', function () { mostrar(); });
+	window.addEventListener('hashchange', function () { var m = /(?:^#|&)k=([0-9A-Za-z._-]+)/.exec(location.hash || ''); if (m) { lsSet('palla.k', m[1]); location.replace(location.pathname + location.search); return; } mostrar(); }); // 3.14.181: el enlace de WhatsApp con la app ya abierta
 	U.sw();
 	mostrar();
 	if (K) { cargar().then(function () { if (!actual) { mostrar(); } else if (!location.hash) { ir(pantallaDe()); } programar(); }); }

@@ -8,8 +8,12 @@
  *   (lo usa la barra de progreso) · PMapa.calle(p) · PMapa.mapa() · p = [lon, lat] (como MapLibre). */
 (function () {
 	'use strict';
-	var GL = 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
-	var PMT = 'https://cdn.jsdelivr.net/npm/pmtiles@4.3.0/dist/pmtiles.js';
+	// 3.14.181 (auditoría 3-dic, datos lentos): MapLibre 4.7.1 y pmtiles 4.3.0 desde NUESTRO dominio (assets/pv/vendor/),
+	// sin cdnjs/jsdelivr: una conexión menos y cacheable por LiteSpeed. Mismas versiones, mismos archivos.
+	var YO = (document.currentScript && document.currentScript.src) || '';
+	var VEN = YO ? YO.replace(/[^\/]*(\?.*)?$/, '') + 'vendor/' : 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
+	var GL = VEN;
+	var PMT = YO ? VEN + 'pmtiles.js' : 'https://cdn.jsdelivr.net/npm/pmtiles@4.3.0/dist/pmtiles.js';
 	var SRV = (window.PV && window.PV.srv) || ''; // 3.14.178: la da solo el servidor (opción cvd_tc_ruta_api)
 	var TILES = SRV + '/mapa/cuba-20261031.pmtiles';
 	var RUTA = SRV + '/route/v1/driving/';
