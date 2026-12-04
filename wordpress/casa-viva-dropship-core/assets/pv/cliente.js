@@ -254,7 +254,7 @@
 		init: function (r) {
 			$$('[data-modo]', r).forEach(function (b) {
 				b.onclick = function () {
-					var m = b.dataset.modo; if (m !== S.modo) { S.envio.que = ''; } S.modo = m; S.precio = 0; S.cot = null;
+					var m = b.dataset.modo; if (m !== S.modo) { S.envio.que = ''; S.destino = null; } S.modo = m; S.precio = 0; S.cot = null; // 3.14.188: otro servicio = otro destino (no arrastrar el del taxi)
 					if (m === 'viajar') { S.svc = 'viajar'; S.para = 'destino'; guardar(); ir('destino'); return; }
 					S.svc = 'mens'; guardar(); ir(m === 'paquete' ? 'envio' : m);
 				};
@@ -679,7 +679,9 @@
 				};
 				var bloque = bloquePrecio($('#bloque', r), cfg);
 				var sel = $('[aria-selected="true"]', carr);
-				if (sel && sel.offsetTop + sel.offsetHeight > carr.clientHeight) { carr.scrollTop = sel.offsetTop - 8; } // el elegido, a la vista
+				// 3.14.188: el elegido, a la vista y centrado DENTRO de la lista (offsetTop contaba desde la hoja y bajaba de más).
+				var verSel = function () { var s0 = $('[aria-selected="true"]', carr); if (!s0) { return; } var rc = carr.getBoundingClientRect(), rs = s0.getBoundingClientRect(); var y = carr.scrollTop + (rs.top - rc.top) - (carr.clientHeight - rs.height) / 2; carr.scrollTop = Math.max(0, y); };
+				verSel(); T(verSel, 60);
 				$$('[data-t]', carr).forEach(function (b) {
 					b.onclick = function () {
 						var antes = claseCot();
