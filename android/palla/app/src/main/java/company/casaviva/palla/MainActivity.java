@@ -290,7 +290,7 @@ public class MainActivity extends Activity {
             String open = intent.getStringExtra("open");
             if (open != null && isPalla(Uri.parse(open))) { return open; }
         }
-        return HOME;
+        return BuildConfig.START; // 2.1: el icono abre /palla/inicio/ (recuerda lo elegido); los avisos siguen yendo a HOME
     }
 
     /** window.PallaApp en la web. Los métodos corren en un hilo del WebView: nada de pantalla aquí. */

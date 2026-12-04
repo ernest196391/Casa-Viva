@@ -13,8 +13,8 @@ android {
         applicationId = "company.casaviva.palla"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.0" // 3-dic: firma nueva + Pa'llá 3.14.178. Antes, 1.4: 1-nov: aviso fijo solo disponible, una línea y «Desconectarme». Antes, 1.3: 29-oct noche: 🟢 Disponible / ⚪ No disponible (desconectado se apaga del todo; se apaga sola a su hora). Antes, 1.2: la bocina se calla con volumen, encendido, «Silenciar», tocando o quitando el aviso; 30 s como mucho; si otro coge la carrera, se calla sola
+        versionCode = 8
+        versionName = "2.1" // 3-dic noche: una sola Pa'llá (abre /palla/inicio/), iconos vectoriales. Antes, 2.0: 3-dic: firma nueva + Pa'llá 3.14.178. Antes, 1.4: 1-nov: aviso fijo solo disponible, una línea y «Desconectarme». Antes, 1.3: 29-oct noche: 🟢 Disponible / ⚪ No disponible (desconectado se apaga del todo; se apaga sola a su hora). Antes, 1.2: la bocina se calla con volumen, encendido, «Silenciar», tocando o quitando el aviso; 30 s como mucho; si otro coge la carrera, se calla sola
     }
 
     signingConfigs {
@@ -45,15 +45,17 @@ android {
             manifestPlaceholders["linkPrefix"] = "/palla"
             buildConfigField("boolean", "CHOFER", "false")
             buildConfigField("String", "HOME", "\"https://casaviva.company/palla/\"")
+            buildConfigField("String", "START", "\"https://casaviva.company/palla/inicio/?app=mensajero\"") // 2.1: el icono abre «¿Qué quieres hacer hoy?»
         }
         create("chofer") {
             dimension = "app"
             applicationId = "company.casaviva.palla.chofer"
-            versionCode = 3
-            versionName = "2.0" // 3-dic: firma nueva + avisos de Reparto
+            versionCode = 4
+            versionName = "2.1" // 3-dic noche: una sola Pa'llá + iconos vectoriales. Antes, 2.0: 3-dic: firma nueva + avisos de Reparto
             manifestPlaceholders["linkPrefix"] = "/palla/chofer"
             buildConfigField("boolean", "CHOFER", "true")
             buildConfigField("String", "HOME", "\"https://casaviva.company/palla/chofer/\"")
+            buildConfigField("String", "START", "\"https://casaviva.company/palla/inicio/?app=chofer\"")
         }
     }
 
