@@ -133,7 +133,7 @@ def ia(fotos, chofer):
     def img(datos, detalle):
         return {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(datos).decode(), 'detail': detalle}}
     texto = (
-        'Eres el verificador de choferes de Triciclub (app de triciclos en La Habana). Te mando 3 fotos de un chofer que se quiere '
+        'Eres el verificador de choferes de Pa\'llá (app de viajes en La Habana: bicitaxis, triciclos, motos y carros). Te mando 3 fotos de un chofer que se quiere '
         'dar de alta: 1) su carné de identidad cubano por delante, 2) una selfie de su cara (puede venir en espejo), 3) su vehículo. '
         f'Dice que su vehículo es «{chofer["tipo_nombre"]}» (tipo interno {chofer["tipo"]}, motor {chofer["motor"] or "-"}, '
         f'servicios {", ".join(chofer["servicios"])}). Contesta SOLO con este JSON, sin inventar nada que no se vea:\n'
@@ -242,10 +242,10 @@ def verificar(ch):
     check('Selfie de una persona', s.get('persona_real'), arreglo='En la selfie tiene que verse bien tu cara, de frente.')
     check('Selfie de verdad (no foto de pantalla)', not s.get('foto_de_pantalla_o_impresa'), dudas='la selfie parece una foto de pantalla o impresa')
     check('Foto de un vehículo de verdad', t.get('es_vehiculo_real') and not t.get('foto_de_pantalla_o_de_internet'), t.get('que_es', ''),
-          arreglo='La foto del triciclo no muestra tu triciclo: sácale una foto de frente o de lado.')
+          dudas='la foto no muestra claramente un vehículo de verdad')  # 3.14.181: dudas del vehículo → decide Ernesto, no se rechaza
     if t.get('es_vehiculo_real'):
         check(f'Es un {ch["tipo_nombre"]}', t.get('coincide_con_lo_que_dice'), 'se ve: ' + str(t.get('que_es', '')),
-              arreglo=f'Tu foto parece un {str(t.get("que_es", "otro")).replace("_", " ")}, no un {ch["tipo_nombre"]}: elige el tipo correcto o cambia la foto.')
+              dudas=f'la foto parece un {str(t.get("que_es", "otro")).replace("_", " ")}, no un {ch["tipo_nombre"]}')
     numero = re.sub(r'\D', '', c.get('numero') or '')
     edad = edad_de(numero)
     if c.get('legible'):

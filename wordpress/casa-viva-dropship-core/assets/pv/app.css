@@ -375,3 +375,17 @@ button.pa-celda:active{background:var(--fondo-2)}
 .pa-quien > span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pa-quien__cambiar{color:var(--tinta);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .pa-reint{display:flex;flex-direction:column;gap:10px;width:100%;padding:4px 0}
+/* 3.14.181: alta guiada del chofer (nunca un callejón sin salida) */
+.pa-pend{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:28px 4px 8px}
+.pa-pend__ico{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:var(--fondo-2);color:var(--amarillo)}
+.pa-pend__ico .p-ico{width:36px;height:36px}
+.pa-pend__ico.is-alerta{color:#ff6b5e}
+.pa-pend .p-aviso{text-align:left;width:100%}
+.pa-pasos{list-style:none;margin:14px 0 0;padding:0;display:flex;gap:8px;width:100%;counter-reset:p}
+.pa-pasos li{flex:1;font-size:12px;color:var(--tinta-2,#9a9aa2);padding-top:10px;border-top:3px solid var(--fondo-2);counter-increment:p}
+.pa-pasos li::before{content:counter(p) " · "}
+.pa-pasos li.is-ok{border-color:#34c77b;color:var(--tinta)}
+.pa-pasos li.is-ahora{border-color:var(--amarillo);color:var(--tinta);font-weight:700}
+label.p-btn.is-cargando{opacity:.6;pointer-events:none}
+.pa-pie .p-btn+.p-btn{margin-top:8px}
+.pa-nadie{justify-content:center;margin:-2px 0 10px;text-align:center}

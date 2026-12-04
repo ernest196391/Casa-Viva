@@ -939,6 +939,7 @@
 		var n = c ? c.number : (o ? o.number : '');
 		var html = '<header class="pl-top"><h1 class="pl-h1">Ayuda</h1></header>' + offlineBar();
 		html += '<main class="pl-main">';
+		html += '<a class="pl-card" href="/palla/inicio/?elegir=1" style="display:block;text-decoration:none;color:inherit"><div class="pl-strong">Cambiar de app</div><div>Viajar o pedir · Chofer · Mensajero</div></a>'; // 3.14.181: una sola Pa'llá
 		// 29-oct (Ernesto: «no se entiende»): «Sin señal» solo cuando de verdad no hay señal.
 		if (state.offline) { html += '<section class="pl-card"><div class="pl-strong">Sin señal</div><div>Lo que ya cogiste sigue aquí, y lo que toques se manda solo al volver la señal.</div></section>'; }
 		if (state.queue.length) { html += '<div class="pl-note">' + icon('sincronizar', 20) + '<div>' + state.queue.length + (state.queue.length === 1 ? ' acción guardada' : ' acciones guardadas') + ', esperando la señal.</div></div>'; }
@@ -1199,7 +1200,7 @@
 		var r = route(), c = findCarrera(r.id), box = document.getElementById('pl-bring');
 		if (c && box && r.view === 'entregado') { box.innerHTML = bringNote(c); }
 	}
-	window.addEventListener('hashchange', function () { var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
+	window.addEventListener('hashchange', function () { var km = /(?:^#|&)k=([0-9a-f.]+)/i.exec(location.hash || ''); if (km) { store.set(PFX + 'k', km[1]); location.replace(location.pathname + location.search); return; } var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
 	window.addEventListener('online', function () { flush().then(load); });
 	document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && state.token) { lockScreen(); flush().then(load); } });
 	setInterval(function () {

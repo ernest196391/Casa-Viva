@@ -1064,7 +1064,10 @@ final class CVD_Pv_Api {
 		$ch = self::ficha( $u );
 		$estado = $ch ? (string) $ch->estado : 'nuevo';
 		$base = array( 'ok' => true, 'now' => gmdate( 'c' ), 'tema' => CVD_Pv_Canal::tema_chofer( $u->ID ), 'estado' => $estado, 'nombre' => (string) $u->display_name );
-		if ( ! $ch || 'aprobado' !== $estado ) { return self::out( $base + array( 'alta' => home_url( '/palla/triciclub' ) ) ); }
+		if ( ! $ch || 'aprobado' !== $estado ) { // 3.14.181: el motivo exacto y lo que falta, para que el chofer sepa qué hacer
+			$falta = $ch && 'pendiente' === $estado ? CVD_Triciclub_Alta::faltan( $ch, $u ) : array();
+			return self::out( $base + array( 'alta' => home_url( '/palla/triciclub' ), 'motivo' => $ch ? (string) $ch->motivo : '', 'falta' => array_values( $falta ), 'tipo' => $ch ? (string) $ch->tipo : '' ) );
+		}
 		$clase = self::clase_de( $ch );
 		$grupo = CVD_Pv_Tarifa::grupo( $clase );
 		$v = self::t( 'viajes' );

@@ -272,17 +272,21 @@ final class CVD_Triciclub_Alta {
 		$u = self::yo( $request );
 		$ch = $u ? CVD_Triciclub::chofer_de( (int) $u->ID ) : null;
 		if ( ! $u || ! $ch ) { return self::fail( 'chofer', 'Primero guarda los datos de tu triciclo.' ); }
-		if ( 'suspendido' === $ch->estado ) { return self::fail( 'suspendido', 'Tu cuenta está parada. Escribe a Triciclub por WhatsApp.', 403 ); }
+		if ( 'suspendido' === $ch->estado ) { return self::fail( 'suspendido', 'Tu cuenta está parada. Escríbenos por WhatsApp.', 403 ); }
 		$falta = self::faltan( $ch, $u );
 		if ( $falta ) { return self::fail( 'faltan', 'Falta: ' . implode( ', ', $falta ) . '.' ); }
 		$ya = 'aprobado' === $ch->estado;
 		if ( 'revision' === $ch->estado ) { return self::ok( array( 'ok' => true, 'estado' => 'revision' ) ); } // ya lo mira Ernesto
 		$now = CVD_Triciclub_Db::now();
 		$set = array( 'enviado_at' => $now, 'motivo' => '', 'updated_at' => $now );
+		$manual = ! $ya && CVD_Pv_Alta_Aviso::manual(); // 3.14.181: Ernesto aprueba con un toque (el bot sigue mirando las fotos si está encendido)
 		if ( ! $ya && self::verificar_on() ) { $set['estado'] = 'verificando'; }
+		elseif ( $manual ) { $set['estado'] = 'revision'; }
 		$wpdb->update( CVD_Triciclub_Db::t( 'choferes' ), $set, array( 'user_id' => (int) $u->ID ) );
-		if ( ! $ya && ! self::verificar_on() ) { self::aprobar( (int) $u->ID ); }
-		return self::ok( array( 'ok' => true, 'estado' => $ya || ! self::verificar_on() ? 'aprobado' : 'verificando', 'nuevo' => ! $ya ) );
+		if ( ! $ya && ! self::verificar_on() && ! $manual ) { self::aprobar( (int) $u->ID ); }
+		if ( $manual ) { CVD_Pv_Alta_Aviso::avisar( (int) $u->ID, 'alta' ); }
+		$estado = (string) CVD_Triciclub::chofer_de( (int) $u->ID )->estado;
+		return self::ok( array( 'ok' => true, 'estado' => $estado, 'nuevo' => ! $ya ) );
 	}
 
 	public static function verificar_on(): bool {
@@ -290,6 +294,9 @@ final class CVD_Triciclub_Alta {
 	}
 
 	/** Aprobado (y en modo prueba, dentro de los que prueban). */
+	/** 3.14.181: el toque de Ernesto (enlace firmado o panel). */
+	public static function aprobar_ya( int $uid ): void { self::aprobar( $uid, get_current_user_id() ); }
+
 	private static function aprobar( int $uid, int $por = 0 ): void {
 		CVD_Triciclub::aprobar_chofer( $uid, $por );
 		if ( 'prueba' === CVD_Triciclub::mode() ) { update_option( CVD_Triciclub::TESTERS, array_values( array_unique( array_merge( CVD_Triciclub::testers(), array( $uid ) ) ) ), false ); }
@@ -366,10 +373,16 @@ final class CVD_Triciclub_Alta {
 			'carne'     => array( 'numero' => '' !== $num ? str_repeat( '•', 7 ) . substr( $num, -4 ) : '', 'nombre' => sanitize_text_field( (string) ( $carne['nombre'] ?? '' ) ), 'edad' => isset( $carne['edad'] ) ? (int) $carne['edad'] : null ),
 			'costo_usd' => isset( $p['costo_usd'] ) ? round( (float) $p['costo_usd'], 4 ) : null,
 		);
+		// 3.14.181 (Ernesto 3-dic): si lo único que falla es la foto del vehículo (el bot esperaba un triciclo y era un
+		// carro, una moto…), no se rechaza: lo decide Ernesto. Y con aprobación manual, «aprobado» también espera su toque.
+		if ( 'corregir' === $res && self::solo_vehiculo( $checks, $motivo ) ) { $res = 'revision'; $verif['resultado'] = 'revision'; $verif['nota'] = 'Duda solo en la foto del vehículo (' . $motivo . ')'; }
+		$bot_ok = 'aprobado' === $res && CVD_Pv_Alta_Aviso::manual();
+		if ( $bot_ok ) { $res = 'revision'; $verif['resultado'] = 'revision'; $verif['nota'] = 'El bot lo ve bien: falta tu toque'; }
 		$set = array( 'verif' => wp_json_encode( $verif ), 'carne_hash' => $hash, 'updated_at' => CVD_Triciclub_Db::now() );
 		$set['estado'] = 'corregir' === $res ? 'pendiente' : ( 'revision' === $res ? 'revision' : 'verificando' );
 		$set['motivo'] = 'corregir' === $res ? $motivo : '';
 		$wpdb->update( CVD_Triciclub_Db::t( 'choferes' ), $set, array( 'user_id' => $uid ) );
+		if ( 'revision' === $res && ! $bot_ok ) { CVD_Pv_Alta_Aviso::avisar( $uid, 'duda' ); } // si el bot lo vio bien, ya le llegó el aviso del alta
 		if ( 'aprobado' === $res ) {
 			$jpg = base64_decode( (string) ( $p['perfil_jpg'] ?? '' ), true );
 			if ( $jpg && strlen( $jpg ) < 2 * MB_IN_BYTES ) { // la cara recortada de la selfie = su foto para los clientes
@@ -381,6 +394,15 @@ final class CVD_Triciclub_Alta {
 			self::aprobar( $uid );
 		}
 		return self::ok( array( 'ok' => true, 'estado' => CVD_Triciclub::chofer_de( $uid )->estado ) );
+	}
+
+	/** ¿Todo lo que falló es la foto del vehículo? (carné, cara y datos bien) */
+	public static function solo_vehiculo( array $checks, string $motivo ): bool {
+		$re = '/^es un |tricic|veh[ií]cul|carro|moto|bici|taxi|camion|almendr/iu';
+		$mal = array_filter( $checks, static fn( array $c ): bool => empty( $c['ok'] ) );
+		if ( ! $mal ) { return (bool) preg_match( $re, $motivo ); }
+		foreach ( $mal as $c ) { if ( ! preg_match( $re, $c['que'] . ' ' . $c['nota'] ) ) { return false; } }
+		return true;
 	}
 
 	// ------------------------------------------------------------------ Panel /triciclub/admin
@@ -463,7 +485,7 @@ final class CVD_Triciclub_Alta {
 			'rellenan' => "estado='pendiente'",
 		)[ $ver ] ?? '1=1';
 		$rows = $wpdb->get_results( "SELECT * FROM {$t} WHERE {$where} ORDER BY COALESCE(enviado_at, created_at) DESC LIMIT 200" ); // phpcs:ignore WordPress.DB.PreparedSQL -- filtros fijos de arriba.
-		$h = '<h1>🛺 Triciclub · panel</h1><div class="n">'
+		$h = '<h1>Pa\'llá · choferes</h1><div class="n">'
 			. '<div><b>' . $n['en_linea'] . '</b>en línea</div><div><b>' . $n['viajes'] . '</b>viajes hoy</div><div><b>' . number_format( $n['cup'], 0, ',', '.' ) . '</b>CUP hoy</div><div><b>' . $n['aprobados'] . '</b>choferes</div></div>'
 			. '<nav>';
 		foreach ( array( '' => 'Todos (' . $n['total'] . ')', 'revision' => 'Para ti (' . $n['revision'] . ')', 'nuevos' => 'Nuevos sin revisar (' . $n['nuevos'] . ')', 'linea' => 'En línea (' . $n['en_linea'] . ')', 'rellenan' => 'Rellenando', 'parados' => 'Parados (' . $n['parados'] . ')' ) as $k => $label ) {

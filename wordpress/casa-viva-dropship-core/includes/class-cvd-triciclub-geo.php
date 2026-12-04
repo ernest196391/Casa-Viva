@@ -292,7 +292,7 @@ final class CVD_Triciclub_Geo {
 		if ( ! $a && $b ) { $a = $b; $b = null; }
 		$na = $a ? self::corto( self::mostrar( $a[0] ) ) : '';
 		if ( $a && $a[1] < 15 ) { $texto = $nombre . ' esq. ' . $na; }
-		elseif ( $a && $b ) { $texto = $nombre . ' e/ ' . implode( ' y ', self::orden( $na, self::corto( self::mostrar( $b[0] ) ) ) ); }
+		elseif ( $a && $b && self::corto( self::mostrar( $b[0] ) ) !== $na ) { $texto = $nombre . ' e/ ' . implode( ' y ', self::orden( $na, self::corto( self::mostrar( $b[0] ) ) ) ); }
 		elseif ( $a ) { $texto = $nombre . ' cerca de ' . $na; }
 		else { $texto = $nombre; }
 		return array( 'texto' => $texto, 'barrio' => self::barrio( $lat, $lng ), 'calle' => $nombre );
@@ -360,7 +360,7 @@ final class CVD_Triciclub_Geo {
 		if ( ! $a && $b ) { $a = $b; $b = null; }
 		$na = $a ? self::nombre( (string) $g['n'][ $a[0] ] ) : '';
 		if ( $a && $a[1] < 22 ) { $texto = $nombre . ' esq. ' . $na; }
-		elseif ( $a && $b ) { $texto = $nombre . ' e/ ' . $na . ' y ' . self::nombre( (string) $g['n'][ $b[0] ] ); }
+		elseif ( $a && $b && self::nombre( (string) $g['n'][ $b[0] ] ) !== $na ) { $texto = $nombre . ' e/ ' . $na . ' y ' . self::nombre( (string) $g['n'][ $b[0] ] ); }
 		elseif ( $a ) { $texto = $nombre . ' cerca de ' . $na; }
 		else { $texto = $nombre; }
 		return array( 'texto' => $texto, 'barrio' => self::barrio( $lat, $lng ), 'calle' => $nombre );

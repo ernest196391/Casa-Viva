@@ -16,8 +16,8 @@
 	var USOS = [['pasaje', 'Pasaje', ['viaje', 'paquete']], ['carga', 'Carga', ['carga', 'paquete']], ['dos', 'Los dos', ['viaje', 'paquete', 'carga']]];
 	// 3.14.132: con verificación (como QvaPay): carné + selfie sosteniendo el carné, con la cámara (capture), no de la galería.
 	var FOTOS = C.verificar
-		? [['carne', 'Tu carné', 'por delante, que se lea', 'environment'], ['selfie', 'Tu cara (selfie)', 'de frente, sin gafas ni gorra', 'user'], ['triciclo', 'Tu triciclo', 'de frente o de lado', 'environment'], ['licencia', 'Licencia', 'si la tienes', 'environment']]
-		: [['perfil', 'Tu foto', 'tu cara, de frente', 'user'], ['triciclo', 'Tu triciclo', 'de frente o de lado', ''], ['licencia', 'Licencia', 'si la tienes', '']];
+		? [['carne', 'Tu carné', 'por delante, que se lea', 'environment'], ['selfie', 'Tu cara (selfie)', 'de frente, sin gafas ni gorra', 'user'], ['triciclo', 'Tu vehículo', 'entero, de lado', 'environment'], ['licencia', 'Licencia', 'si la tienes', 'environment']]
+		: [['perfil', 'Tu foto', 'tu cara, de frente', 'user'], ['triciclo', 'Tu vehículo', 'entero, de lado', ''], ['licencia', 'Licencia', 'si la tienes', '']];
 	// 5-nov (Pa'llá transporte): taxi y mensajero. El taxi pide además la LOT y la licencia es obligatoria.
 	function grupoDe(tipo) { var t = TIPOS.filter(function (x) { return x.id === tipo; })[0]; return t ? (t.grupo || 'tric') : ''; }
 	function fotosDe(tipo) {
@@ -233,7 +233,7 @@
 	}
 	// La cámara dentro de la página, con la guía de cada foto.
 	var CAM = { el: null, stream: null, cual: '', facing: 'environment', foto: null };
-	var GUIA = { carne: ['carne', 'Pon tu carné dentro del recuadro, por delante y que se lea.'], licencia: ['carne', 'Pon tu licencia dentro del recuadro.'], selfie: ['selfie', 'Tu cara dentro del óvalo, de frente y con buena luz.'], perfil: ['selfie', 'Tu cara dentro del óvalo.'], triciclo: ['ancho', 'Que se vea el triciclo entero, de frente o de lado.'] };
+	var GUIA = { carne: ['carne', 'Pon tu carné dentro del recuadro, por delante y que se lea.'], licencia: ['carne', 'Pon tu licencia dentro del recuadro.'], selfie: ['selfie', 'Tu cara dentro del óvalo, de frente y con buena luz.'], perfil: ['selfie', 'Tu cara dentro del óvalo.'], triciclo: ['ancho', 'Que se vea tu vehículo entero, de lado.'] };
 	function camaraUI() {
 		if (CAM.el) { return CAM.el; }
 		var el = document.createElement('div');
@@ -331,7 +331,7 @@
 				if (!r.data.ok) { toast(r.data.message || 'No se pudo.'); load(); return; }
 				set('tc.borrador', '');
 				if (r.data.estado === 'verificando') { toast('Enviado. Comprobamos tus datos en 1 o 2 minutos.'); load(); return; }
-				S.hoja = ''; toast('¡Listo! Ya eres chofer de Triciclub. Toca «Conectarme» para recibir viajes.'); load();
+				S.hoja = ''; toast('¡Listo! Ya eres chofer de Pa\'llá. Toca «Conectarme» para recibir viajes.'); load();
 			});
 		});
 	}
@@ -441,7 +441,7 @@
 		var propio = h.ficha && h.ficha.propio;
 		return '<div class="tc-arriba">' + (propio ? '<span class="tc-redondo" style="visibility:hidden"></span>' : '<a class="tc-redondo" href="' + esc(C.palla || '/palla/') + '" aria-label="Volver a Pa\'llá">' + svg(I.atras) + '</a>')
 			+ '<span class="tc-saldo"><b>' + esc(cup(d.cup)) + '</b><small>hoy · ' + d.viajes + (d.viajes === 1 ? ' viaje' : ' viajes') + '</small></span>'
-			+ '<button type="button" class="tc-redondo" data-act="menu" aria-label="Mi triciclo y mis precios">' + svg(I.menu) + '</button></div>'
+			+ '<button type="button" class="tc-redondo" data-act="menu" aria-label="Mi vehículo y mis precios">' + svg(I.menu) + '</button></div>'
 			+ (S.offline ? '<div class="tc-sinred" role="status">Sin conexión. Toca otra vez cuando vuelva la señal.</div>' : '');
 	}
 
@@ -503,14 +503,14 @@
 
 	function hojaMenu() {
 		var f = S.form, h = S.hoy, est = h.ficha ? h.ficha.estado : 'nuevo', ahora = h.franja && h.franja.id;
-		var x = '<section class="tc-hoja tc-hoja--alta tc-chofer-menu"><div class="tc-buscar-cab">' + (est === 'aprobado' ? '<button type="button" class="tc-redondo" data-act="cerrar-menu" aria-label="Volver">' + svg(I.atras) + '</button>' : '') + '<span class="tc-strong">' + (est === 'aprobado' ? 'Mi triciclo y mis precios' : 'Hazte chofer de Triciclub') + '</span></div>';
+		var x = '<section class="tc-hoja tc-hoja--alta tc-chofer-menu"><div class="tc-buscar-cab">' + (est === 'aprobado' ? '<button type="button" class="tc-redondo" data-act="cerrar-menu" aria-label="Volver">' + svg(I.atras) + '</button>' : '') + '<span class="tc-strong">' + (est === 'aprobado' ? 'Mi vehículo y mis precios' : 'Hazte chofer de Pa\'llá') + '</span></div>';
 		var motivo = h.ficha && h.ficha.motivo;
-		if (est === 'verificando') { x += '<p class="tc-aviso" role="status">⏳ Estamos comprobando tu carné, tu selfie y tu triciclo. Tarda 1 o 2 minutos: deja esta pantalla abierta.</p>'; }
-		else if (est === 'revision') { x += '<p class="tc-aviso" role="status">👀 Una persona de Triciclub está mirando tus datos. Te avisamos por WhatsApp.</p>'; }
-		else if (est !== 'aprobado' && est !== 'suspendido') { x += '<p class="tc-aviso">' + (motivo ? '↩ Corrige esto y vuelve a enviar: <b>' + esc(motivo) + '</b>' : 'Pon tu triciclo, tu carné y tus fotos, toca «Enviar y empezar» y en 1 o 2 minutos puedes recibir viajes.') + '</p>'; }
-		if (est === 'suspendido') { x += '<p class="tc-aviso">Tu cuenta está parada' + (h.ficha && h.ficha.motivo ? ': ' + esc(h.ficha.motivo) : '') + '. Escribe a Triciclub por WhatsApp.</p>'; }
+		if (est === 'verificando') { x += '<p class="tc-aviso" role="status">⏳ Estamos comprobando tu carné, tu selfie y tu vehículo. Tarda 1 o 2 minutos: deja esta pantalla abierta.</p>'; }
+		else if (est === 'revision') { x += '<p class="tc-aviso" role="status">👀 Ernesto está mirando tus datos y lo aprueba con un toque. Te avisamos por WhatsApp.</p>'; }
+		else if (est !== 'aprobado' && est !== 'suspendido') { x += '<p class="tc-aviso">' + (motivo ? '↩ Corrige esto y vuelve a enviar: <b>' + esc(motivo) + '</b>' : 'Di qué manejas, haz las 3 fotos con la cámara y toca «Enviar». Te avisamos al aprobarte.') + '</p>'; }
+		if (est === 'suspendido') { x += '<p class="tc-aviso">Tu cuenta está parada' + (h.ficha && h.ficha.motivo ? ': ' + esc(h.ficha.motivo) : '') + '. Escríbenos por WhatsApp.</p>'; }
 		if (est !== 'aprobado') { x += bloqueTriciclo(f, est); }
-		x += '<h2 class="tc-h2">💰 Mis precios</h2><p class="tc-small">Los pones tú' + (est !== 'aprobado' ? ' (puedes cambiarlos cuando quieras)' : '') + '. El cliente ve el de cada triciclo según la hora y elige.</p>'
+		x += '<h2 class="tc-h2">💰 Mis precios</h2><p class="tc-small">Los pones tú' + (est !== 'aprobado' ? ' (puedes cambiarlos cuando quieras)' : '') + '. El cliente ve el de cada vehículo según la hora y elige.</p>'
 			+ '<div class="tc-tres-campos"><label class="tc-field"><span>CUP por km</span><input class="tc-input" inputmode="numeric" data-f="precio_km" value="' + esc(f.precio_km) + '"></label>'
 			+ '<label class="tc-field"><span>hasta el km</span><input class="tc-input" inputmode="decimal" data-f="km_tramo" value="' + esc(f.km_tramo) + '"></label>'
 			+ '<label class="tc-field"><span>luego, CUP/km</span><input class="tc-input" inputmode="numeric" data-f="precio_km_despues" value="' + esc(f.precio_km_despues) + '"></label></div>'
@@ -535,7 +535,7 @@
 	// 3.14.130: el tipo (como lo elige el cliente), el motor, qué hace, cuántos lleva y las fotos.
 	function bloqueTriciclo(f, est) {
 		var fi = (S.hoy && S.hoy.ficha) || {}, fotos = fi.fotos || {}, uso = usoDe(f.servicios || []);
-		var x = '<h2 class="tc-h2">🛺 Mi triciclo</h2>';
+		var x = '<h2 class="tc-h2">Mi vehículo</h2>';
 		if (est !== 'aprobado' && (fi.propio || !fi.nombre)) { x += '<label class="tc-field"><span>Tu nombre</span><input class="tc-input" data-f="nombre" maxlength="60" autocomplete="name" value="' + esc(f.nombre) + '"></label>'; }
 		x += '<p class="tc-strong" style="margin:4px 0 0">¿Qué tienes?</p><div class="tc-tipos">';
 		TIPOS.forEach(function (t) { var on = f.tipo === t.id; x += '<button type="button" class="tc-tipo' + (on ? ' tc-tipo--sel' : '') + '" data-act="tipo" data-id="' + t.id + '" aria-pressed="' + on + '">' + iconoTipo(t, 40, on ? '#fff' : '#087a3d') + '<b>' + esc(t.nombre) + '</b><small>' + esc(t.sub) + '</small></button>'; });
@@ -564,9 +564,9 @@
 	function render() {
 		var html, h = S.hoy, conMapaFondo = false;
 		if (S.blocked) {
-			html = '<main class="tc-cerrado"><h1 class="tc-h1">Triciclub</h1><p class="tc-muted">' + esc(S.blocked) + '</p><a class="tc-btn tc-btn--sec" href="' + esc(C.palla || '/palla/') + '">Volver a Pa\'llá</a></main>';
+			html = '<main class="tc-cerrado"><h1 class="tc-h1">Pa\'llá</h1><p class="tc-muted">' + esc(S.blocked) + '</p><a class="tc-btn tc-btn--sec" href="' + esc(C.palla || '/palla/') + '">Volver a Pa\'llá</a></main>';
 		} else if (!h) {
-			html = '<main class="tc-carga" role="status"><div class="tc-carga__via" aria-hidden="true"><svg class="tc-carga__tri" width="60" height="46" viewBox="0 0 60 46" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h34v18H6z"/><path d="M6 24h48l-4 8H8z"/><path d="M44 6l10 18"/><circle cx="14" cy="36" r="6"/><circle cx="46" cy="36" r="6"/></svg></div><p class="tc-carga__txt">Cargando Triciclub</p></main>';
+			html = '<main class="tc-carga" role="status"><div class="tc-carga__via" aria-hidden="true"><svg class="tc-carga__tri" width="60" height="46" viewBox="0 0 60 46" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h34v18H6z"/><path d="M6 24h48l-4 8H8z"/><path d="M44 6l10 18"/><circle cx="14" cy="36" r="6"/><circle cx="46" cy="36" r="6"/></svg></div><p class="tc-carga__txt">Cargando Pa\'llá</p></main>';
 		} else {
 			var f = h.ficha;
 			if (!f || f.estado !== 'aprobado' || S.hoja === 'menu') { html = hojaMenu(); }
