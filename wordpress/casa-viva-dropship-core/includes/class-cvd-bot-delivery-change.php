@@ -106,7 +106,8 @@ final class CVD_Bot_Delivery_Change {
 		$role = sanitize_key( (string) $request->get_param( 'role' ) );
 		$phone = (string) $request->get_param( 'phone' );
 		$owner = self::owner( $order );
-		if ( ! $owner ) { return self::out( array( 'result' => 'not_gestora_order' ) ); }
+		// 4-dic-2026 (#6991): venta directa + «Me lo asigno» de un mensajero aprobado → solo para sí mismo y solo si sigue libre.
+		if ( ! $owner ) { return self::assign_direct_sale_self( $order, $role, $phone ); }
 		if ( 'gestora' === $role ) {
 			if ( ! self::owner_gestora( $order, $phone ) ) { return self::out( array( 'result' => 'not_owner' ) ); }
 			$messenger = self::messenger_param( $request );
@@ -142,6 +143,64 @@ final class CVD_Bot_Delivery_Change {
 			return self::out( array( 'result' => $data['result'] ?? 'error', 'voucher' => $data['voucher'] ?? null ) + $base );
 		}
 		return self::out( array( 'result' => 'too_late', 'status' => $status ) + $base );
+	}
+
+	/**
+	 * 4-dic-2026 (#6991, Ernesto t72s836): «Me lo asigno #N» sobre una venta directa (sin gestora).
+	 * Solo si quien escribe es mensajero aprobado, solo para sí mismo, solo si la carrera sigue libre.
+	 * - Sin salir (unassigned): queda como mensajero elegido y se reparte ya → asignación directa (no sale a Pa'llá).
+	 * - Oferta abierta (offered) sin nadie: la coge con el mismo «Yo» atómico de Pa'llá/grupo (candado por pedido en
+	 *   CVD_Order_Transition_Service): si otro la cogió un instante antes, responde «taken».
+	 * → result: assigned | won | yours | taken (+holder) | preferred | not_messenger | not_gestora_order | too_late | ...
+	 *   Siempre con selfAssign = true para que VivaBot use los textos de autoasignación.
+	 */
+	private static function assign_direct_sale_self( WC_Order $order, string $role, string $phone ): WP_REST_Response {
+		$messenger = 'gestora' === $role ? null : CVD_Bot_Bridge::messenger_by_phone( $phone );
+		$action = class_exists( 'CVD_Self_Assign_Rules' ) ? CVD_Self_Assign_Rules::direct_sale_action( array(
+			'role'         => $role,
+			'messenger_ok' => $messenger instanceof WP_User,
+			'block'        => self::block( $order ),
+			'delivery'     => CVD_Delivery::status( $order ),
+			'holder'       => absint( $order->get_meta( '_cvd_messenger_user_id', true ) ),
+			'me'           => $messenger instanceof WP_User ? $messenger->ID : 0,
+			'pickup'       => 'pickup' === self::fulfillment( $order ),
+		) ) : 'not_gestora_order'; // sin el archivo de reglas: como antes
+		$base = array( 'selfAssign' => true );
+		if ( $messenger instanceof WP_User ) { $base['messenger'] = $messenger->display_name; $base['messengerId'] = $messenger->ID; }
+		if ( 'yours' === $action ) { return self::out( array( 'result' => 'yours' ) + $base ); }
+		if ( 'taken' === $action ) {
+			$other = get_userdata( absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) );
+			return self::out( array( 'result' => 'taken', 'holder' => $other ? $other->display_name : '' ) + $base );
+		}
+		if ( 'pickup' === $action ) { return self::out( array( 'result' => 'pickup' ) + $base ); }
+		if ( 'direct' === $action ) {
+			self::prefer( $order, $messenger, 'self', $messenger->display_name );
+			CVD_Delivery::dispatch_new_order( $order->get_id() );
+			$fresh  = wc_get_order( $order->get_id() ) ?: $order;
+			$holder = absint( $fresh->get_meta( '_cvd_messenger_user_id', true ) );
+			if ( $holder === $messenger->ID ) { return self::out( array( 'result' => 'assigned' ) + self::dispatch_state( $fresh ) + $base ); }
+			if ( $holder ) { $other = get_userdata( $holder ); return self::out( array( 'result' => 'taken', 'holder' => $other ? $other->display_name : '' ) + $base ); }
+			// Salió como oferta abierta (p. ej. la publicación automática ganó la carrera): se intenta cogerla abajo.
+			if ( 'offered' === CVD_Delivery::status( $fresh ) ) { $order = $fresh; $action = 'claim'; }
+			else { return self::out( array( 'result' => 'preferred' ) + self::dispatch_state( $fresh ) + $base ); }
+		}
+		if ( 'claim' === $action ) {
+			$data = CVD_Bot_Bridge::claim_by_messenger( $order, $messenger, 'whatsapp_group' );
+			$code = (string) ( $data['result'] ?? 'error' );
+			if ( 'won' === $code ) {
+				$fresh = wc_get_order( $order->get_id() );
+				if ( $fresh ) { $fresh->add_order_note( 'VivaBot: ' . $messenger->display_name . ' (mensajero) se asignó a sí mismo esta venta directa por WhatsApp («Me lo asigno»). Estaba como oferta abierta sin mensajero.' ); $fresh->save(); }
+			}
+			if ( 'taken' === $code ) {
+				$fresh  = wc_get_order( $order->get_id() ) ?: $order;
+				$holder = absint( $fresh->get_meta( '_cvd_messenger_user_id', true ) );
+				$other  = $holder && $holder !== $messenger->ID ? get_userdata( $holder ) : null;
+				if ( $holder === $messenger->ID ) { $code = 'yours'; }
+				$base['holder'] = $other ? $other->display_name : '';
+			}
+			return self::out( array( 'result' => $code, 'voucher' => $data['voucher'] ?? null ) + $base );
+		}
+		return self::out( array( 'result' => $action ) + $base );
 	}
 
 	/**
@@ -184,9 +243,11 @@ final class CVD_Bot_Delivery_Change {
 	private static function prefer( WC_Order $order, WP_User $messenger, string $said_by, string $who ): void {
 		if ( absint( $order->get_meta( CVD_Direct_Dispatch::PREFERRED_META, true ) ) === $messenger->ID ) { return; }
 		$order->update_meta_data( CVD_Direct_Dispatch::PREFERRED_META, $messenger->ID );
-		$order->update_meta_data( CVD_Direct_Dispatch::SOURCE_META, 'gestora' );
+		$order->update_meta_data( CVD_Direct_Dispatch::SOURCE_META, 'self' === $said_by ? 'self' : 'gestora' );
 		$owner = self::owner( $order );
-		$order->add_order_note( 'VivaBot: ' . ( $owner ? self::who_said( $said_by, $owner, $messenger ) : $who . ' eligió a ' . $messenger->display_name ) . '. Se le asigna directo (no sale al grupo de mensajeros).' );
+		$order->add_order_note( 'self' === $said_by
+			? 'VivaBot: ' . $messenger->display_name . ' (mensajero) se asignó a sí mismo esta venta directa por WhatsApp («Me lo asigno»). Se le asigna directo (no sale a Pa\'llá ni al grupo de mensajeros).'
+			: 'VivaBot: ' . ( $owner ? self::who_said( $said_by, $owner, $messenger ) : $who . ' eligió a ' . $messenger->display_name ) . '. Se le asigna directo (no sale al grupo de mensajeros).' );
 		$order->save();
 	}
 
