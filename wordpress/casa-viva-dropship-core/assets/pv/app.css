@@ -432,3 +432,12 @@ html[data-tema="oscuro"] .pa-vf img{filter:drop-shadow(0 0 1px rgba(255,255,255,
 .pa-hoy small{font:500 12px/1 var(--letra);color:var(--tinta-2)}
 .pa-hoy b{font:650 16px/1 var(--letra);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .pa-hoy .p-ico{color:var(--bien)}
+
+/* 3.14.188 (móvil Redmi): el botón de abajo de Viajar no queda bajo la barra de Android (env() da 0 en la TWA de algunos Xiaomi) */
+.pa-hoja--viajar{padding-bottom:calc(28px + max(env(safe-area-inset-bottom,0px),16px));scroll-padding-bottom:96px}
+.pa-hoja--viajar #avisame,.pa-hoja--viajar #pedir{margin-bottom:4px}
+.pa-lv{max-height:min(34vh,272px);scroll-behavior:smooth}
+/* 3.14.188: «0 CUP» del chofer con aire (antes la cifra y CUP se pegaban) */
+.pa-total .p-precio{display:inline-flex;align-items:baseline;gap:8px;font-size:44px;line-height:52px;letter-spacing:-.02em}
+.pa-total .p-precio small{margin-left:0;font-size:16px;font-weight:500;letter-spacing:.04em}
+.pa-total .p-mini{margin-bottom:6px}
