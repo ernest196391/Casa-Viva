@@ -39,10 +39,10 @@ final class Fake_WPDB {
 	public $id = 0;
 	public function get_charset_collate() { return ''; }
 	public function prepare( $q, ...$a ) { return array( $q, $a ); }
-	public function get_var( $q ) { [ $s, $u, $p ] = $q[1]; $r = $this->rows[ "$s|$u|$p" ] ?? null; return $r ? $r['id'] : null; }
-	public function get_row( $q, $o = null ) { [ $s, $u, $p ] = $q[1]; return $this->rows[ "$s|$u|$p" ] ?? null; }
+	public function get_var( $q ) { [ $s, $u, $p, $e ] = $q[1] + array( 3 => '' ); $r = $this->rows[ "$s|$u|$p|$e" ] ?? null; return $r ? $r['id'] : null; }
+	public function get_row( $q, $o = null ) { [ $s, $u, $p, $e ] = $q[1] + array( 3 => '' ); return $this->rows[ "$s|$u|$p|$e" ] ?? null; }
 	public function insert( $t, $d, $f = null ) {
-		$k = $d['survey'] . '|' . $d['respondent_id'] . '|' . $d['prueba'];
+		$k = $d['survey'] . '|' . $d['respondent_id'] . '|' . $d['prueba'] . '|' . $d['edit_key'];
 		if ( isset( $this->rows[ $k ] ) ) { return false; } // índice único
 		$this->rows[ $k ] = $d + array( 'id' => ++$this->id ); return 1;
 	}
@@ -70,13 +70,15 @@ require CVD_DIR . 'includes/class-cvd-survey-mensajeros-def.php';
 function get_userdata( $id ) { $u = $GLOBALS['users'][ $id ] ?? null; return $u ? (object) array( 'ID' => $id, 'display_name' => $u['name'] ) : false; }
 
 $def = CVD_Survey_Mensajeros_Def::definition();
+$ANON = $def; // el de producción es anónimo; las pruebas de identificación usan la versión con identidad
+$def['anonymous'] = false;
 $def['roster'] = static function () {
 	$o = array();
 	foreach ( $GLOBALS['users'] as $id => $u ) { $o[ $id ] = array( 'name' => $u['name'], 'tel_ok' => '' !== $u['tel'], 'excl_default' => false !== stripos( $u['name'], '(prueba)' ) ); }
 	return $o;
 };
 $def['verify'] = static function ( int $uid, string $l4 ): int { $t = $GLOBALS['users'][ $uid ]['tel'] ?? ''; return strlen( $t ) < 4 ? -1 : ( substr( $t, -4 ) === $l4 ? 1 : 0 ); };
-$GLOBALS['defs_filter'] = array( 'mensajeros' => $def );
+$GLOBALS['defs_filter'] = array( 'mensajeros' => $def, 'anonima' => $ANON );
 
 $fails = 0; $count = 0;
 function ok( bool $c, string $w ): void { global $fails, $count; $count++; if ( ! $c ) { $fails++; echo "FALLA: $w\n"; } }
@@ -146,7 +148,7 @@ update_option( 'cvd_survey_mensajeros_estado', 'abierta' );
 $base = array( 'q1_1' => 'd34', 'q2_1' => 'otra', 'q2_1_txt' => 'Por <b>turnos</b> y distancia', 'q3_1' => array( 'tiempo', 'nosoltar', 'inventada', 'eta', 'cliente', 'horas', 'anios' ), 'q3_2' => 'r50', 'q4_1' => 'n2', 'q5_1' => 'preferido', 'q6_1' => 'h1', 'q8_1' => 'sem2', 'q9_1' => "  Más\n  justicia  " );
 $r = hp( 'mensajeros', $def, array( 'act' => 'save', 't' => $tokP, 'r' => $base ) );
 ok( $r['ok'] && 'nueva' === $r['estado'], 'primera respuesta se guarda' );
-$row = $GLOBALS['wpdb']->rows['mensajeros|10|0'];
+$row = $GLOBALS['wpdb']->rows['mensajeros|10|0|'];
 $a = json_decode( $row['answers'], true );
 ok( 5 === count( $a['q3_1'] ) && ! in_array( 'inventada', $a['q3_1'], true ), 'máximo 5 opciones y sin opciones inventadas' );
 ok( 'Por turnos y distancia' === $a['q2_1_txt'], '«Otra» sin etiquetas HTML' );
@@ -154,7 +156,7 @@ ok( 'Más justicia' === $a['q9_1'], 'texto con espacios normalizados' );
 $base['q3_2'] = 'c70';
 $r = hp( 'mensajeros', $def, array( 'act' => 'save', 't' => $tokP, 'r' => $base ) );
 ok( $r['ok'] && 'editada' === $r['estado'] && 1 === count( $GLOBALS['wpdb']->rows ), 'segundo envío ACTUALIZA, no duplica' );
-ok( 'c70' === json_decode( $GLOBALS['wpdb']->rows['mensajeros|10|0']['answers'], true )['q3_2'] && 1 === $GLOBALS['wpdb']->rows['mensajeros|10|0']['edits'], 'la edición quedó' );
+ok( 'c70' === json_decode( $GLOBALS['wpdb']->rows['mensajeros|10|0|']['answers'], true )['q3_2'] && 1 === $GLOBALS['wpdb']->rows['mensajeros|10|0|']['edits'], 'la edición quedó' );
 $r = hp( 'mensajeros', $def, array( 'act' => 'ident', 'uid' => 10, 'pin' => '0001' ) );
 ok( $r['answered'] && 'c70' === ( (array) $r['answers'] )['q3_2'], 'al volver ve su respuesta para editarla' );
 $bad = $base; unset( $bad['q2_1'] );
@@ -175,8 +177,8 @@ ok( 2 === count( $GLOBALS['wpdb']->rows ), 'dos personas = dos filas, una cada u
 /* -------- prueba */
 update_option( 'cvd_survey_mensajeros_estado', 'cerrada' );
 $r = hp( 'mensajeros', $def, array( 'act' => 'save', 't' => $tokP, 'r' => $base ), true );
-ok( $r['ok'] && isset( $GLOBALS['wpdb']->rows['mensajeros|10|1'] ), 'modo prueba guarda aparte con prueba=1 aunque esté cerrada' );
-ok( 1 === CVD_Survey::delete_tests( 'mensajeros' ) && ! isset( $GLOBALS['wpdb']->rows['mensajeros|10|1'] ) && isset( $GLOBALS['wpdb']->rows['mensajeros|10|0'] ), 'borrar pruebas no toca las reales' );
+ok( $r['ok'] && isset( $GLOBALS['wpdb']->rows['mensajeros|10|1|'] ), 'modo prueba guarda aparte con prueba=1 aunque esté cerrada' );
+ok( 1 === CVD_Survey::delete_tests( 'mensajeros' ) && ! isset( $GLOBALS['wpdb']->rows['mensajeros|10|1|'] ) && isset( $GLOBALS['wpdb']->rows['mensajeros|10|0|'] ), 'borrar pruebas no toca las reales' );
 
 /* -------- estadísticas */
 update_option( 'cvd_survey_mensajeros_excluidos', array( 15 ) );
@@ -199,6 +201,51 @@ $html = $m->invoke( null, 'mensajeros', $def, '', '' );
 ok( false === strpos( $html, '535111' ) && false === strpos( $html, '0001' ), 'el HTML no contiene teléfonos' );
 ok( false !== strpos( $html, 'Pedri' ) && false === strpos( $html, 'Ernesto (prueba)' ), 'la lista trae nombres y no la cuenta de prueba' );
 ok( 11 === substr_count( $html, 'class="sec"' ), 'identificación + 9 secciones + gracias' );
+
+/* -------- modo anónimo (producción desde 9-dic) */
+ok( true === $ANON['anonymous'], 'la encuesta de mensajeros es anónima' );
+$GLOBALS['wpdb']->rows = array(); $GLOBALS['transients'] = array();
+update_option( 'cvd_survey_anonima_estado', 'cerrada' );
+$A = array( 'q1_1' => 'd34', 'q2_1' => 'primero', 'q3_1' => array( 'tiempo' ), 'q3_2' => 'r50', 'q4_1' => 'n2', 'q5_1' => 'no', 'q6_1' => 'h1', 'q8_1' => 'ya' );
+$ek1 = str_repeat( 'a1', 16 ); $ek2 = str_repeat( 'b2', 16 );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => $ek1, 'r' => $A ) );
+ok( ! $r['ok'] && 403 === $r['code'], 'anónima cerrada: no guarda' );
+update_option( 'cvd_survey_anonima_estado', 'abierta' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => $ek1, 'r' => $A ) );
+ok( $r['ok'] && 'nueva' === $r['estado'], 'anónima: guarda sin token, sin nombre, sin PIN' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => $ek2, 'r' => $A ) );
+ok( $r['ok'] && 'nueva' === $r['estado'] && 2 === count( $GLOBALS['wpdb']->rows ), 'otra persona (otra clave) = fila nueva; nada de «una por IP»' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => $ek1, 'r' => array( 'q3_2' => 'c70' ) + $A ) );
+ok( $r['ok'] && 'editada' === $r['estado'] && 2 === count( $GLOBALS['wpdb']->rows ), 'misma clave del navegador = cambia su respuesta, no duplica' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'load', 'ek' => $ek1 ) );
+ok( $r['ok'] && $r['answered'] && 'c70' === ( (array) $r['answers'] )['q3_2'], 'load devuelve su respuesta para editarla' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'load', 'ek' => str_repeat( 'c3', 16 ) ) );
+ok( $r['ok'] && ! $r['answered'], 'load con clave desconocida: vacío' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => 'no-valida', 'r' => $A ) );
+ok( ! $r['ok'], 'clave del navegador inválida: se rechaza' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => $ek1, 'web' => 'spam', 'r' => $A ) );
+ok( $r['ok'] && ! isset( $r['estado'] ) && 2 === count( $GLOBALS['wpdb']->rows ), 'campo trampa: ok mudo y no guarda' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => str_repeat( 'd4', 16 ), 'r' => array( 'q1_0' => 'Solo nombre' ) ) );
+ok( ! $r['ok'], 'solo el nombre opcional no cuenta como respuesta' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => str_repeat( 'd4', 16 ), 'r' => array_diff_key( $A, array( 'q2_1' => 1 ) ) ) );
+ok( ! $r['ok'] && in_array( 'q2_1', $r['missing'], true ), 'anónima: obligatorias también' );
+$r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => str_repeat( 'd4', 16 ), 'r' => $A + array( 'q1_0' => 'Pedri' ) ) );
+ok( $r['ok'] && 3 === count( $GLOBALS['wpdb']->rows ), 'nombre opcional se acepta' );
+foreach ( $GLOBALS['wpdb']->rows as $row ) { ok( '' !== $row['edit_key'] && false === strpos( $row['edit_key'], 'a1a1' ) && 0 === $row['respondent_id'], 'en la base solo el hash de la clave, nunca la clave ni una persona' ); }
+// límite por IP: holgado (no 1 por IP) pero existe
+$GLOBALS['transients'] = array(); $_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+$okn = 0; for ( $i = 0; $i < 70; $i++ ) { $r = hp( 'anonima', $ANON, array( 'act' => 'save', 'ek' => bin2hex( random_bytes( 16 ) ), 'r' => $A ) ); if ( $r['ok'] ) { $okn++; } }
+ok( CVD_Survey::ANON_POR_HORA === $okn, 'límite por IP = ' . CVD_Survey::ANON_POR_HORA . ' por hora (pasaron ' . $okn . ')' );
+$GLOBALS['wpdb']->rows = array_filter( $GLOBALS['wpdb']->rows, static fn( $r ) => false );
+$GLOBALS['wpdb']->rows = array( 'x|0|0|' . $ek1 => array( 'survey' => 'anonima', 'respondent_id' => 0, 'prueba' => 0, 'answers' => json_encode( $A + array( 'q1_0' => 'Ana' ) ), 'edits' => 0, 'created_at' => '2026-12-09 20:00:00', 'updated_at' => '2026-12-09 20:00:00', 'id' => 1, 'edit_key' => $ek1 ), 'x|0|0|y' => array( 'survey' => 'anonima', 'respondent_id' => 0, 'prueba' => 0, 'answers' => json_encode( $A ), 'edits' => 0, 'created_at' => '2026-12-09 21:00:00', 'updated_at' => '2026-12-09 21:00:00', 'id' => 2, 'edit_key' => 'y' ) );
+update_option( 'cvd_survey_db', '2' );
+$rowsA = CVD_Survey::rows( 'anonima', false );
+$stA = CVD_Survey::stats( $ANON, array_map( static fn( $r ) => $r['answers'], $rowsA ) );
+ok( 2 === count( $rowsA ) && 2 === $stA['q1_1']['n'] && array( 'Ana' ) === $stA['q1_0']['textos'], 'estadísticas con filas anónimas y nombre opcional' );
+$m2 = new ReflectionMethod( 'CVD_Survey', 'form' ); $m2->setAccessible( true );
+$h2 = $m2->invoke( null, 'anonima', $ANON, '', '' );
+ok( false !== strpos( $h2, 'id="start"' ) && false === strpos( $h2, 'id="uid"' ) && false === strpos( $h2, 'id="pin"' ), 'formulario anónimo: sin lista de nombres ni cifras' );
+ok( false !== strpos( $h2, '"anon":true' ), 'config anon en el formulario' );
 
 echo "\n$count comprobaciones, $fails fallos\n";
 exit( $fails ? 1 : 0 );

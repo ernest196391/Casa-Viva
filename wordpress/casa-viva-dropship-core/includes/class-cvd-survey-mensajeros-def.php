@@ -58,14 +58,17 @@ final class CVD_Survey_Mensajeros_Def {
 			'slug' => self::SLUG,
 			'path' => 'encuesta-mensajeros',
 			'version' => self::VERSION,
+			'anonymous' => true, // 9-dic (Ernesto t97u): abierta a cualquiera, sin nombre ni código. Quitar esta línea vuelve al modo con identificación (lista + 4 cifras / enlace personal).
+			'optional_ids' => array( 'q1_0' ), // preguntas que no cuentan como «contestó algo»
 			'title' => 'Las reglas de Pa\'llá las ponemos entre todos',
 			'intro' => 'Vamos a repartir las carreras solo por la app Pa\'llá y el grupo quedará para avisos. Ernesto no quiere poner las reglas solo: las ponen ustedes. Son unas 35 preguntas de marcar, como 5 minutos. No hay respuestas buenas ni malas.',
-			'thanks' => '¡Gracias! 💛 Cuando contesten todos, Ernesto lee los resultados y hacemos las reglas con lo que ustedes dijeron. Si quieres cambiar algo, vuelve a abrir este enlace.',
+			'thanks' => '¡Gracias! 💛 Cuando contesten todos, Ernesto lee los resultados y hacemos las reglas con lo que ustedes dijeron. Si quieres cambiar algo, vuelve a abrir este enlace desde este teléfono.',
 			'closed_text' => 'La encuesta de mensajeros todavía no está abierta. Vuelve a abrir este enlace cuando Ernesto avise en el grupo.',
 			'roster' => array( __CLASS__, 'roster' ),
 			'verify' => array( __CLASS__, 'verify' ),
 			'sections' => array(
 				array( 'id' => 's1', 'title' => '1. Sobre ti y la app', 'intro' => 'Para entender cómo trabajas hoy.', 'questions' => array(
+					array( 'id' => 'q1_0', 'type' => 'text', 'short' => true, 'label' => 'Tu nombre (solo si quieres; puedes dejarlo vacío)', 'placeholder' => 'Opcional' ),
 					array( 'id' => 'q1_1', 'type' => 'single', 'label' => '¿Cuántos días a la semana haces carreras?', 'required' => true, 'options' => array( $o( 'd12', '1 o 2 días' ), $o( 'd34', '3 o 4 días' ), $o( 'd56', '5 o 6 días' ), $o( 'd7', 'Todos los días' ) ) ),
 					array( 'id' => 'q1_2', 'type' => 'single', 'label' => '¿Cuánto usas hoy la app Pa\'llá?', 'options' => array( $o( 'todo', 'Todos los días' ), $o( 'aveces', 'A veces' ), $o( 'poco', 'Casi no la uso' ), $o( 'no', 'No la tengo instalada' ) ) ),
 					array( 'id' => 'q1_3', 'type' => 'single', 'label' => '¿Cómo te va con la app en tu teléfono?', 'options' => array( $o( 'bien', 'Va bien' ), $o( 'lenta', 'A veces va lenta o se traba' ), $o( 'datos', 'Me gastan muchos datos' ), $o( 'nopuedo', 'No puedo instalarla o abrirla' ) ) ),

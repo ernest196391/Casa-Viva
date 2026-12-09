@@ -18,12 +18,18 @@ defined( 'ABSPATH' ) || exit;
  *   anónima), campo trampa, límites por IP (hash con sal del día; no se guarda la IP) y bloqueo tras 5 fallos por persona.
  * - Resultados: wp-admin → Casa Viva → «Encuesta mensajeros» (solo manage_options): avance (contestaron / total aprobados),
  *   quién falta, conteo y % por pregunta, textos sin nombre, CSV sin nombres. Abrir/cerrar, excluir gente y cambiar la ruta.
+ * - Modo anónimo (definición con 'anonymous' => true; el de mensajeros desde el 9-dic, pedido de Ernesto t97u): cualquiera abre el
+ *   enlace y contesta, sin lista de nombres, sin cifras, sin enlaces personales. Cada envío es una fila NUEVA (respondent_id 0). El navegador
+ *   guarda una clave al azar (solo su hash va a la base) para poder «cambiar mi respuesta» o «enviar otra». Antispam: campo trampa + límite
+ *   holgado por IP (la operadora cubana comparte IP entre mucha gente: nunca 1 por IP).
  * - Nace CERRADA. Con ?prueba=<clave> se puede contestar aunque esté cerrada: la fila queda prueba=1 y no cuenta.
  */
 final class CVD_Survey {
 	private const OPT_DB = 'cvd_survey_db';
-	private const DB_VERSION = '1';
+	private const DB_VERSION = '2';
 	public const TOKEN_DAYS = 14;
+	/** Envíos por IP y hora en modo anónimo. Holgado a propósito: ETECSA comparte IP entre muchísima gente. */
+	public const ANON_POR_HORA = 60;
 	public const MAX_TEXT = 600;
 	public const MAX_OTRA = 120;
 	private const FALLOS_MAX = 5;
@@ -45,10 +51,14 @@ final class CVD_Survey {
 		if ( get_option( self::OPT_DB ) === self::DB_VERSION ) { return; }
 		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		// v1 → v2: el índice único (encuesta, persona, prueba) bloqueaba las filas anónimas (persona 0). Pasa a incluir edit_key.
+		$old = $wpdb->get_var( "SHOW INDEX FROM " . self::table() . " WHERE Key_name = 'uniq_resp'" ); // phpcs:ignore WordPress.DB.PreparedSQL
+		if ( $old ) { $wpdb->query( 'ALTER TABLE ' . self::table() . ' DROP INDEX uniq_resp' ); } // phpcs:ignore WordPress.DB.PreparedSQL
 		dbDelta( 'CREATE TABLE ' . self::table() . " (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			survey varchar(40) NOT NULL,
 			respondent_id bigint(20) unsigned NOT NULL,
+			edit_key varchar(64) NOT NULL DEFAULT '',
 			prueba tinyint(1) NOT NULL DEFAULT 0,
 			version varchar(16) NOT NULL DEFAULT '',
 			answers longtext NULL,
@@ -56,7 +66,7 @@ final class CVD_Survey {
 			created_at datetime NOT NULL,
 			updated_at datetime NOT NULL,
 			PRIMARY KEY  (id),
-			UNIQUE KEY uniq_resp (survey,respondent_id,prueba),
+			UNIQUE KEY uniq_resp2 (survey,respondent_id,prueba,edit_key),
 			KEY survey (survey)
 		) {$wpdb->get_charset_collate()};" );
 		update_option( self::OPT_DB, self::DB_VERSION, false );
@@ -298,27 +308,35 @@ final class CVD_Survey {
 		return $out;
 	}
 
-	public static function existing( string $slug, int $uid, bool $prueba ): ?array {
+	public static function existing( string $slug, int $uid, bool $prueba, string $ek = '' ): ?array {
 		global $wpdb;
-		$r = $wpdb->get_row( $wpdb->prepare( 'SELECT answers, updated_at FROM ' . self::table() . ' WHERE survey=%s AND respondent_id=%d AND prueba=%d', $slug, $uid, $prueba ? 1 : 0 ), ARRAY_A );
+		$r = $wpdb->get_row( $wpdb->prepare( 'SELECT answers, updated_at FROM ' . self::table() . ' WHERE survey=%s AND respondent_id=%d AND prueba=%d AND edit_key=%s', $slug, $uid, $prueba ? 1 : 0, $ek ), ARRAY_A );
 		if ( ! $r ) { return null; }
 		$d = json_decode( (string) $r['answers'], true );
 		return array( 'answers' => is_array( $d ) ? $d : array(), 'updated_at' => (string) $r['updated_at'] );
 	}
 
-	/** Guarda o actualiza LA respuesta de esa persona. @return string 'nueva' | 'editada' | 'error' */
-	public static function upsert( string $slug, int $uid, array $answers, bool $prueba, string $version ): string {
+	/** Hash de la clave que el navegador guarda para poder editar su respuesta anónima (la clave en claro nunca se guarda). '' si no es válida. */
+	public static function ek_hash( string $ek ): string {
+		return preg_match( '/^[a-f0-9]{32}$/', $ek ) ? self::sig( 'ek|' . $ek ) : '';
+	}
+
+	/**
+	 * Guarda o actualiza una respuesta. Con persona (uid>0, $ek vacío): una fila por persona. Anónima (uid 0): una fila por clave del navegador.
+	 * @return string 'nueva' | 'editada' | 'error'
+	 */
+	public static function upsert( string $slug, int $uid, array $answers, bool $prueba, string $version, string $ek = '' ): string {
 		global $wpdb;
 		$now = gmdate( 'Y-m-d H:i:s' );
 		$json = wp_json_encode( (object) $answers, JSON_UNESCAPED_UNICODE );
-		$prev = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . self::table() . ' WHERE survey=%s AND respondent_id=%d AND prueba=%d', $slug, $uid, $prueba ? 1 : 0 ) );
+		$prev = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . self::table() . ' WHERE survey=%s AND respondent_id=%d AND prueba=%d AND edit_key=%s', $slug, $uid, $prueba ? 1 : 0, $ek ) );
 		if ( $prev ) {
 			$ok = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table() . ' SET answers=%s, version=%s, edits=edits+1, updated_at=%s WHERE id=%d', $json, $version, $now, (int) $prev ) );
 			return false === $ok ? 'error' : 'editada';
 		}
-		$ok = $wpdb->insert( self::table(), array( 'survey' => $slug, 'respondent_id' => $uid, 'prueba' => $prueba ? 1 : 0, 'version' => $version, 'answers' => $json, 'edits' => 0, 'created_at' => $now, 'updated_at' => $now ), array( '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%s' ) );
+		$ok = $wpdb->insert( self::table(), array( 'survey' => $slug, 'respondent_id' => $uid, 'edit_key' => $ek, 'prueba' => $prueba ? 1 : 0, 'version' => $version, 'answers' => $json, 'edits' => 0, 'created_at' => $now, 'updated_at' => $now ), array( '%s', '%d', '%s', '%d', '%s', '%s', '%d', '%s', '%s' ) );
 		if ( ! $ok ) { // carrera: otra petición la creó entre el SELECT y el INSERT → el índice único lo impide; se actualiza esa
-			$ok = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table() . ' SET answers=%s, version=%s, edits=edits+1, updated_at=%s WHERE survey=%s AND respondent_id=%d AND prueba=%d', $json, $version, $now, $slug, $uid, $prueba ? 1 : 0 ) );
+			$ok = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table() . ' SET answers=%s, version=%s, edits=edits+1, updated_at=%s WHERE survey=%s AND respondent_id=%d AND prueba=%d AND edit_key=%s', $json, $version, $now, $slug, $uid, $prueba ? 1 : 0, $ek ) );
 			return $ok ? 'editada' : 'error';
 		}
 		return 'nueva';
@@ -361,6 +379,7 @@ final class CVD_Survey {
 	private static function handle_post( string $slug, array $def, array $post, bool $prueba ): array {
 		if ( '' !== trim( (string) ( $post['web'] ?? '' ) ) ) { return array( 'ok' => true ); } // campo trampa
 		$act = sanitize_key( (string) ( $post['act'] ?? '' ) );
+		if ( ! empty( $def['anonymous'] ) ) { return self::handle_anon( $slug, $def, $post, $prueba, $act ); }
 		$msg_busy = 'Hay mucha gente entrando. Espera un minuto y toca otra vez.';
 		if ( 'ident' === $act ) {
 			if ( ! self::ip_ok( 'ident', 120 ) ) { return array( 'ok' => false, 'msg' => $msg_busy, 'code' => 429 ); }
@@ -411,6 +430,26 @@ final class CVD_Survey {
 		return array( 'ok' => false, 'msg' => 'Pedido no válido.', 'code' => 400 );
 	}
 
+	/** Modo anónimo: sin identidad. 'load' devuelve la respuesta de esa clave del navegador (para cambiarla); 'save' inserta fila nueva o actualiza la de la clave. */
+	private static function handle_anon( string $slug, array $def, array $post, bool $prueba, string $act ): array {
+		$ek = self::ek_hash( sanitize_text_field( (string) ( $post['ek'] ?? '' ) ) );
+		if ( 'load' === $act ) {
+			if ( '' === $ek ) { return array( 'ok' => true, 'answered' => false, 'answers' => new stdClass(), 'open' => self::is_open( $slug ) || $prueba ); }
+			$ex = self::existing( $slug, 0, $prueba, $ek );
+			return array( 'ok' => true, 'answered' => (bool) $ex, 'answers' => $ex ? $ex['answers'] : new stdClass(), 'open' => self::is_open( $slug ) || $prueba );
+		}
+		if ( 'save' !== $act ) { return array( 'ok' => false, 'msg' => 'Pedido no válido.', 'code' => 400 ); }
+		if ( ! self::is_open( $slug ) && ! $prueba ) { return array( 'ok' => false, 'msg' => 'La encuesta ya está cerrada.', 'code' => 403 ); }
+		if ( '' === $ek ) { return array( 'ok' => false, 'msg' => 'Recarga la página y vuelve a intentarlo.', 'code' => 400 ); }
+		if ( ! self::ip_ok( 'save', self::ANON_POR_HORA, 3600 ) ) { return array( 'ok' => false, 'msg' => 'Hay mucha gente enviando desde tu conexión. Espera unos minutos y toca otra vez; tus respuestas siguen guardadas en el teléfono.', 'code' => 429 ); }
+		[ $ans, $missing ] = self::sanitize( $def, is_array( $post['r'] ?? null ) ? $post['r'] : array() );
+		if ( $missing ) { return array( 'ok' => false, 'msg' => 'Falta contestar una pregunta marcada con *.', 'code' => 400, 'missing' => $missing ); }
+		if ( count( array_diff_key( $ans, array_flip( (array) ( $def['optional_ids'] ?? array() ) ) ) ) < 1 ) { return array( 'ok' => false, 'msg' => 'No marcaste ninguna respuesta.', 'code' => 400 ); }
+		$res = self::upsert( $slug, 0, $ans, $prueba, (string) ( $def['version'] ?? '1' ), $ek );
+		if ( 'error' === $res ) { return array( 'ok' => false, 'msg' => 'No se pudo guardar. Prueba otra vez en un momento.', 'code' => 500 ); }
+		return array( 'ok' => true, 'estado' => $res, 'msg' => (string) ( $def['thanks'] ?? 'Gracias.' ) );
+	}
+
 	private static function opt_html( string $type, string $name, string $value, string $label, bool $text, string $id ): string {
 		$h = '<label class="opt"><input type="' . $type . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '"><span>' . esc_html( $label ) . '</span></label>';
 		if ( $text ) { $h .= '<input class="otra" type="text" name="r[' . esc_attr( $id ) . '_txt]" maxlength="' . self::MAX_OTRA . '" placeholder="Escribe cuál" aria-label="' . esc_attr( $label ) . '">'; }
@@ -423,7 +462,9 @@ final class CVD_Survey {
 		$hint = (string) ( $q['hint'] ?? '' );
 		if ( 'multi' === $q['type'] ) { $hint = ! empty( $q['max'] ) ? 'Marca hasta ' . (int) $q['max'] . '.' : 'Puedes marcar varias.'; }
 		if ( '' !== $hint ) { $h .= '<p class="hint">' . esc_html( $hint ) . '</p>'; }
-		if ( 'text' === $q['type'] ) {
+		if ( 'text' === $q['type'] && ! empty( $q['short'] ) ) {
+			$h .= '<input type="text" name="r[' . esc_attr( $id ) . ']" maxlength="' . self::MAX_OTRA . '" placeholder="' . esc_attr( (string) ( $q['placeholder'] ?? '' ) ) . '" autocomplete="off">';
+		} elseif ( 'text' === $q['type'] ) {
 			$h .= '<textarea name="r[' . esc_attr( $id ) . ']" rows="3" maxlength="' . self::MAX_TEXT . '" placeholder="' . esc_attr( (string) ( $q['placeholder'] ?? 'Escribe aquí (si quieres)' ) ) . '"></textarea>';
 		} else {
 			$h .= '<div class="opts">';
@@ -441,13 +482,21 @@ final class CVD_Survey {
 		foreach ( $names as $id => $n ) { $sel .= '<option value="' . (int) $id . '">' . esc_html( $n ) . '</option>'; }
 		$secs = (array) $def['sections'];
 		$total = count( $secs );
+		$anon = ! empty( $def['anonymous'] );
 		$h = '<form id="f" novalidate autocomplete="off"><input type="text" name="web" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0">';
+		if ( $anon ) {
+			$h .= '<section class="sec" data-i="0"><h1>' . esc_html( $def['title'] ) . '</h1><p class="lead">' . esc_html( (string) ( $def['intro'] ?? '' ) ) . '</p>'
+				. '<div class="card"><p><b>Es anónima y abierta.</b> No hace falta registrarte, ni código, ni poner tu nombre. Solo toca «Empezar», marca y envía.</p>'
+				. '<div id="again" hidden><p id="ag1"></p><button type="button" class="btn" id="edit">Cambiar mi respuesta</button><button type="button" class="btn ghost" id="new">Enviar otra respuesta nueva</button></div>'
+				. '<button type="button" class="btn" id="start">Empezar →</button></div></section>';
+		} else {
 		$h .= '<section class="sec" data-i="0" data-ident="1"><h1>' . esc_html( $def['title'] ) . '</h1><p class="lead">' . esc_html( (string) ( $def['intro'] ?? '' ) ) . '</p>'
 			. '<div class="card" id="idc"><label class="lb" for="uid">¿Quién eres?</label><select id="uid" name="uid">' . $sel . '</select>'
 			. '<label class="lb" for="pin">Las 4 últimas cifras de tu móvil</label><input id="pin" name="pin" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000">'
 			. '<p class="hint">Solo sirve para saber que eres tú y que cuentes una sola vez. No mostramos ni guardamos tu número aquí.</p>'
 			. '<button type="button" class="btn" id="go">Entrar</button><p class="err" id="e0" role="alert"></p></div>'
 			. '<div class="card" id="hi" hidden><p id="hi1"></p><button type="button" class="btn" id="go2">Seguir →</button></div></section>';
+		}
 		foreach ( $secs as $i => $s ) {
 			$h .= '<section class="sec" data-i="' . ( $i + 1 ) . '" hidden><h2>' . esc_html( $s['title'] ) . '</h2>';
 			if ( ! empty( $s['intro'] ) ) { $h .= '<p class="lead">' . esc_html( $s['intro'] ) . '</p>'; }
@@ -456,8 +505,8 @@ final class CVD_Survey {
 			$h .= ( $i + 1 === $total ) ? '<button type="button" class="btn send">Enviar mis respuestas</button>' : '<button type="button" class="btn next">Seguir →</button>';
 			$h .= '</div></section>';
 		}
-		$h .= '<section class="sec" data-i="' . ( $total + 1 ) . '" hidden><div class="card done"><h1>¡Recibido!</h1><p id="ty">' . esc_html( (string) ( $def['thanks'] ?? 'Gracias.' ) ) . '</p><p class="hint">Si quieres cambiar algo, vuelve a abrir este mismo enlace mientras la encuesta siga abierta.</p></div></section></form>';
-		$cfg = array( 'slug' => $slug, 'total' => $total, 'k' => $k, 'prueba' => $prueba_key, 'ls' => 'cvsv_' . $slug );
+		$h .= '<section class="sec" data-i="' . ( $total + 1 ) . '" hidden><div class="card done"><h1>¡Recibido!</h1><p id="ty">' . esc_html( (string) ( $def['thanks'] ?? 'Gracias.' ) ) . '</p><p class="hint">' . ( $anon ? 'Si quieres cambiar algo, vuelve a abrir este mismo enlace desde este teléfono mientras la encuesta siga abierta.' : 'Si quieres cambiar algo, vuelve a abrir este mismo enlace mientras la encuesta siga abierta.' ) . '</p></div></section></form>';
+		$cfg = array( 'anon' => $anon, 'slug' => $slug, 'total' => $total, 'k' => $k, 'prueba' => $prueba_key, 'ls' => 'cvsv_' . $slug );
 		return $h . '<script>var CVSV=' . wp_json_encode( $cfg ) . ';</script>'; // phpcs:ignore
 	}
 
@@ -507,11 +556,18 @@ function who(r,fromSaved){T=r.token;p('t',T);document.getElementById('idc').hidd
  document.getElementById('hi1').textContent=m;if(!r.answered){try{var d=JSON.parse(g('d')||'{}');fill(d)}catch(e){}}
  if(C.k){try{history.replaceState(null,'',location.pathname+(C.prueba?'?prueba='+encodeURIComponent(C.prueba):''))}catch(e){}}}
 function ident(extra,e0,btn){if(btn)btn.disabled=true;err(e0,'');post(enc(extra),function(r){if(btn)btn.disabled=false;if(r.ok){who(r)}else{if(extra.t){p('t','')}else{err(e0,r.msg)}}})}
-document.getElementById('go').onclick=function(){var u=document.getElementById('uid').value,pin=document.getElementById('pin').value.replace(/\D/g,''),e=document.getElementById('e0');if(!u){err(e,'Elige tu nombre de la lista.');return}if(pin.length!==4){err(e,'Escribe las 4 últimas cifras de tu móvil.');return}ident({act:'ident',uid:u,pin:pin,web:F.elements.web.value},e,this)};
+function identInit(){document.getElementById('go').onclick=function(){var u=document.getElementById('uid').value,pin=document.getElementById('pin').value.replace(/\D/g,''),e=document.getElementById('e0');if(!u){err(e,'Elige tu nombre de la lista.');return}if(pin.length!==4){err(e,'Escribe las 4 últimas cifras de tu móvil.');return}ident({act:'ident',uid:u,pin:pin,web:F.elements.web.value},e,this)};
 document.getElementById('go2').onclick=function(){show(1)};
-if(C.k){ident({act:'ident',k:C.k,web:''},document.getElementById('e0'))}else if(g('t')){ident({act:'ident',t:g('t'),web:''},document.getElementById('e0'))}
+if(C.k){ident({act:'ident',k:C.k,web:''},document.getElementById('e0'))}else if(g('t')){ident({act:'ident',t:g('t'),web:''},document.getElementById('e0'))}}
+var EK=g('ek');function rnd(){var a='',h='0123456789abcdef',v;try{v=new Uint8Array(16);(window.crypto||window.msCrypto).getRandomValues(v);for(var i=0;i<16;i++)a+=('0'+v[i].toString(16)).slice(-2)}catch(e){a='';for(var j=0;j<32;j++)a+=h.charAt(Math.floor(Math.random()*16))}return a}
+function anonInit(){var st=document.getElementById('start'),ag=document.getElementById('again');
+ st.onclick=function(){try{fill(JSON.parse(g('d')||'{}'))}catch(e){}show(1)};
+ if(EK&&g('done')){st.hidden=true;ag.hidden=false;document.getElementById('ag1').textContent='Ya enviaste tu respuesta ('+g('done')+'). Puedes cambiarla o mandar otra.'}
+ document.getElementById('edit').onclick=function(){var b=this;b.disabled=true;post(enc({act:'load',ek:EK,web:''}),function(r){b.disabled=false;if(r.ok&&r.answered){fill(flat(r.answers||{}))}show(1)})};
+ document.getElementById('new').onclick=function(){EK='';p('ek','');p('done','');p('d','');F.reset();show(1)}}
+if(C.anon){anonInit()}else{identInit()}
 F.addEventListener('change',draft);F.addEventListener('input',function(e){if(e.target.tagName==='TEXTAREA'||e.target.type==='text')draft()});
-function okSec(s){var bad=null,qs=s.querySelectorAll('fieldset.q');for(var i=0;i<qs.length;i++){var q=qs[i];q.className='q';var t=q.getAttribute('data-type'),has=false;if(t==='text'){has=q.querySelector('textarea').value.replace(/\s/g,'')!==''}else{has=!!q.querySelector('input:checked')}
+function okSec(s){var bad=null,qs=s.querySelectorAll('fieldset.q');for(var i=0;i<qs.length;i++){var q=qs[i];q.className='q';var t=q.getAttribute('data-type'),has=false;if(t==='text'){has=(q.querySelector('textarea')||q.querySelector('input')).value.replace(/\s/g,'')!==''}else{has=!!q.querySelector('input:checked')}
  var mx=+q.getAttribute('data-max');if(mx&&q.querySelectorAll('input:checked').length>mx){q.className='q bad';bad=bad||q;s.querySelector('.err').textContent='Marca máximo '+mx+' en la pregunta señalada.';continue}
  if(q.getAttribute('data-req')&&!has){q.className='q bad';bad=bad||q}}
  if(bad){if(!s.querySelector('.err').textContent||s.querySelector('.err').textContent.indexOf('máximo')<0)s.querySelector('.err').textContent='Falta contestar la pregunta marcada con *.';bad.scrollIntoView();return false}s.querySelector('.err').textContent='';return true}
@@ -519,7 +575,8 @@ F.addEventListener('click',function(e){var t=e.target,s=t.closest?t.closest('.se
  if(t.className.indexOf('next')>-1){if(okSec(s))show(cur+1)}
  else if(t.className.indexOf('back')>-1){show(cur-1)}
  else if(t.className.indexOf('send')>-1){if(!okSec(s))return;t.disabled=true;var er=s.querySelector('.err');er.textContent='Enviando…';
-  post(body({act:'save',t:T}),function(r){t.disabled=false;if(r.ok){er.textContent='';p('d','');if(r.msg)document.getElementById('ty').textContent=r.msg;show(S.length-1)}else{er.textContent=r.msg||'No se pudo enviar.';if(r.relogin){p('t','');T='';document.getElementById('idc').hidden=false;document.getElementById('hi').hidden=true;show(0)}}})}});
+  if(C.anon&&!EK){EK=rnd()}
+  post(body(C.anon?{act:'save',ek:EK}:{act:'save',t:T}),function(r){t.disabled=false;if(r.ok){er.textContent='';p('d','');if(C.anon){p('ek',EK);var dt=new Date();p('done',dt.getDate()+'/'+(dt.getMonth()+1)+'/'+dt.getFullYear())}if(r.msg)document.getElementById('ty').textContent=r.msg;show(S.length-1)}else{er.textContent=r.msg||'No se pudo enviar.';if(r.relogin&&!C.anon){p('t','');T='';document.getElementById('idc').hidden=false;document.getElementById('hi').hidden=true;show(0)}}})}});
 show(0);
 })();
 JS;
@@ -597,7 +654,8 @@ JS;
 		$all = self::roster( $slug, true );
 		$names = self::display_names( $all );
 		$rows = self::rows( $slug );
-		$valid = array_values( array_filter( $rows, static fn( array $r ): bool => isset( $roster[ $r['uid'] ] ) ) );
+		$anon = ! empty( $def['anonymous'] );
+		$valid = $anon ? $rows : array_values( array_filter( $rows, static fn( array $r ): bool => isset( $roster[ $r['uid'] ] ) ) );
 		$total = count( $roster );
 		$done = count( $valid );
 		$pct = $total > 0 ? round( 100 * $done / $total, 1 ) : 0.0;
@@ -610,7 +668,15 @@ JS;
 		if ( '' !== $msg ) { echo '<div class="notice notice-success"><p>' . esc_html( 0 === strpos( $msg, 'borradas-' ) ? 'Respuestas de prueba borradas: ' . substr( $msg, 9 ) : ( 'ruta-no' === $msg ? 'Esa ruta no es válida o ya la usa otra página.' : 'Hecho: ' . $msg ) ) . '</p></div>'; }
 		echo '<div class="cs-card"><p>Estado: <b>' . ( $open ? 'ABIERTA' : 'CERRADA' ) . '</b> · Enlace para los mensajeros: <code>' . esc_html( self::url( $slug ) ) . '</code></p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline">' . $nonce . '<input type="hidden" name="action" value="cvd_survey_admin"><input type="hidden" name="survey" value="' . esc_attr( $slug ) . '"><input type="hidden" name="do" value="' . ( $open ? 'cerrar' : 'abrir' ) . '"><button class="button button-primary">' . ( $open ? 'Cerrar la encuesta' : 'Abrir la encuesta' ) . '</button></form> '; // phpcs:ignore
-		echo '<a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=cvd_survey_csv&s=' . rawurlencode( $slug ) ), 'cvd_survey_csv' ) ) . '">Descargar CSV (sin nombres)</a></div>'; // phpcs:ignore
+		echo '<a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=cvd_survey_csv&s=' . rawurlencode( $slug ) ), 'cvd_survey_csv' ) ) . '">Descargar CSV' . ( $anon ? '' : ' (sin nombres)' ) . '</a></div>'; // phpcs:ignore
+		if ( $anon ) {
+			$hoy = array();
+			foreach ( $rows as $r ) { $d = substr( $r['created_at'], 0, 10 ); $hoy[ $d ] = ( $hoy[ $d ] ?? 0 ) + 1; }
+			ksort( $hoy );
+			echo '<div class="cs-card"><h2>Avance</h2><p class="cs-big">' . (int) $done . ' respuestas</p><p class="description">Encuesta abierta y anónima: no se sabe quién contestó. Referencia: hay ' . (int) $total . ' mensajeros aprobados (no es un tope: cualquiera puede contestar, y alguien puede mandar más de una).</p>';
+			if ( $hoy ) { echo '<p>Por día: '; $p = array(); foreach ( $hoy as $d => $n ) { $p[] = esc_html( $d ) . ': <b>' . (int) $n . '</b>'; } echo implode( ' · ', $p ) . '</p>'; } // phpcs:ignore
+			echo '</div>';
+		} else {
 		echo '<div class="cs-card"><h2>Avance</h2><p class="cs-big">' . (int) $done . ' de ' . (int) $total . ' mensajeros aprobados (' . esc_html( number_format_i18n( $pct, 1 ) ) . ' %)</p>' . self::bar( (float) $pct, 'Han contestado', $done ); // phpcs:ignore
 		$resp_ids = array_map( static fn( array $r ): int => $r['uid'], $valid );
 		$falta = array();
@@ -620,10 +686,12 @@ JS;
 		echo '<div class="cs-card"><h2>Quién cuenta como mensajero</h2><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . $nonce . '<input type="hidden" name="action" value="cvd_survey_admin"><input type="hidden" name="survey" value="' . esc_attr( $slug ) . '"><input type="hidden" name="do" value="excluir"><p class="description">Marca a quien NO debe contar (pruebas, tienda, gente que ya no reparte). Solo hay mensajeros aprobados en la lista.</p><div style="columns:2">'; // phpcs:ignore
 		foreach ( $all as $id => $p ) { echo '<label style="display:block"><input type="checkbox" name="excl[]" value="' . (int) $id . '"' . ( $p['excl'] ? ' checked' : '' ) . '> ' . esc_html( $names[ $id ] ) . '</label>'; }
 		echo '</div><p><button class="button">Guardar lista</button></p></form></div>';
-		echo '<div class="cs-card"><h2>Enlace de la encuesta y enlaces personales</h2><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . $nonce . '<input type="hidden" name="action" value="cvd_survey_admin"><input type="hidden" name="survey" value="' . esc_attr( $slug ) . '"><input type="hidden" name="do" value="ruta"><p>Ruta pública: ' . esc_html( home_url( '/' ) ) . '<input type="text" name="ruta" value="' . esc_attr( self::path( $slug ) ) . '" class="regular-text"> <button class="button">Cambiar ruta</button></p></form>'; // phpcs:ignore
-		echo '<details><summary>Enlaces personales (entran sin pedir las 4 cifras; dalos solo a cada persona)</summary><ul>';
+		echo '<div class="cs-card"><details><summary>Enlaces personales (entran sin pedir las 4 cifras; dalos solo a cada persona)</summary><ul>';
 		foreach ( $roster as $id => $p ) { echo '<li>' . esc_html( $names[ $id ] ) . ': <code>' . esc_html( self::url( $slug, array( 'k' => self::link_key( $slug, $id ) ) ) ) . '</code></li>'; }
-		echo '</ul></details><p class="description">Prueba: abre el enlace con <code>?prueba=…</code> (clave en la opción cvd_survey_' . esc_html( $slug ) . '_clave_prueba). Esas respuestas no cuentan.</p></div>';
+		echo '</ul></details></div>';
+		}
+		echo '<div class="cs-card"><h2>Enlace público</h2><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . $nonce . '<input type="hidden" name="action" value="cvd_survey_admin"><input type="hidden" name="survey" value="' . esc_attr( $slug ) . '"><input type="hidden" name="do" value="ruta"><p>Ruta pública: ' . esc_html( home_url( '/' ) ) . '<input type="text" name="ruta" value="' . esc_attr( self::path( $slug ) ) . '" class="regular-text"> <button class="button">Cambiar ruta</button></p></form><p class="description">Prueba: abre el enlace con <code>?prueba=…</code> (clave en la opción cvd_survey_' . esc_html( $slug ) . '_clave_prueba). Esas respuestas no cuentan.</p></div>'; // phpcs:ignore
+
 		$cur = '';
 		foreach ( $st as $q ) {
 			if ( $q['section'] !== $cur ) { $cur = $q['section']; echo '<h2 class="cs-sec">' . esc_html( $q['section_title'] ) . '</h2>'; }
