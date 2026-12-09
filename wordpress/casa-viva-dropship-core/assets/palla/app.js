@@ -290,7 +290,7 @@
 			}
 			if (out === 'pending') {
 				stopNotYet(id);
-				var closes = Math.max(0, Math.min(60, parseInt(d.closesIn, 10) || 0));
+				var closes = d.closesIn == null ? 10 : Math.max(0, Math.min(60, parseInt(d.closesIn, 10) || 0));
 				var p = state.pending;
 				if (!p || String(p.id) !== String(id)) { stopPending(); p = state.pending = { id: id, number: number, offer: kept, since: Date.now(), timer: 0, tick: 0, net: 0 }; }
 				clearTimeout(p.timer);
@@ -682,7 +682,7 @@
 	function cojoButton(o, i, busy) {
 		var p = state.pending && String(state.pending.id) === String(o.id) ? state.pending : null;
 		var label = p ? pendingText(p) : ((state.notYet && String(state.notYet.id) === String(o.id)) ? 'Sale en unos segundos…' : (busy ? 'Cogiéndola…' : 'La cojo'));
-		return '<button type="button" class="pl-btn pl-btn--block ' + (i === 0 ? 'pl-btn--primary' : 'pl-btn--secondary') + (busy ? ' pl-btn--busy' : '') + '" data-act="cojo" data-id="' + o.id + '"' + (p ? ' disabled aria-live="polite"' : '') + '>' + esc(label) + '</button>';
+		return '<button type="button" class="pl-btn pl-btn--block ' + (i === 0 ? 'pl-btn--primary' : 'pl-btn--secondary') + (busy ? ' pl-btn--busy' : '') + '" data-act="cojo" data-id="' + o.id + '"' + (p ? ' aria-live="polite"' : '') + '>' + esc(label) + '</button>';
 	}
 	function screenCarreras() {
 		var h = state.hoy, yo = h.yo || {};
