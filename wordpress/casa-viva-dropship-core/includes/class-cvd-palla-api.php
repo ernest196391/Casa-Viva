@@ -819,6 +819,16 @@ final class CVD_Palla_Api {
 		);
 		$out = array( 'result' => $code, 'number' => $number, 'message' => $messages[ $code ] ?? $messages['taken'] );
 		if ( in_array( $code, array( 'won', 'yours' ), true ) ) { $out['carrera'] = self::card( wc_get_order( $order->get_id() ), $me ); }
+		// 9-dic: si la cogió otro, su nombre de pila para «Ya la cogió X» (si no hay nombre, la app dice «La cogió otro mensajero»).
+		if ( ! in_array( $code, array( 'won', 'yours' ), true ) ) {
+			$fresh = wc_get_order( $order->get_id() );
+			$owner = $fresh instanceof WC_Order ? absint( $fresh->get_meta( '_cvd_messenger_user_id', true ) ) : 0;
+			$u = $owner && $owner !== (int) $me->ID ? get_userdata( $owner ) : null;
+			if ( $u ) {
+				$first = trim( explode( ' ', trim( (string) $u->display_name ) )[0] );
+				if ( '' !== $first ) { $out['messenger'] = $first; $out['message'] = '#' . $number . ' ya la cogió ' . $first . '.'; }
+			}
+		}
 		self::remember( $me->ID, $cid, $out );
 		return self::out( $out );
 	}

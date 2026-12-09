@@ -234,21 +234,65 @@
 		render();
 	}
 
-	function claim(id) {
+	// 9-dic: resultado de «La cojo». Un solo sitio para decidir qué se enseña, para añadir luego el estado «apuntado»
+	// (ventana de 10 s: cuenta atrás → «¡Es tuya!» / «La cogió otro mensajero») sin tocar el resto.
+	//   won      → es tuya (el servidor manda la carrera)
+	//   not_yet  → libre pero aún no salió al grupo (PR #356): esperar y reintentar solo
+	//   apuntado → (futuro) apuntado en la ventana de 10 s
+	//   taken    → la cogió otro
+	function claimOutcome(d) {
+		if (d && d.carrera) { return 'won'; }
+		var r = (d && d.result) || '';
+		if (r === 'not_yet') { return 'not_yet'; }
+		if (r === 'apuntado') { return 'apuntado'; }
+		return 'taken';
+	}
+	var NOT_YET_EVERY = 4000, NOT_YET_MAX = 180000; // reintento cada 4 s, como mucho 3 min (el respaldo del servidor)
+	function stopNotYet(id) {
+		var w = state.notYet; if (!w || (id != null && String(w.id) !== String(id))) { return; }
+		clearTimeout(w.timer); state.notYet = null;
+	}
+	function claim(id, auto) {
 		var offer = findOffer(id);
-		if (!offer || state.busy) { return; }
+		if (!auto && state.busy) { return; }
+		if (!auto) { stopNotYet(); }
+		if (!offer && !auto) { return; }
 		state.busy = 'cojo-' + id; render();
-		api('cojo', { order: offer.id, cid: newCid() }).then(function (res) {
+		api('cojo', { order: offer ? offer.id : id, cid: newCid() }).then(function (res) {
 			state.busy = '';
-			if (blockedFrom(res)) { render(); return; }
+			if (blockedFrom(res)) { stopNotYet(id); render(); return; }
 			state.offline = false;
-			var d = res.data;
-			if (d.carrera) { putCarrera(d.carrera); showToast(d.message); go('#carrera/' + d.carrera.id); return; }
-			state.hoy.ofertas = state.hoy.ofertas.filter(function (o) { return String(o.id) !== String(id); });
-			showToast(d.message || 'Ya la cogió otro.');
+			var d = res.data || {}, out = claimOutcome(d), number = d.number || (offer && offer.number) || '';
+			if (out === 'won') {
+				stopNotYet(id);
+				putCarrera(d.carrera); showToast(d.message); go('#carrera/' + d.carrera.id); return;
+			}
+			if (out === 'apuntado') {
+				// Futuro (ventana de 10 s): aquí irá la cuenta atrás en la tarjeta → «¡Es tuya!» / «La cogió otro mensajero».
+				// Todavía no existe en el servidor; si llegara, no se trata como error ni se quita de «Libres».
+				showToast('#' + number + ': apuntado. En unos segundos sabrás si es tuya.'); render(); return;
+			}
+			if (out === 'not_yet') {
+				// Se queda en «Libres» con «Sale en unos segundos…» y se reintenta sola (acotado).
+				var w = state.notYet;
+				if (!w || String(w.id) !== String(id)) { stopNotYet(); w = state.notYet = { id: id, since: Date.now(), timer: 0 }; }
+				if (Date.now() - w.since >= NOT_YET_MAX) { stopNotYet(id); showToast('#' + number + ' todavía no salió. Toca «La cojo» en un momento.'); render(); return; }
+				clearTimeout(w.timer);
+				w.timer = setTimeout(function () { claim(id, true); }, NOT_YET_EVERY);
+				if (!auto) { showToast('#' + number + ' sale en unos segundos.'); }
+				render(); return;
+			}
+			// taken
+			stopNotYet(id);
+			var who = String(d.messenger || '').trim().split(' ')[0];
+			state.hoy.ofertas = ((state.hoy && state.hoy.ofertas) || []).filter(function (o) { return String(o.id) !== String(id); });
+			showToast(who ? '#' + number + ': ya la cogió ' + who + '.' : '#' + number + ': la cogió otro mensajero.');
+			load(); // refresca «Libres»
 		}).catch(function () {
 			// Sin red no se pone en cola: otro mensajero puede cogerla antes.
+			stopNotYet(id);
 			state.busy = ''; state.offline = true;
+			if (auto) { showToast('Sin señal. Toca «La cojo» cuando vuelva.'); render(); return; }
 			go('#ayuda/oferta-' + id);
 		});
 	}
@@ -629,7 +673,7 @@
 			html += '<article class="pl-card"><div class="pl-row" style="align-items:center"><span class="pl-strong">#' + esc(o.number) + ' · ' + esc(o.zone) + '</span>' + (mine ? badge('success', 'Tu zona') : '') + '<span class="pl-num" style="font-weight:800;white-space:nowrap">' + esc(o.feeText) + '</span></div>'
 				+ '<div class="pl-muted">' + esc(o.when || 'lo antes posible') + ' · ' + esc(items) + '</div>'
 				+ '<div class="pl-muted">Cobras <span class="pl-strong">' + esc(o.collect) + '</span>' + (o.change ? ' · vuelto ' + esc(o.change) : '') + (o.assembly ? ' · 🔧 armar' : '') + (o.supplier ? ' · bajo pedido' : '') + '</div>'
-				+ '<button type="button" class="pl-btn pl-btn--block ' + (i === 0 ? 'pl-btn--primary' : 'pl-btn--secondary') + (busy ? ' pl-btn--busy' : '') + '" data-act="cojo" data-id="' + o.id + '">' + (busy ? 'Cogiéndola…' : 'La cojo') + '</button></article>';
+				+ '<button type="button" class="pl-btn pl-btn--block ' + (i === 0 ? 'pl-btn--primary' : 'pl-btn--secondary') + (busy ? ' pl-btn--busy' : '') + '" data-act="cojo" data-id="' + o.id + '">' + ((state.notYet && String(state.notYet.id) === String(o.id)) ? 'Sale en unos segundos…' : (busy ? 'Cogiéndola…' : 'La cojo')) + '</button></article>';
 		});
 		return html + '</main>' + nav('carreras');
 	}
