@@ -32,6 +32,9 @@ final class CVD_Bot_Bridge {
 		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/palla-announced', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'palla_announced' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/palla-eta-told', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'palla_eta_told' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/claim', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'claim' ), 'permission_callback' => $auth ) );
+		// 3.14.192 (Ernesto t95u, 9-dic): ventana de 10 s. El bot pide cerrarla y avisa cuando terminó (vale, ✅, reserva).
+		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/ventana', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'ventana' ), 'permission_callback' => $auth ) );
+		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/ventana-done', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'ventana_done' ), 'permission_callback' => $auth ) );
 		// Relevo (3.13.49): el mensajero asignado suelta la carrera antes de recogerla.
 		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/release', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'release' ), 'permission_callback' => $auth ) );
 		// 3.14.19: después de recogerlo, el paquete pasa a otro mensajero (lo entrega él y devuelve el dinero).
@@ -370,6 +373,8 @@ final class CVD_Bot_Bridge {
 		$offers = array();
 		foreach ( $orders as $order ) {
 			if ( absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; }
+			// 3.14.192: ventana vencida con candidatos → se decide ahora (ya no es oferta libre).
+			if ( class_exists( 'CVD_Ventana_Yo' ) && CVD_Ventana_Yo::enabled() && 'resolved' === ( CVD_Ventana_Yo::maybe_resolve( $order )['state'] ?? '' ) && absint( wc_get_order( $order->get_id() )->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; }
 			if ( '' !== CVD_Delivery::blocks_dispatch( $order ) ) { continue; } // 3.13.54/3.13.71: prueba, sin mensajería o no activo: nunca se anuncia en el grupo
 			// 3.14.160: pasa de un mensajero a otro (cadena): no se anuncia en el grupo (2 min de margen por si algo falla).
 			$handoff = (string) $order->get_meta( '_cvd_chain_handoff', true );
@@ -393,7 +398,8 @@ final class CVD_Bot_Bridge {
 			);
 		}
 		// Mensajeros aprobados y «Disponible»: el bot solo recuerda una carrera libre en el grupo si hay alguno.
-		return self::no_cache( array( 'offers' => $offers, 'availableMessengers' => count( CVD_Delivery::available_messengers() ) ) );
+		$ventanas = class_exists( 'CVD_Ventana_Yo' ) ? CVD_Ventana_Yo::pending_for_bot() : array(); // 3.14.192: resueltas que el bot aún no terminó
+		return self::no_cache( array( 'offers' => $offers, 'availableMessengers' => count( CVD_Delivery::available_messengers() ), 'ventanas' => $ventanas, 'ventanaSegundos' => class_exists( 'CVD_Ventana_Yo' ) ? CVD_Ventana_Yo::seconds() : 0 ) );
 	}
 
 	public static function announced( WP_REST_Request $request ) {
@@ -592,7 +598,31 @@ final class CVD_Bot_Bridge {
 		if ( is_wp_error( $order ) ) { return $order; }
 		$messenger = self::messenger_by_phone( (string) $request->get_param( 'phone' ) );
 		if ( ! $messenger ) { return self::no_cache( array( 'result' => 'not_messenger' ) ); }
-		return self::no_cache( self::claim_by_messenger( $order, $messenger, 'whatsapp_group' ) );
+		// 3.14.192: con window=1 el «Yo» del grupo entra en la ventana de 10 s (hora de WhatsApp, mensaje para el ✅).
+		$ctx = array();
+		if ( (string) $request->get_param( 'window' ) === '1' ) {
+			$ctx = array( 'window' => true, 'at' => (float) $request->get_param( 'at' ), 'phone' => (string) $request->get_param( 'phone' ),
+				'msg' => sanitize_text_field( (string) $request->get_param( 'msg' ) ), 'participant' => sanitize_text_field( (string) $request->get_param( 'participant' ) ),
+				'via_phone' => (string) $request->get_param( 'via_phone' ), 'via_name' => sanitize_text_field( (string) $request->get_param( 'via_name' ) ) );
+		}
+		return self::no_cache( self::claim_by_messenger( $order, $messenger, 'whatsapp_group', $ctx ) );
+	}
+
+	/** 3.14.192: cierra la ventana si ya toca. → { state: open|resolved|none, closesIn, winner, ranked, voucher? } */
+	public static function ventana( WP_REST_Request $request ) {
+		$order = self::order( $request );
+		if ( is_wp_error( $order ) ) { return $order; }
+		if ( ! class_exists( 'CVD_Ventana_Yo' ) ) { return self::no_cache( array( 'state' => 'none' ) ); }
+		$w = CVD_Ventana_Yo::maybe_resolve( $order );
+		if ( 'resolved' === $w['state'] && ! empty( $w['winner'] ) ) { $w['voucher'] = self::voucher( wc_get_order( $order->get_id() ) ); }
+		return self::no_cache( $w );
+	}
+
+	public static function ventana_done( WP_REST_Request $request ) {
+		$order = self::order( $request );
+		if ( is_wp_error( $order ) ) { return $order; }
+		if ( class_exists( 'CVD_Ventana_Yo' ) ) { CVD_Ventana_Yo::done( $order ); }
+		return self::no_cache( array( 'ok' => true ) );
 	}
 
 	/**
@@ -601,8 +631,15 @@ final class CVD_Bot_Bridge {
 	 * $source: whatsapp_group | palla (solo cambian la nota del pedido y el origen anotado).
 	 * → result: won (+ messenger, voucher) | yours (+ voucher) | taken.
 	 */
-	public static function claim_by_messenger( WC_Order $order, WP_User $messenger, string $source ): array {
+	public static function claim_by_messenger( WC_Order $order, WP_User $messenger, string $source, array $ctx = array() ): array {
 		$palla = 'palla' === $source;
+		// 3.14.192 (Ernesto t95u): ventana de 10 s. Solo grupo y Pa'llá (ctx window); al resolver, skip_window.
+		if ( ! empty( $ctx['window'] ) && empty( $ctx['skip_window'] ) && class_exists( 'CVD_Ventana_Yo' ) && CVD_Ventana_Yo::enabled()
+			&& ! absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) && 'offered' === CVD_Delivery::status( $order ) && '' === CVD_Delivery::blocks_dispatch( $order ) ) {
+			$w = CVD_Ventana_Yo::handle( $order, $messenger, $source, $ctx );
+			if ( null !== $w ) { return $w; }
+			$order = wc_get_order( $order->get_id() ) ?: $order;
+		}
 		// 3.14.160 (cadena): «Yo» sobre una carrera asignada sin aceptar. El que la tiene la acepta; el 2.º abierto a la vez
 		// a los 10 min la gana; cualquier otro, «taken».
 		if ( class_exists( 'CVD_Cadena_Mensajeros' ) ) {
