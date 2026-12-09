@@ -175,6 +175,7 @@
 			state.blocked = null;
 			var before = (state.hoy && !state.offline ? state.hoy.carreras : []).filter(function (c) { return !c.queued && !state.done[c.id]; });
 			state.hoy = res.data;
+			keepWaitingOffer(); // 9-dic: la oferta anotada / esperando no desaparece mientras se decide
 			// PROPUESTA 2-dic: el servidor manda un enlace nuevo cuando al actual le quedan < 15 días → no caduca mientras se use.
 			if (!res.offline && res.data.token && res.data.token !== state.token) { state.token = res.data.token; store.set(PFX + 'k', res.data.token); nativeToken(res.data.token); }
 			if (!res.offline) { nativeDisp(res.data.disp); } // 3.14.83: la app de Android se apaga/enciende con el botón (y a su hora)
@@ -234,21 +235,100 @@
 		render();
 	}
 
-	function claim(id) {
+	// 9-dic: resultado de «La cojo». Un solo sitio para decidir qué se enseña.
+	//   won      → es tuya (el servidor manda la carrera; won o yours)
+	//   not_yet  → libre pero aún no salió al grupo (PR #356): «Sale en unos segundos» y reintento solo
+	//   pending  → apuntado en la ventana de 10 s (PR #359, cvd_ventana_yo): cuenta atrás «Anotado, se decide en X s»
+	//              → a los closesIn + 1 s se vuelve a preguntar → won/yours («¡Es tuya!») o taken
+	//   taken    → la cogió otro
+	function claimOutcome(d) {
+		if (d && d.carrera) { return 'won'; }
+		var r = (d && d.result) || '';
+		if (r === 'won' || r === 'yours') { return 'won'; }
+		if (r === 'not_yet') { return 'not_yet'; }
+		if (r === 'pending' || r === 'apuntado') { return 'pending'; }
+		return 'taken';
+	}
+	var NOT_YET_EVERY = 4000, NOT_YET_MAX = 180000; // reintento cada 4 s, como mucho 3 min (el respaldo del servidor)
+	var PENDING_AFTER = 1000, PENDING_MAX = 90000, PENDING_NET_TRIES = 3; // volver a preguntar a closesIn + 1 s; tope 90 s en total
+	function stopNotYet(id) {
+		var w = state.notYet; if (!w || (id != null && String(w.id) !== String(id))) { return; }
+		clearTimeout(w.timer); state.notYet = null;
+	}
+	function stopPending(id) {
+		var p = state.pending; if (!p || (id != null && String(p.id) !== String(id))) { return; }
+		clearTimeout(p.timer); clearInterval(p.tick); state.pending = null;
+	}
+	function pendingLeft(p) { return Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000)); }
+	function pendingText(p) { var s = pendingLeft(p); return s > 0 ? 'Anotado, se decide en ' + s + ' s' : 'Anotado, decidiendo…'; }
+	// Mientras espera (not_yet o pending) la oferta no desaparece de «Libres» aunque el sondeo no la traiga.
+	function keepWaitingOffer() {
+		var w = state.pending || state.notYet;
+		if (!w || !w.offer || !state.hoy) { return; }
+		if (!findOffer(w.id)) { state.hoy.ofertas = [w.offer].concat(state.hoy.ofertas || []); }
+	}
+	function claim(id, auto) {
 		var offer = findOffer(id);
-		if (!offer || state.busy) { return; }
+		if (!auto && state.busy) { return; }
+		if (!auto && state.pending && String(state.pending.id) === String(id)) { return; } // ya apuntado: espera la decisión
+		if (!auto) { stopNotYet(); }
+		if (!offer && !auto) { return; }
+		var kept = (state.pending && String(state.pending.id) === String(id) && state.pending.offer) || (state.notYet && String(state.notYet.id) === String(id) && state.notYet.offer) || offer;
 		state.busy = 'cojo-' + id; render();
-		api('cojo', { order: offer.id, cid: newCid() }).then(function (res) {
+		api('cojo', { order: kept ? kept.id : id, cid: newCid() }).then(function (res) { // cid nuevo cada vez: pending nunca se repite como duplicado
 			state.busy = '';
-			if (blockedFrom(res)) { render(); return; }
+			if (blockedFrom(res)) { stopNotYet(id); stopPending(id); render(); return; }
 			state.offline = false;
-			var d = res.data;
-			if (d.carrera) { putCarrera(d.carrera); showToast(d.message); go('#carrera/' + d.carrera.id); return; }
-			state.hoy.ofertas = state.hoy.ofertas.filter(function (o) { return String(o.id) !== String(id); });
-			showToast(d.message || 'Ya la cogió otro.');
+			var d = res.data || {}, out = claimOutcome(d), number = d.number || (kept && kept.number) || '';
+			if (out === 'won') {
+				var wasPending = !!(state.pending && String(state.pending.id) === String(id));
+				stopNotYet(id); stopPending(id);
+				if (d.carrera) { putCarrera(d.carrera); }
+				showToast(wasPending ? '¡#' + number + ' es tuya!' : (d.message || '¡#' + number + ' es tuya!'));
+				if (d.carrera) { go('#carrera/' + d.carrera.id); } else { load(); render(); }
+				return;
+			}
+			if (out === 'pending') {
+				stopNotYet(id);
+				var closes = d.closesIn == null ? 10 : Math.max(0, Math.min(60, parseInt(d.closesIn, 10) || 0));
+				var p = state.pending;
+				if (!p || String(p.id) !== String(id)) { stopPending(); p = state.pending = { id: id, number: number, offer: kept, since: Date.now(), timer: 0, tick: 0, net: 0 }; }
+				clearTimeout(p.timer);
+				if (Date.now() - p.since >= PENDING_MAX) { // el servidor sigue sin decidir: no se deja girando
+					stopPending(id); showToast('#' + number + ': todavía no se decidió. Mira «Mis carreras» en un momento.'); load(); return;
+				}
+				p.endsAt = Date.now() + closes * 1000;
+				if (!p.tick) { p.tick = setInterval(function () { if (state.pending) { render(); } }, 1000); } // cuenta atrás en vivo
+				p.timer = setTimeout(function () { claim(id, true); }, closes * 1000 + PENDING_AFTER);
+				keepWaitingOffer();
+				render(); return;
+			}
+			if (out === 'not_yet') {
+				// Se queda en «Libres» con «Sale en unos segundos…» y se reintenta sola (acotado).
+				var w = state.notYet;
+				if (!w || String(w.id) !== String(id)) { stopNotYet(); w = state.notYet = { id: id, offer: kept, since: Date.now(), timer: 0 }; }
+				if (Date.now() - w.since >= NOT_YET_MAX) { stopNotYet(id); showToast('#' + number + ' todavía no salió. Toca «La cojo» en un momento.'); render(); return; }
+				clearTimeout(w.timer);
+				w.timer = setTimeout(function () { claim(id, true); }, NOT_YET_EVERY);
+				if (!auto) { showToast('#' + number + ' sale en unos segundos.'); }
+				keepWaitingOffer();
+				render(); return;
+			}
+			// taken
+			stopNotYet(id); stopPending(id);
+			var who = String(d.messenger || '').trim().split(' ')[0];
+			state.hoy.ofertas = ((state.hoy && state.hoy.ofertas) || []).filter(function (o) { return String(o.id) !== String(id); });
+			showToast(who ? '#' + number + ': ya la cogió ' + who + '.' : '#' + number + ': la cogió otro mensajero.');
+			load(); // refresca «Libres»
 		}).catch(function () {
 			// Sin red no se pone en cola: otro mensajero puede cogerla antes.
 			state.busy = ''; state.offline = true;
+			var p = state.pending;
+			if (p && String(p.id) === String(id) && p.net < PENDING_NET_TRIES && Date.now() - p.since < PENDING_MAX) {
+				p.net++; clearTimeout(p.timer); p.timer = setTimeout(function () { claim(id, true); }, 3000); render(); return;
+			}
+			stopPending(id); stopNotYet(id);
+			if (auto) { showToast('Sin señal. Toca «La cojo» cuando vuelva.'); render(); return; }
 			go('#ayuda/oferta-' + id);
 		});
 	}
@@ -598,6 +678,12 @@
 		}).catch(function () { state.busy = ''; render(); showToast('Sin señal: prueba otra vez.'); });
 	}
 
+	// Botón de la oferta según lo que está pasando: anotado en la ventana (cuenta atrás), esperando a que salga, cogiéndola.
+	function cojoButton(o, i, busy) {
+		var p = state.pending && String(state.pending.id) === String(o.id) ? state.pending : null;
+		var label = p ? pendingText(p) : ((state.notYet && String(state.notYet.id) === String(o.id)) ? 'Sale en unos segundos…' : (busy ? 'Cogiéndola…' : 'La cojo'));
+		return '<button type="button" class="pl-btn pl-btn--block ' + (i === 0 ? 'pl-btn--primary' : 'pl-btn--secondary') + (busy ? ' pl-btn--busy' : '') + '" data-act="cojo" data-id="' + o.id + '"' + (p ? ' aria-live="polite"' : '') + '>' + esc(label) + '</button>';
+	}
 	function screenCarreras() {
 		var h = state.hoy, yo = h.yo || {};
 		// 3.14.69.16 (Ernesto 27-oct): minimalista. Sin tarjetas de explicación, sin «Ver mi carrera» (toda la tarjeta se
@@ -629,7 +715,7 @@
 			html += '<article class="pl-card"><div class="pl-row" style="align-items:center"><span class="pl-strong">#' + esc(o.number) + ' · ' + esc(o.zone) + '</span>' + (mine ? badge('success', 'Tu zona') : '') + '<span class="pl-num" style="font-weight:800;white-space:nowrap">' + esc(o.feeText) + '</span></div>'
 				+ '<div class="pl-muted">' + esc(o.when || 'lo antes posible') + ' · ' + esc(items) + '</div>'
 				+ '<div class="pl-muted">Cobras <span class="pl-strong">' + esc(o.collect) + '</span>' + (o.change ? ' · vuelto ' + esc(o.change) : '') + (o.assembly ? ' · 🔧 armar' : '') + (o.supplier ? ' · bajo pedido' : '') + '</div>'
-				+ '<button type="button" class="pl-btn pl-btn--block ' + (i === 0 ? 'pl-btn--primary' : 'pl-btn--secondary') + (busy ? ' pl-btn--busy' : '') + '" data-act="cojo" data-id="' + o.id + '">' + (busy ? 'Cogiéndola…' : 'La cojo') + '</button></article>';
+				+ cojoButton(o, i, busy) + '</article>';
 		});
 		return html + '</main>' + nav('carreras');
 	}
