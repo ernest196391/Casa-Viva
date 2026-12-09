@@ -72,6 +72,8 @@ require_once CVD_DIR . 'includes/class-cvd-contabilidad-math.php';
 require_once CVD_DIR . 'includes/class-cvd-contabilidad.php'; // 3.14.125: costo de cada línea al vender y /bot/contabilidad (D135)
 require_once CVD_DIR . 'includes/class-cvd-delivery-when.php';
 require_once CVD_DIR . 'includes/class-cvd-gestora-stock.php';
+require_once CVD_DIR . 'includes/class-cvd-ventana-yo-rules.php'; // 9-dic-2026 (Ernesto t95u): ventana de 10 s
+require_once CVD_DIR . 'includes/class-cvd-ventana-yo.php';
 require_once CVD_DIR . 'includes/class-cvd-self-assign-rules.php'; // 4-dic-2026 (#6991): autoasignación de un mensajero
 require_once CVD_DIR . 'includes/class-cvd-direct-dispatch.php';
 require_once CVD_DIR . 'includes/class-cvd-cadena-mensajeros.php'; // 3.14.160: cadena de mensajeros (1.º, 2.º, reloj 10/20, sin freno)

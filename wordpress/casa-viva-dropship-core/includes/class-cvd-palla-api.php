@@ -308,6 +308,7 @@ final class CVD_Palla_Api {
 			if ( absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; }
 			if ( '' !== CVD_Delivery::blocks_dispatch( $order ) ) { continue; } // prueba, sin mensajería o no activo
 			if ( ! self::group_ready( $order ) ) { continue; } // 3.14.191: a la vez que el grupo
+			if ( class_exists( 'CVD_Ventana_Yo' ) && CVD_Ventana_Yo::enabled() && 'resolved' === ( CVD_Ventana_Yo::maybe_resolve( $order )['state'] ?? '' ) && absint( wc_get_order( $order->get_id() )->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; } // 3.14.192
 			$a = CVD_Messenger_Delivered_Link::default_amounts( self::payment( $order ), (float) $order->get_total() );
 			$products = array_filter( array( 'USD' => $a['usd'], 'CUP' => $a['cup'], 'EUR' => $a['eur'] ), static fn( $v ): bool => (float) $v > 0 );
 			$change = CVD_Tarjeta_Carrera::store_change( $order );
@@ -829,15 +830,18 @@ final class CVD_Palla_Api {
 		if ( 'offered' === CVD_Delivery::status( $order ) && ! self::group_ready( $order ) ) {
 			return self::out( array( 'result' => 'not_yet', 'number' => $number, 'message' => '#' . $number . ' sale en unos segundos. Inténtalo de nuevo.' ) );
 		}
-		$r = CVD_Bot_Bridge::claim_by_messenger( $order, $me, 'palla' );
+		$r = CVD_Bot_Bridge::claim_by_messenger( $order, $me, 'palla', array( 'window' => true ) ); // 3.14.192: ventana de 10 s
 		$code = (string) ( $r['result'] ?? 'taken' );
 		$messages = array(
 			'won'   => '✅ #' . $number . ' es tuya. Ve a recogerla a la tienda.',
-			'yours' => '#' . $number . ' ya era tuya.',
-			'taken' => '#' . $number . ' ya la cogió otro.',
+			'yours' => '✅ #' . $number . ' es tuya. Ve a recogerla a la tienda.', // 3.14.192: también al ganar la ventana
+			'taken' => '#' . $number . ': la cogió otro mensajero.',
+			// 3.14.192: ventana de 10 s. Se decide al cerrar (rapidez + cumplimiento). La app vuelve a preguntar con «cojo».
+			'pending' => '#' . $number . ': anotado. En unos segundos se decide quién la lleva.',
 		);
 		$out = array( 'result' => $code, 'number' => $number, 'message' => $messages[ $code ] ?? $messages['taken'] );
 		if ( in_array( $code, array( 'won', 'yours' ), true ) ) { $out['carrera'] = self::card( wc_get_order( $order->get_id() ), $me ); }
+		if ( 'pending' === $code ) { $out['closesIn'] = (int) ( $r['closesIn'] ?? 10 ); return self::out( $out ); } // no se guarda: al repetir ya da won/taken
 		self::remember( $me->ID, $cid, $out );
 		return self::out( $out );
 	}
