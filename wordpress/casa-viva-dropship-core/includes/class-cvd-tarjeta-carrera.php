@@ -623,8 +623,12 @@ final class CVD_Tarjeta_Carrera {
 		$plan = self::money_plan( $order );
 		$payment = $plan['payment'];
 		$fee = (int) $plan['fee'];
-		$fee_text = $fee > 0 ? CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : 'por confirmar con la tienda';
+		$provisional = $fee > 0 || ! method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) ? 0 : CVD_Shipping_Rates::provisional_fee( $order );
+		$fee_text = $fee > 0 ? CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : ( $provisional ? '≈ ' . CVD_Messenger_Delivered_Link::money( (float) $provisional, 'CUP' ) . ' provisional (por confirmar con la tienda)' : 'por confirmar con la tienda' );
 		$html = '<section class="card money"><h2>💵 Dinero</h2>';
+		// 9-dic-2026 (Ernesto, vales): la gestora que puso el pedido, en la tarjeta.
+		$gestora = 'gestora' === sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ? (string) $order->get_meta( '_cvd_owner_display_name', true ) : '';
+		if ( '' !== $gestora ) { $html .= '<div class="row"><small>Gestora</small><b>' . esc_html( $gestora ) . '</b></div>'; }
 		if ( 'delivered' === $stage ) {
 			return $html . '<div class="bring"><small>Traes a la tienda</small><b>' . esc_html( self::money_text( self::bring_after( $order )['bring'] ) ?: 'Nada de productos' ) . '</b><span>' . esc_html( CVD_Messenger_Delivered_Link::deadline( self::delivered_ts( $order ) ) ) . '</span></div></section>';
 		}
