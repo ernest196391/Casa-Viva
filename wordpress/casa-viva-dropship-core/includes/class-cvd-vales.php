@@ -24,6 +24,21 @@ final class CVD_Vales {
 		add_action( 'admin_post_cvd_vales', array( __CLASS__, 'handle' ) );
 		add_action( 'admin_post_nopriv_cvd_vales', array( __CLASS__, 'guest' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'no_cache' ) );
+		add_action( 'template_redirect', array( __CLASS__, 'guest_to_login' ), 3 ); // 9-dic-2026 (Ernesto, t102u): sin sesión → login y volver a /vales/
+	}
+
+	/** Sin sesión, /vales/ manda al login con redirect_to=/vales/ para volver aquí al entrar. */
+	public static function guest_to_login(): void {
+		if ( ! is_page( self::SLUG ) || is_user_logged_in() || is_preview() ) { return; }
+		if ( 'GET' !== strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) ) { return; }
+		nocache_headers();
+		do_action( 'litespeed_control_set_nocache', 'vales: login' );
+		$args = array();
+		foreach ( array( 'f', 'm', 'q', 'pedido' ) as $k ) { // conserva la pestaña pedida (p. ej. ?f=atascados)
+			if ( isset( $_GET[ $k ] ) && is_scalar( $_GET[ $k ] ) ) { $args[ $k ] = sanitize_text_field( wp_unslash( $_GET[ $k ] ) ); }
+		}
+		wp_safe_redirect( wp_login_url( self::url( $args ) ) );
+		exit;
 	}
 
 	public static function url( array $args = array() ): string { return add_query_arg( $args, home_url( '/' . self::SLUG . '/' ) ); }
