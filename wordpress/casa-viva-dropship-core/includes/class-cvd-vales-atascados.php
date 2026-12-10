@@ -129,8 +129,10 @@ final class CVD_Vales_Atascados {
 			if ( ! empty( $partial['items'] ) ) {
 				$h .= '<p>Productos que no quiso: ' . esc_html( implode( ', ', array_map( static fn( $i ) => ( $i['qty'] ?? 1 ) . '× ' . ( $i['name'] ?? '' ), (array) $partial['items'] ) ) ) . '</p>';
 				if ( isset( $partial['new_total'] ) ) { $h .= '<p>Total recalculado: <b>' . esc_html( wc_format_decimal( (float) $partial['new_total'], 2 ) ) . ' USD</b> (antes ' . esc_html( wc_format_decimal( $o->get_total(), 2 ) ) . ')</p>'; }
+				if ( isset( $partial['new_commission'] ) && null !== $partial['new_commission'] ) { $h .= '<p>Comisión estimada: <b>' . esc_html( wc_format_decimal( (float) $partial['new_commission'], 2 ) ) . ' USD</b>' . ( isset( $partial['old_commission'] ) && null !== $partial['old_commission'] ? ' (antes ' . esc_html( wc_format_decimal( (float) $partial['old_commission'], 2 ) ) . ')' : '' ) . '</p>'; }
 			} else {
 				$h .= '<p class="v-warn">No se sabe con certeza qué producto no quiso: confírmalo con el mensajero y corrige a mano.</p>';
+				if ( ! empty( $partial['candidates'] ) ) { $h .= '<p>Puede ser: ' . esc_html( implode( ' · ', array_map( static fn( $c ) => (string) ( $c['name'] ?? '' ), (array) $partial['candidates'] ) ) ) . '</p>'; }
 			}
 		}
 		$h .= '<div class="v-actions">';
@@ -224,4 +226,124 @@ final class CVD_Vales_Atascados {
 	public static function css(): string {
 		return '.v-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.v-chip{font-size:12px;border-radius:999px;padding:2px 8px;background:#fdeaea;color:#8a1f1f}.v-chip-pago,.v-chip-verificar{background:#fff3d6;color:#7a5200}.v-chip-espera,.v-chip-vencida{background:#efe3cf;color:#5c4320}.v-tabs .v-badge{background:#a32020;color:#fff;border-radius:999px;padding:0 6px;margin-left:4px;font-size:12px}.v-sub a{font-size:13px}.v-stuck{border-left:5px solid #a32020}.v-stuck h2{margin:0 0 6px;font-size:18px}.v-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.v-inline{display:inline}.v-btn.ghost{background:#efe3cf;color:#2b2118}.v-check{display:block;font-size:14px;margin:4px 0}';
 	}
+	// ---------- 9-dic-2026 (t101s1108, acción 4): VivaBot anota la entrega parcial que avisa el mensajero ----------
+	// GET  /bot/orders/{id}/partial-delivery → líneas reales (item_id, nombre, cantidad, precio con impuestos, comisión).
+	// POST /bot/orders/{id}/partial-delivery → guarda _cvd_partial_delivery_pending = 1 y _cvd_partial_delivery (JSON) para
+	//      «🚨 Atascados». NO toca dinero, líneas, stock ni comisión: eso lo hace la tienda con «Aplicar ajuste parcial».
+	//      Core rehace los importes con el pedido actual (no se fía de las cifras del bot). Clave: X-VivaBot-Key.
+	public static function routes(): void {
+		$auth = array( 'CVD_Bot_Bridge', 'authorized' );
+		register_rest_route( 'casa-viva/v1', '/bot/orders/(?P<id>\d+)/partial-delivery', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'rest_lines' ), 'permission_callback' => $auth ),
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'rest_partial' ), 'permission_callback' => $auth ),
+		) );
+	}
+
+	private static function rest_order( WP_REST_Request $r ) {
+		$o = wc_get_order( absint( $r['id'] ) );
+		return $o instanceof WC_Order && ! $o instanceof WC_Order_Refund ? $o : new WP_Error( 'cvd_order_not_found', 'Pedido no encontrado.', array( 'status' => 404 ) );
+	}
+
+	/** Líneas de producto con precio unitario (con impuestos) y la comisión de la foto de cada línea. */
+	public static function lines( WC_Order $o ): array {
+		$out = array();
+		foreach ( $o->get_items( 'line_item' ) as $item ) {
+			if ( ! $item instanceof WC_Order_Item_Product ) { continue; }
+			$qty = max( 1, (int) $item->get_quantity() );
+			$total = (float) $item->get_total() + (float) $item->get_total_tax();
+			$snap = $item->get_meta( '_cvd_commission_snapshot', true );
+			$com = is_array( $snap ) && isset( $snap['base_commission'] ) ? (float) $snap['base_commission'] + (float) ( $snap['markup'] ?? 0 ) : null;
+			$out[] = array( 'item_id' => $item->get_id(), 'product_id' => $item->get_product_id(), 'name' => $item->get_name(), 'qty' => $qty, 'unit' => round( $total / $qty, 4 ), 'total' => round( $total, 2 ), 'commission' => null === $com ? null : round( $com, 4 ) );
+		}
+		return $out;
+	}
+
+	private static function commission_of( WC_Order $o ): ?float {
+		$c = (string) $o->get_meta( '_cvd_commission_amount', true );
+		return '' === $c ? null : round( (float) $c, 2 );
+	}
+
+	/** ¿El teléfono es el del mensajero del pedido? Sin mensajero en Core (carrera del grupo) lo decide el bot. */
+	private static function messenger_ok( WC_Order $o, string $phone ): bool {
+		$uid = absint( $o->get_meta( '_cvd_messenger_user_id', true ) );
+		if ( ! $uid ) { return true; }
+		$d = preg_replace( '/\D+/', '', $phone );
+		if ( strlen( $d ) < 8 ) { return false; }
+		foreach ( array( '_cvd_whatsapp', 'billing_phone' ) as $k ) {
+			$p = preg_replace( '/\D+/', '', (string) get_user_meta( $uid, $k, true ) );
+			if ( strlen( $p ) >= 8 && substr( $p, -8 ) === substr( $d, -8 ) ) { return true; }
+		}
+		return false;
+	}
+
+	public static function rest_lines( WP_REST_Request $r ) {
+		$o = self::rest_order( $r );
+		if ( is_wp_error( $o ) ) { return $o; }
+		$res = rest_ensure_response( array(
+			'id' => $o->get_id(), 'number' => $o->get_order_number(), 'status' => $o->get_status(), 'active' => in_array( $o->get_status(), self::ACTIVE, true ),
+			'currency' => $o->get_currency(), 'total' => round( (float) $o->get_total(), 2 ), 'commission' => self::commission_of( $o ),
+			'commission_status' => sanitize_key( (string) $o->get_meta( '_cvd_commission_status', true ) ),
+			'lines' => self::lines( $o ), 'partial' => self::partial( $o ) ?: null,
+		) );
+		$res->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
+		return $res;
+	}
+
+	public static function rest_partial( WP_REST_Request $r ) {
+		$o = self::rest_order( $r );
+		if ( is_wp_error( $o ) ) { return $o; }
+		$phone = (string) $r->get_param( 'phone' );
+		if ( ! self::messenger_ok( $o, $phone ) ) { return new WP_Error( 'cvd_not_messenger', 'Ese teléfono no es el mensajero del pedido.', array( 'status' => 403 ) ); }
+		if ( ! in_array( $o->get_status(), self::ACTIVE, true ) ) { return new WP_Error( 'cvd_order_closed', 'El pedido ya está cerrado (' . $o->get_status() . ').', array( 'status' => 409, 'order_status' => $o->get_status() ) ); }
+		$text = sanitize_textarea_field( mb_substr( (string) $r->get_param( 'text' ), 0, 500 ) );
+		$lines = array();
+		foreach ( self::lines( $o ) as $l ) { $lines[ (int) $l['item_id'] ] = $l; }
+		$clear = (bool) $r->get_param( 'clear' );
+		$items = array();
+		$removed = 0.0;
+		$com_minus = 0.0;
+		$com_known = true;
+		$why = sanitize_key( (string) $r->get_param( 'why' ) );
+		foreach ( (array) $r->get_param( 'items' ) as $want ) {
+			$id = absint( is_array( $want ) ? ( $want['item_id'] ?? 0 ) : 0 );
+			$qty = absint( is_array( $want ) ? ( $want['qty'] ?? 0 ) : 0 );
+			if ( ! isset( $lines[ $id ] ) || $qty < 1 || $qty > $lines[ $id ]['qty'] || isset( $items[ $id ] ) ) { $clear = false; $why = 'linea_invalida'; $items = array(); break; }
+			$l = $lines[ $id ];
+			$items[ $id ] = array( 'item_id' => $id, 'qty' => $qty, 'name' => $l['name'], 'unit' => round( $l['unit'], 2 ), 'amount' => round( $l['unit'] * $qty, 2 ) );
+			$removed += $l['unit'] * $qty;
+			if ( null === $l['commission'] ) { $com_known = false; } else { $com_minus += ( $l['commission'] / $l['qty'] ) * $qty; }
+		}
+		if ( ! $items ) { $clear = false; }
+		$left = 0;
+		foreach ( $lines as $id => $l ) { $left += $l['qty'] - ( $items[ $id ]['qty'] ?? 0 ); }
+		if ( $clear && $left < 1 ) { $clear = false; $why = 'todo'; } // no quiso nada: es una devolución, no un ajuste
+		$old_total = round( (float) $o->get_total(), 2 );
+		$old_com = self::commission_of( $o );
+		$candidates = array();
+		foreach ( (array) $r->get_param( 'candidates' ) as $c ) {
+			$cid = absint( is_array( $c ) ? ( $c['item_id'] ?? 0 ) : 0 );
+			if ( isset( $lines[ $cid ] ) ) { $candidates[] = array( 'item_id' => $cid, 'name' => $lines[ $cid ]['name'] ); }
+		}
+		$at_in = strtotime( (string) $r->get_param( 'at' ) ) ?: time();
+		$data = array(
+			'text' => $text, 'at' => wp_date( 'd/m H:i', $at_in, new DateTimeZone( 'America/Havana' ) ), 'at_utc' => gmdate( 'Y-m-d H:i:s', $at_in ),
+			'source' => 'vivabot', 'kind' => 'kept' === $r->get_param( 'kind' ) ? 'kept' : 'rejected', 'clear' => $clear,
+			'items' => $clear ? array_values( $items ) : array(), 'candidates' => array_slice( $candidates, 0, 8 ), 'why' => $clear ? '' : ( $why ?: 'sin_match' ),
+			'old_total' => $old_total, 'new_total' => $clear ? round( max( 0, $old_total - $removed ), 2 ) : null,
+			'old_commission' => $old_com, 'new_commission' => $clear && $com_known && null !== $old_com ? round( max( 0, $old_com - $com_minus ), 2 ) : null,
+		);
+		$prev = self::partial( $o );
+		if ( $prev && ( $prev['text'] ?? '' ) === $data['text'] && wp_json_encode( $prev['items'] ?? array() ) === wp_json_encode( $data['items'] ) ) {
+			return rest_ensure_response( array( 'ok' => true, 'repeat' => true, 'partial' => $prev ) );
+		}
+		if ( $prev ) { unset( $prev['prev'] ); $data['prev'] = $prev; }
+		$o->update_meta_data( self::PARTIAL_PENDING, '1' );
+		$o->update_meta_data( self::PARTIAL, wp_json_encode( $data, JSON_UNESCAPED_UNICODE ) );
+		$o->save();
+		$what = $clear ? 'quitar ' . implode( ', ', array_map( static fn( $i ) => $i['qty'] . '× ' . $i['name'], $data['items'] ) ) . ' → total ' . wc_format_decimal( $data['new_total'], 2 ) . ' USD (antes ' . wc_format_decimal( $old_total, 2 ) . ')' : 'producto sin identificar';
+		$o->add_order_note( 'VivaBot: el mensajero avisa entrega parcial «' . $text . '» — ' . $what . '. Pendiente en /vales/ → Atascados (no se cambió el pedido).', false, false );
+		return rest_ensure_response( array( 'ok' => true, 'repeat' => false, 'partial' => $data ) );
+	}
 }
+
+add_action( 'rest_api_init', array( 'CVD_Vales_Atascados', 'routes' ) ); // 9-dic-2026 (t101s1108): entregas parciales desde VivaBot
