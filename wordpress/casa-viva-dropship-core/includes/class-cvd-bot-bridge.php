@@ -386,7 +386,10 @@ final class CVD_Bot_Bridge {
 				'zone'       => CVD_Delivery::destination_zone( $order ),
 				'items'      => self::items( $order ),
 				'itemLines'  => CVD_Order_Lines::texts( $order ), // 3.14.7 (Nana): «1× Bata — 30 USD» · «2× … — 15 USD c/u = 30 USD»
-				'earningCup' => CVD_Delivery::courier_amount( $order ),
+				'earningCup' => CVD_Delivery::courier_amount( $order ) ?: ( method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) ? CVD_Shipping_Rates::provisional_fee( $order ) : 0 ),
+				// 9-dic-2026 (Ernesto, vales): mensajería provisional marcada y la gestora también en la oferta del grupo.
+				'earningProvisional' => ! CVD_Delivery::courier_amount( $order ) && method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) && CVD_Shipping_Rates::provisional_fee( $order ) > 0,
+				'gestora'    => 'gestora' === sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ? (string) $order->get_meta( '_cvd_owner_display_name', true ) : '',
 				'window'     => self::window( $order ),
 				// 3.13.70: el mensajero ve el armado ANTES de coger la carrera (si no quiere armar, no la coge).
 				'assembly'   => self::assembly( $order ),
@@ -1114,6 +1117,9 @@ final class CVD_Bot_Bridge {
 		$address = trim( implode( ', ', array_filter( array( $order->get_shipping_address_1() ?: $order->get_billing_address_1(), $order->get_shipping_address_2() ?: $order->get_billing_address_2() ) ) ) );
 		$change = self::change( $order );
 		$shipping = (int) ( class_exists( 'CVD_Shipping_Rates' ) ? CVD_Shipping_Rates::order_fee( $order ) : 0 );
+		// 9-dic-2026 (Ernesto, vales): sin tarifa no se frena la carrera; sale con mensajería PROVISIONAL bien marcada.
+		$provisional = ! $shipping && method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) ? CVD_Shipping_Rates::provisional_fee( $order ) : 0;
+		$earning = CVD_Delivery::courier_amount( $order );
 		return array(
 			'id'          => $order->get_id(),
 			'customer'    => self::customer( $order ),
@@ -1127,10 +1133,12 @@ final class CVD_Bot_Bridge {
 			'productsUsd' => wc_format_decimal( $order->get_total(), 2 ),
 			'shippingCup' => $shipping,
 			// 3.13.53: nunca «+ 0 CUP». Sin tarifa (reparto fuera de la lista) el vale dice «por confirmar con la tienda».
-			'shippingLabel'   => $shipping ? number_format_i18n( $shipping, 0 ) . ' CUP' : 'por confirmar con la tienda',
+			'shippingLabel'   => $shipping ? number_format_i18n( $shipping, 0 ) . ' CUP' : ( $provisional ? '≈ ' . number_format_i18n( $provisional, 0 ) . ' CUP provisional (por confirmar con la tienda)' : 'por confirmar con la tienda' ),
 			'shippingPending' => ! $shipping,
+			'shippingProvisional' => $provisional,
 			'zoneUnknown'     => 'unknown' === (string) $order->get_meta( '_cvd_locality_check', true ),
-			'earningCup'  => CVD_Delivery::courier_amount( $order ),
+			'earningCup'  => $earning > 0 ? $earning : ( $shipping ?: $provisional ),
+			'earningProvisional' => ! ( $earning > 0 ) && ! $shipping && $provisional > 0,
 			'change'      => $change,
 			// 3.13.67: cómo paga el cliente y cuánto en su moneda (null en pedidos de antes: el bot hace como siempre).
 			// { kind, label, currency, amount, factor, usd, prepaid, estimated, text }; la mensajería sigue aparte, en CUP.
