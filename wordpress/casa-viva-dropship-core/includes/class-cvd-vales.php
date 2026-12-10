@@ -11,6 +11,8 @@
  */
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-cvd-vales-atascados.php'; // 9-dic-2026 (t101s1108): pestaña «Atascados» (solo admin)
+
 final class CVD_Vales {
 	public const AUDIT = '_cvd_vales_audit';
 	public const SLUG = 'vales';
@@ -149,15 +151,19 @@ final class CVD_Vales {
 		}
 		$q = sanitize_text_field( wp_unslash( $_GET['q'] ?? '' ) );
 		$filter = sanitize_key( $_GET['f'] ?? 'hoy' );
-		if ( ! in_array( $filter, array( 'hoy', 'problema', 'pendientes', 'todos' ), true ) ) { $filter = 'hoy'; }
-		$orders = self::find( $q, $filter );
+		if ( ! in_array( $filter, array( 'hoy', 'problema', 'pendientes', 'todos', 'atascados' ), true ) || ( 'atascados' === $filter && ! self::is_admin_user() ) ) { $filter = 'hoy'; }
+		$orders = 'atascados' === $filter ? array() : self::find( $q, $filter );
 		$html = '<header class="v-head"><h1>Vales</h1><span>' . ( self::is_admin_user() ? 'Administración · todos los pedidos' : 'Tus pedidos' ) . '</span></header>';
 		$html .= '<form class="v-search" method="get" action="' . esc_url( self::url() ) . '"><input type="search" name="q" value="' . esc_attr( $q ) . '" placeholder="Nº de pedido, cliente, gestora o mensajero" inputmode="search"><input type="hidden" name="f" value="' . esc_attr( $filter ) . '"><button type="submit">Buscar</button></form>';
 		$html .= '<nav class="v-tabs">';
-		foreach ( array( 'hoy' => 'Hoy', 'problema' => '⚠️ Con problema', 'pendientes' => 'Pendientes', 'todos' => 'Todos (30 días)' ) as $k => $label ) {
-			$html .= '<a class="' . ( $k === $filter ? 'on' : '' ) . '" href="' . esc_url( self::url( array_filter( array( 'f' => $k, 'q' => $q ) ) ) ) . '">' . esc_html( $label ) . '</a>';
+		$tabs = array( 'hoy' => 'Hoy', 'problema' => '⚠️ Con problema', 'pendientes' => 'Pendientes', 'todos' => 'Todos (30 días)' );
+		if ( self::is_admin_user() ) { $tabs = array( 'atascados' => '🚨 Atascados' ) + $tabs; }
+		foreach ( $tabs as $k => $label ) {
+			$badge = 'atascados' === $k ? '<span class="v-badge">' . (int) CVD_Vales_Atascados::counts()['total'] . '</span>' : '';
+			$html .= '<a class="' . ( $k === $filter ? 'on' : '' ) . '" href="' . esc_url( self::url( array_filter( array( 'f' => $k, 'q' => 'atascados' === $k ? '' : $q ) ) ) ) . '">' . esc_html( $label ) . $badge . '</a>';
 		}
 		$html .= '</nav>';
+		if ( 'atascados' === $filter ) { return self::wrap( $msg . $html . CVD_Vales_Atascados::tab( sanitize_key( $_GET['m'] ?? '' ) ) ); }
 		if ( ! $orders ) { $html .= '<p class="v-muted">No hay vales con ese filtro.</p>'; }
 		foreach ( $orders as $o ) { $html .= self::row( $o ); }
 		return self::wrap( $msg . $html );
@@ -166,7 +172,7 @@ final class CVD_Vales {
 	private static function flash(): string {
 		if ( ! empty( $_GET['ok'] ) ) { return '<p class="v-ok">✅ Guardado. Queda en el registro del pedido.</p>'; }
 		$err = sanitize_key( $_GET['err'] ?? '' );
-		$text = array( 'permiso' => 'No tienes permiso para cambiar este pedido (o ya se recogió).', 'motivo' => 'Escribe el motivo de la cancelación.', 'mensajero' => 'No se pudo cambiar el mensajero (¿ya recogió?).', 'cancelar' => 'No se pudo cancelar el pedido.', 'nada' => 'No había nada que cambiar.' )[ $err ] ?? '';
+		$text = array( 'permiso' => 'No tienes permiso para cambiar este pedido (o ya se recogió).', 'motivo' => 'Escribe el motivo de la cancelación.', 'mensajero' => 'No se pudo cambiar el mensajero (¿ya recogió?).', 'cancelar' => 'No se pudo cancelar el pedido.', 'nada' => 'No había nada que cambiar.', 'atascado' => 'No se pudo hacer esa acción (el pedido cambió de estado o falta un dato). Revísalo a mano.' )[ $err ] ?? '';
 		return '' !== $text ? '<p class="v-err">⚠️ ' . esc_html( $text ) . '</p>' : '';
 	}
 
@@ -179,7 +185,10 @@ final class CVD_Vales {
 		return $usd . ' + ' . ( $prov ? '≈ ' . number_format_i18n( $prov ) . ' CUP provisional' : 'mensajería por confirmar' );
 	}
 
-	private static function row( WC_Order $o ): string {
+	private static function row( WC_Order $o ): string { return self::row_html( $o ); }
+
+	/** Fila de la lista; $extra = chips de «Atascados». */
+	public static function row_html( WC_Order $o, string $extra = '' ): string {
 		$state = CVD_Delivery::status( $o );
 		$problems = in_array( $o->get_status(), self::ACTIVE, true ) ? self::problems( $o ) : array();
 		$g = self::gestora_name( $o ); $m = self::messenger_name( $o );
@@ -190,7 +199,7 @@ final class CVD_Vales {
 		$html .= '<div class="v-muted">👩‍💼 ' . esc_html( $g ?: '—' ) . ' · 🛵 ' . esc_html( $m ?: 'sin mensajero' ) . '</div>';
 		$html .= '<div>💵 ' . esc_html( self::money_line( $o ) ) . '</div>';
 		if ( $problems ) { $html .= '<div class="v-warn">⚠️ ' . esc_html( implode( ' · ', $problems ) ) . '</div>'; }
-		return $html . '</a>';
+		return $html . $extra . '</a>';
 	}
 
 	private static function field( string $label, string $input ): string { return '<label class="v-f"><span>' . esc_html( $label ) . '</span>' . $input . '</label>'; }
@@ -228,6 +237,7 @@ final class CVD_Vales {
 		$html .= '</dl><ul class="v-items">';
 		foreach ( $o->get_items() as $item ) { $html .= '<li>' . esc_html( $item->get_quantity() . '× ' . $item->get_name() . ' — ' . wc_format_decimal( $item->get_total(), 2 ) . ' USD' ) . '</li>'; }
 		$html .= '</ul></section>';
+		$html .= CVD_Vales_Atascados::detail_card( $o );
 
 		if ( self::can_edit( $o ) ) {
 			$kinds = class_exists( 'CVD_Cuban_Checkout' ) ? CVD_Cuban_Checkout::PAYMENT_KINDS : array();
@@ -235,7 +245,7 @@ final class CVD_Vales {
 			$opts = '<option value="">Por confirmar</option>';
 			foreach ( $kinds as $k => $def ) { $opts .= '<option value="' . esc_attr( $k ) . '"' . selected( $cur_kind, $k, false ) . '>' . esc_html( $def['label'] ) . '</option>'; }
 			$cc = is_array( $change ) && $change ? strtoupper( (string) ( $change[0]['currency'] ?? 'USD' ) ) : 'USD';
-			$html .= '<details class="v-card" open><summary>✏️ Corregir el vale</summary>' . self::form_open( $o, 'save' );
+			$html .= '<details class="v-card" id="corregir" open><summary>✏️ Corregir el vale</summary>' . self::form_open( $o, 'save' );
 			if ( self::is_admin_user() ) { $html .= self::field( 'Mensajería (CUP)', '<input name="fee" type="number" inputmode="numeric" min="0" step="50" value="' . esc_attr( (string) self::fee( $o ) ) . '">' ); }
 			$html .= self::field( 'Forma de pago', '<select name="payment_kind">' . $opts . '</select>' );
 			$html .= self::field( 'Vuelto que lleva el mensajero', '<span class="v-two"><input name="change_amount" type="number" inputmode="decimal" min="0" step="0.01" value="' . esc_attr( is_array( $change ) && $change ? (string) ( $change[0]['amount'] ?? '' ) : '' ) . '" placeholder="0"><select name="change_currency"><option' . selected( $cc, 'USD', false ) . '>USD</option><option' . selected( $cc, 'CUP', false ) . '>CUP</option><option' . selected( $cc, 'EUR', false ) . '>EUR</option></select></span>' );
@@ -248,7 +258,7 @@ final class CVD_Vales {
 				foreach ( CVD_Delivery::approved_messengers() as $u ) { $sel .= '<option value="' . esc_attr( (string) $u->ID ) . '"' . selected( absint( $o->get_meta( '_cvd_messenger_user_id', true ) ), $u->ID, false ) . '>' . esc_html( $u->display_name ) . '</option>'; }
 				$html .= '<details class="v-card"><summary>🔁 Cambiar mensajero</summary>' . self::form_open( $o, 'reassign' ) . self::field( 'Nuevo mensajero', $sel . '</select>' ) . '<p class="v-muted">Le llega el vale por privado (no sale al grupo). Al anterior avísale tú.</p><button class="v-btn" type="submit">Cambiar</button></form></details>';
 			}
-			$html .= '<details class="v-card"><summary>🛑 Cancelar el pedido</summary>' . self::form_open( $o, 'cancel' ) . self::field( 'Motivo (obligatorio)', '<input name="reason" required minlength="3" maxlength="200">' ) . '<button class="v-btn danger" type="submit">Cancelar pedido</button></form></details>';
+			$html .= '<details class="v-card" id="cancelar"><summary>🛑 Cancelar el pedido</summary>' . self::form_open( $o, 'cancel' ) . self::field( 'Motivo (obligatorio)', '<input name="reason" required minlength="3" maxlength="200">' ) . '<button class="v-btn danger" type="submit">Cancelar pedido</button></form></details>';
 		} elseif ( ! self::is_admin_user() ) {
 			$html .= '<p class="v-muted">Este vale ya no se puede cambiar desde aquí (ya se recogió o está cerrado). Escríbele a la tienda.</p>';
 		}
@@ -273,6 +283,12 @@ final class CVD_Vales {
 		$order = wc_get_order( $id );
 		$back = static function ( array $args ) use ( $id ): void { wp_safe_redirect( self::url( array( 'pedido' => $id ) + $args ) ); exit; };
 		if ( ! $order instanceof WC_Order || $order instanceof WC_Order_Refund || ! self::can_edit( $order ) ) { $back( array( 'err' => 'permiso' ) ); }
+		$stuck = CVD_Vales_Atascados::handle( $order, $op, wp_unslash( $_POST ) );
+		if ( null !== $stuck ) {
+			if ( ! $stuck[0] ) { $back( array( 'err' => 'permiso' === $stuck[1] ? 'permiso' : 'atascado' ) ); }
+			self::audit( wc_get_order( $id ), $stuck[1], $stuck[2], $stuck[3] );
+			$back( array( 'ok' => 1 ) );
+		}
 		if ( 'reassign' === $op ) {
 			if ( ! self::is_admin_user() ) { $back( array( 'err' => 'permiso' ) ); }
 			$before = self::messenger_name( $order );
@@ -396,6 +412,7 @@ final class CVD_Vales {
 
 	private static function wrap( string $inner ): string {
 		$css = '.cvd-vales{max-width:640px;margin:0 auto;padding:8px;font:16px/1.4 system-ui,sans-serif;color:#2b2118}.cvd-vales a{color:#7a4b12}.v-head h1{margin:0;font-size:24px}.v-head span,.v-muted{color:#7d7064;font-size:14px}.v-search{display:flex;gap:6px;margin:10px 0}.v-search input{flex:1;min-width:0;padding:10px;font-size:16px;border:1px solid #d9cbb5;border-radius:10px}.v-search button,.v-btn{padding:10px 14px;border:0;border-radius:10px;background:#7a4b12;color:#fff;font-size:16px;text-decoration:none;display:inline-block}.v-btn.danger{background:#a32020}.v-tabs{display:flex;gap:6px;overflow-x:auto;margin:6px 0 10px}.v-tabs a{white-space:nowrap;padding:6px 10px;border-radius:999px;border:1px solid #d9cbb5;text-decoration:none;font-size:14px}.v-tabs a.on{background:#7a4b12;color:#fff;border-color:#7a4b12}.v-row,.v-card{display:block;background:#fbf7ef;border:1px solid #e3d8c4;border-radius:12px;padding:10px 12px;margin:0 0 8px;text-decoration:none;color:inherit}.v-row.warn{border-left:5px solid #d08a00}.v-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.v-top h1{font-size:20px;margin:0}.v-top small{margin-left:auto;color:#7d7064}.v-pill{font-size:12px;background:#efe3cf;border-radius:999px;padding:2px 8px}.v-warn{color:#8a5a00;font-weight:600}.v-ok{background:#e7f6e7;padding:8px;border-radius:8px}.v-err{background:#fdeaea;padding:8px;border-radius:8px}.v-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}.v-dl dt{color:#7d7064}.v-dl dd{margin:0}.v-items{padding-left:18px;margin:4px 0}.v-f{display:block;margin:8px 0}.v-f span{display:block;font-size:14px;color:#7d7064}.v-f input,.v-f select,.v-f textarea{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #d9cbb5;border-radius:10px;background:#fff}.v-two{display:flex;gap:6px}.v-two input{flex:2}.v-two select{flex:1}summary{font-weight:600;cursor:pointer;padding:4px 0}';
+		$css .= CVD_Vales_Atascados::css();
 		return '<style>' . $css . '</style><div class="cvd-vales">' . $inner . '</div>';
 	}
 }
