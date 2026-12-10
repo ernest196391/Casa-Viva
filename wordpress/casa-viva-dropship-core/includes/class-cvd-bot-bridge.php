@@ -277,6 +277,9 @@ final class CVD_Bot_Bridge {
 				'gestoraId'        => $gestora_id,
 				'gestoraName'      => $gestora ? $gestora->display_name : (string) $order->get_meta( '_cvd_owner_display_name', true ),
 				'gestoraPhone'     => self::gestora_phone( $order ),
+				// 10-dic-2026 (t109u): quién lo llevó y su teléfono, para el aviso «ya fue entregado por …».
+				'messengerName'    => self::messenger_of( $order )['name'],
+				'messengerPhone'   => self::messenger_of( $order )['phone'],
 				'customerFirst'    => trim( (string) $order->get_billing_first_name() ),
 				'items'            => self::items( $order ),
 				'commission'       => round( (float) $order->get_meta( '_cvd_commission_amount', true ), 2 ),
@@ -935,6 +938,9 @@ final class CVD_Bot_Bridge {
 			'id' => $order->get_id(), 'status' => $status, 'label' => CVD_Delivery::label( $status ),
 			'operation' => sanitize_key( (string) $order->get_meta( '_cvd_operation_status', true ) ),
 			'messenger' => $messenger ? $messenger->display_name : null,
+			// 10-dic-2026 (Ernesto t109u, #7418): el aviso «tiene asignado a …» a la gestora salía sin el teléfono del mensajero.
+			'messenger_phone' => $messenger && class_exists( 'CVD_Sales' ) ? CVD_Sales::user_phone( $messenger->ID ) : '',
+			'gestora_phone' => self::gestora_phone( $order ),
 			'eta' => (string) $order->get_meta( '_cvd_bot_eta', true ),
 			'tracking' => CVD_Delivery::tracking_url( $order ),
 			'seq' => class_exists( 'CVD_Order_Seq' ) ? CVD_Order_Seq::label( $order ) : '', // 3.14.69.11 (#581)
@@ -1045,6 +1051,13 @@ final class CVD_Bot_Bridge {
 	}
 
 	/** WhatsApp de la gestora dueña del pedido: recibe los mismos avisos que su cliente. */
+	/** 10-dic-2026: mensajero asignado al pedido → { name, phone } (vacíos si no hay o no tiene WhatsApp). */
+	private static function messenger_of( WC_Order $order ): array {
+		$user = get_userdata( absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) );
+		if ( ! $user ) { return array( 'name' => '', 'phone' => '' ); }
+		return array( 'name' => (string) $user->display_name, 'phone' => class_exists( 'CVD_Sales' ) ? CVD_Sales::user_phone( $user->ID ) : '' );
+	}
+
 	private static function gestora_phone( WC_Order $order ): string {
 		if ( 'gestora' !== sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ) { return ''; }
 		$id = absint( $order->get_meta( '_cvd_owner_user_id', true ) );
