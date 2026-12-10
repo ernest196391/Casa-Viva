@@ -338,7 +338,7 @@ final class CVD_Tarjeta_Carrera {
 		if ( 'picked_up' === $kind ) {
 			$store( '🛵 ' . $n . ': ' . $m . ' ya tiene el paquete (tocó «Recogí» en su tarjeta). Quedó como «Entregado al mensajero»; no tienes que marcarlo.' );
 			// 3.14.72.2 (Ernesto 28-oct, «como Mandao»): con el enlace del mapa para seguirlo (o pasárselo a su cliente).
-			$to_gestora( '🛵 Tu pedido *' . $n . '*' . $client_txt . ' ya salió de la tienda con ' . $m . '.' . ( class_exists( 'CVD_Delivery' ) ? "\nSíguelo en el mapa (puedes pasárselo a tu cliente): " . CVD_Delivery::tracking_url( $order ) : '' ) );
+			$to_gestora( '🛵 Tu pedido *' . $n . '*' . $client_txt . ' ya salió de la tienda con ' . $m . $m_call . '.' . ( class_exists( 'CVD_Delivery' ) ? "\nSíguelo en el mapa (puedes pasárselo a tu cliente): " . CVD_Delivery::tracking_url( $order ) : '' ) );
 		} elseif ( 'delivered' === $kind ) {
 			$after = self::bring_after( $order );
 			$owed = self::money_text( $after['products'] );
@@ -357,14 +357,14 @@ final class CVD_Tarjeta_Carrera {
 			$label = (string) ( $extra['label'] ?? 'Problema' );
 			$text = (string) ( $extra['text'] ?? '' );
 			$store( '⚠️🛵 ' . $n . ': ' . $m . $m_call . ' avisa un problema en la entrega: *' . $label . '*' . ( '' !== $text ? ' — «' . $text . '»' : '' ) . '. Llámale y dile qué hacer; el pedido queda con incidencia (no se marca entregado).' );
-			$to_gestora( '⚠️ Tu pedido *' . $n . '*' . $client_txt . ': el mensajero avisa «' . $label . '»' . ( '' !== $text ? ' (' . $text . ')' : '' ) . '. La tienda ya lo está viendo; habla con tu cliente y dile a la tienda qué hacer.' );
+			$to_gestora( '⚠️ Tu pedido *' . $n . '*' . $client_txt . ': el mensajero ' . $m . $m_call . ' avisa «' . $label . '»' . ( '' !== $text ? ' (' . $text . ')' : '' ) . '. La tienda ya lo está viendo; habla con tu cliente y dile a la tienda qué hacer.' );
 		} elseif ( 'released' === $kind ) {
 			$store( '🔁 ' . $n . ': ' . $m . ' ya no puede llevarlo (tocó «Ya no puedo» en su tarjeta). Vuelve a salir en el grupo de Mensajerías para otro mensajero.' );
-			$to_gestora( '🔁 Tu pedido *' . $n . '*' . $client_txt . ': ' . $m . ' ya no puede llevarlo. Lo estamos pasando a otro mensajero.' );
+			$to_gestora( '🔁 Tu pedido *' . $n . '*' . $client_txt . ': ' . $m . $m_call . ' ya no puede llevarlo. Lo estamos pasando a otro mensajero.' );
 		} elseif ( 'arrived' === $kind ) {
 			// 3.14.71.2 (Ernesto 28-oct, «Llegué» de Pa'llá): solo a la gestora, para que llame a su cliente si no abre
 			// (Pedri estuvo una hora sin localizar a un cliente). A la tienda no le hace falta.
-			$to_gestora( '📍 Tu pedido *' . $n . '*' . $client_txt . ': ' . $m . ' ya está en casa de tu cliente. Si no le abre, llámalo.' );
+			$to_gestora( '📍 Tu pedido *' . $n . '*' . $client_txt . ': ' . $m . $m_call . ' ya está en casa de tu cliente. Si no le abre, llámalo.' );
 		}
 		return $out;
 	}
@@ -628,7 +628,13 @@ final class CVD_Tarjeta_Carrera {
 		$html = '<section class="card money"><h2>💵 Dinero</h2>';
 		// 9-dic-2026 (Ernesto, vales): la gestora que puso el pedido, en la tarjeta.
 		$gestora = 'gestora' === sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ? (string) $order->get_meta( '_cvd_owner_display_name', true ) : '';
-		if ( '' !== $gestora ) { $html .= '<div class="row"><small>Gestora</small><b>' . esc_html( $gestora ) . '</b></div>'; }
+		if ( '' !== $gestora ) {
+			// 10-dic-2026 (Ernesto t109u): el mensajero puede llamar o escribirle a la gestora con un toque.
+			$g_uid = absint( $order->get_meta( '_cvd_owner_user_id', true ) );
+			$g_ph = $g_uid && class_exists( 'CVD_Vales_Contacto' ) ? CVD_Vales_Contacto::user_phone( $g_uid ) : '';
+			$g_btn = '' !== $g_ph && class_exists( 'CVD_Vales_Contacto' ) && '' !== CVD_Vales_Contacto::tel( $g_ph ) ? ' <a href="' . esc_url( CVD_Vales_Contacto::tel( $g_ph ), array( 'tel' ) ) . '" style="margin-left:6px">📞 Llamar</a> <a href="' . esc_url( CVD_Vales_Contacto::wa( $g_ph ) ) . '" target="_blank" rel="noopener" style="margin-left:6px">💬</a>' : '';
+			$html .= '<div class="row"><small>Gestora</small><b>' . esc_html( $gestora ) . '</b>' . $g_btn . '</div>';
+		}
 		if ( 'delivered' === $stage ) {
 			return $html . '<div class="bring"><small>Traes a la tienda</small><b>' . esc_html( self::money_text( self::bring_after( $order )['bring'] ) ?: 'Nada de productos' ) . '</b><span>' . esc_html( CVD_Messenger_Delivered_Link::deadline( self::delivered_ts( $order ) ) ) . '</span></div></section>';
 		}

@@ -11,6 +11,7 @@
  */
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-cvd-vales-contacto.php'; // 10-dic-2026 (Ernesto, t109u): botones 📞/💬, desglose de dinero y «Copiar vale»
 require_once __DIR__ . '/class-cvd-vales-atascados.php'; // 9-dic-2026 (t101s1108): pestaña «Atascados» (solo admin)
 
 final class CVD_Vales {
@@ -208,13 +209,15 @@ final class CVD_Vales {
 		$problems = in_array( $o->get_status(), self::ACTIVE, true ) ? self::problems( $o ) : array();
 		$g = self::gestora_name( $o ); $m = self::messenger_name( $o );
 		$label = 'cancelled' === $o->get_status() ? 'Cancelado' : ( 'pickup' === $o->get_meta( '_cvd_fulfillment_type', true ) ? 'Recogida' : CVD_Delivery::label( $state ) );
-		$html = '<a class="v-row' . ( $problems ? ' warn' : '' ) . '" href="' . esc_url( self::url( array( 'pedido' => $o->get_id() ) ) ) . '">';
+		// 10-dic-2026 (t109u): la fila ya no es un solo enlace: así caben los botones 📞/💬 sin anidar enlaces.
+		$html = '<div class="v-row' . ( $problems ? ' warn' : '' ) . '"><a class="v-open" href="' . esc_url( self::url( array( 'pedido' => $o->get_id() ) ) ) . '">';
 		$html .= '<div class="v-top"><b>#' . esc_html( $o->get_order_number() ) . '</b><span class="v-pill">' . esc_html( $label ) . '</span><small>' . esc_html( self::havana( $o->get_date_created() ) ) . '</small></div>';
 		$html .= '<div>' . esc_html( trim( $o->get_billing_first_name() ) ?: 'Cliente' ) . ' · ' . esc_html( (string) $o->get_meta( '_cvd_locality', true ) ?: '—' ) . '</div>';
 		$html .= '<div class="v-muted">👩‍💼 ' . esc_html( $g ?: '—' ) . ' · 🛵 ' . esc_html( $m ?: 'sin mensajero' ) . '</div>';
 		$html .= '<div>💵 ' . esc_html( self::money_line( $o ) ) . '</div>';
+		$html .= CVD_Vales_Contacto::money_html( $o, true );
 		if ( $problems ) { $html .= '<div class="v-warn">⚠️ ' . esc_html( implode( ' · ', $problems ) ) . '</div>'; }
-		return $html . $extra . '</a>';
+		return $html . $extra . '</a>' . CVD_Vales_Contacto::quick_html( $o ) . '</div>';
 	}
 
 	private static function field( string $label, string $input ): string { return '<label class="v-f"><span>' . esc_html( $label ) . '</span>' . $input . '</label>'; }
@@ -249,9 +252,9 @@ final class CVD_Vales {
 		$html .= '<dl class="v-dl">';
 		foreach ( $lines as $k => $v ) { $html .= '<dt>' . esc_html( $k ) . '</dt><dd>' . esc_html( $v ) . '</dd>'; }
 		if ( '' !== $phone ) { $html .= '<dt>📞 Teléfono</dt><dd><a href="tel:+' . esc_attr( 8 === strlen( $phone ) ? '53' . $phone : $phone ) . '">llamar al cliente</a></dd>'; }
-		$html .= '</dl><ul class="v-items">';
+		$html .= '</dl>' . CVD_Vales_Contacto::contacts_html( $o ) . CVD_Vales_Contacto::money_html( $o ) . '<ul class="v-items">';
 		foreach ( $o->get_items() as $item ) { $html .= '<li>' . esc_html( $item->get_quantity() . '× ' . $item->get_name() . ' — ' . wc_format_decimal( $item->get_total(), 2 ) . ' USD' ) . '</li>'; }
-		$html .= '</ul></section>';
+		$html .= '</ul>' . CVD_Vales_Contacto::copy_button( $o ) . '</section>';
 		$html .= CVD_Vales_Atascados::detail_card( $o );
 
 		if ( self::can_edit( $o ) ) {
@@ -427,7 +430,8 @@ final class CVD_Vales {
 
 	private static function wrap( string $inner ): string {
 		$css = '.cvd-vales{max-width:640px;margin:0 auto;padding:8px;font:16px/1.4 system-ui,sans-serif;color:#2b2118}.cvd-vales a{color:#7a4b12}.v-head h1{margin:0;font-size:24px}.v-head span,.v-muted{color:#7d7064;font-size:14px}.v-search{display:flex;gap:6px;margin:10px 0}.v-search input{flex:1;min-width:0;padding:10px;font-size:16px;border:1px solid #d9cbb5;border-radius:10px}.v-search button,.v-btn{padding:10px 14px;border:0;border-radius:10px;background:#7a4b12;color:#fff;font-size:16px;text-decoration:none;display:inline-block}.v-btn.danger{background:#a32020}.v-tabs{display:flex;gap:6px;overflow-x:auto;margin:6px 0 10px}.v-tabs a{white-space:nowrap;padding:6px 10px;border-radius:999px;border:1px solid #d9cbb5;text-decoration:none;font-size:14px}.v-tabs a.on{background:#7a4b12;color:#fff;border-color:#7a4b12}.v-row,.v-card{display:block;background:#fbf7ef;border:1px solid #e3d8c4;border-radius:12px;padding:10px 12px;margin:0 0 8px;text-decoration:none;color:inherit}.v-row.warn{border-left:5px solid #d08a00}.v-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.v-top h1{font-size:20px;margin:0}.v-top small{margin-left:auto;color:#7d7064}.v-pill{font-size:12px;background:#efe3cf;border-radius:999px;padding:2px 8px}.v-warn{color:#8a5a00;font-weight:600}.v-ok{background:#e7f6e7;padding:8px;border-radius:8px}.v-err{background:#fdeaea;padding:8px;border-radius:8px}.v-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}.v-dl dt{color:#7d7064}.v-dl dd{margin:0}.v-items{padding-left:18px;margin:4px 0}.v-f{display:block;margin:8px 0}.v-f span{display:block;font-size:14px;color:#7d7064}.v-f input,.v-f select,.v-f textarea{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #d9cbb5;border-radius:10px;background:#fff}.v-two{display:flex;gap:6px}.v-two input{flex:2}.v-two select{flex:1}summary{font-weight:600;cursor:pointer;padding:4px 0}';
+		$css .= '.v-row{padding:0}.v-row .v-open{display:block;padding:10px 12px 6px;color:inherit;text-decoration:none}.v-row .v-quick{padding:0 12px 10px;margin-top:0}' . CVD_Vales_Contacto::css();
 		$css .= CVD_Vales_Atascados::css();
-		return '<style>' . $css . '</style><div class="cvd-vales">' . $inner . '</div>';
+		return '<style>' . $css . '</style><div class="cvd-vales">' . $inner . '</div>' . CVD_Vales_Contacto::script();
 	}
 }
