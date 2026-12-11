@@ -52,6 +52,9 @@ final class CVD_Order_Avisos {
 			'items'   => implode( ', ', $items ),
 			'total'   => round( (float) $order->get_total(), 2 ),
 			'payment' => $payment ? (string) $payment['text'] : '',
+			// 3.14.195: la forma de pago (sin el importe) y el vuelto, para avisar al mensajero si cambian con el vale ya en la calle.
+			'pay_kind' => $payment ? (string) $payment['label'] : '',
+			'change'  => class_exists( 'CVD_Order_Edit' ) ? implode( ' + ', array_map( static fn( array $l ): string => wc_format_decimal( $l['amount'], 2, true ) . ' ' . $l['currency'], CVD_Order_Edit::change_of( $order ) ) ) : '',
 		);
 	}
 
@@ -67,9 +70,9 @@ final class CVD_Order_Avisos {
 	}
 
 	/** Cambio (CVD_Order_Edit::edit): solo lo que de verdad cambió. Nada que avisar → no se apunta. */
-	public static function record_edit( WC_Order $order, array $before, int $user_id, string $source, ?array $messenger ): void {
+	public static function record_edit( WC_Order $order, array $before, int $user_id, string $source, ?array $messenger ): array {
 		$after = self::snapshot( $order );
-		$labels = array( 'address' => 'Dirección', 'when' => 'Día de entrega', 'phone' => 'Teléfono del cliente', 'name' => 'Nombre del cliente', 'items' => 'Productos', 'note' => 'Nota' );
+		$labels = array( 'address' => 'Dirección', 'when' => 'Día de entrega', 'phone' => 'Teléfono del cliente', 'name' => 'Nombre del cliente', 'items' => 'Productos', 'note' => 'Nota', 'pay_kind' => 'Forma de pago', 'change' => 'Vuelto' );
 		$changes = array();
 		foreach ( $labels as $field => $label ) {
 			if ( (string) ( $before[ $field ] ?? '' ) !== (string) $after[ $field ] ) {
@@ -77,12 +80,15 @@ final class CVD_Order_Avisos {
 			}
 		}
 		$money = abs( (float) ( $before['total'] ?? 0 ) - $after['total'] ) >= 0.01;
-		if ( ! $changes && ! $money ) { return; }
+		if ( ! $changes && ! $money ) { return array(); }
 		self::add_event( $order, array(
 			'type' => 'edit', 'by' => $user_id, 'source' => $source, 'changes' => $changes,
 			'oldTotal' => (float) ( $before['total'] ?? 0 ), 'totalChanged' => $money, 'oldPayment' => (string) ( $before['payment'] ?? '' ),
 			'messenger' => $messenger ? $messenger + array( 'hasPackage' => false ) : null,
 		) );
+		$names = array_map( static fn( array $c ): string => (string) $c['label'], $changes );
+		if ( $money ) { $names[] = 'Total a cobrar'; }
+		return array_values( array_unique( $names ) );
 	}
 
 	/** Cancelación a mano desde el administrador de WooCommerce (no por /ventas/, el panel ni el sistema). */

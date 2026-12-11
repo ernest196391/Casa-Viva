@@ -668,6 +668,10 @@ final class CVD_Sales {
 			'cancelNeedsReturn' => $needs_return,
 			'canReactivate' => '' === $reactivate_why,
 			'canEdit' => '' === $edit_why,
+			// 3.14.195 (Ernesto 11-dic): con el mensajero ya se cambia; fase del pedido, si se puede dividir y solicitudes de cambio de las gestoras.
+			'editPhase' => class_exists( 'CVD_Vale_Edicion' ) ? CVD_Vale_Edicion::phase_of( $order ) : 'store',
+			'canSplit' => '' === $edit_why && class_exists( 'CVD_Order_Edit' ) && '' === CVD_Order_Edit::store_only_block( $order ),
+			'solicitudes' => class_exists( 'CVD_Vale_Edicion' ) ? CVD_Vale_Edicion::pending_for_panel( $order ) : array(),
 			'cancelReason' => (string) $order->get_meta( '_cvd_cancel_reason', true ),
 			// 3.14.72 (Pilar 3): reserva de la recogida («Kay pidió guardarlo hasta mañana»); la tienda la ve en rojo y no cancela.
 			'reserva' => class_exists( 'CVD_Reserva' ) && 'pickup' === $fulfillment ? CVD_Reserva::get( $order ) : null,
@@ -768,7 +772,7 @@ final class CVD_Sales {
 		wp_enqueue_style( 'cvd-sales', CVD_URL . 'assets/sales.css', array(), CVD_VERSION );
 		wp_enqueue_script( 'cvd-qr-code', CVD_URL . 'assets/qr-code.js', array(), CVD_VERSION, true );
 		wp_enqueue_script( 'cvd-cash-day', CVD_URL . 'assets/cash-day.js', array(), CVD_VERSION, true );
-		wp_enqueue_script( 'cvd-sales', CVD_URL . 'assets/sales.js', array( 'cvd-qr-code', 'cvd-cash-day' ), CVD_VERSION . '-252-cat001', true );
+		wp_enqueue_script( 'cvd-sales', CVD_URL . 'assets/sales.js', array( 'cvd-qr-code', 'cvd-cash-day' ), CVD_VERSION . '-252-cat001-vale1112', true );
 		wp_localize_script( 'cvd-sales', 'cvdSales', array(
 			'url' => rest_url( 'casa-viva/v1/sales' ),
 			'nonce' => wp_create_nonce( 'wp_rest' ),
