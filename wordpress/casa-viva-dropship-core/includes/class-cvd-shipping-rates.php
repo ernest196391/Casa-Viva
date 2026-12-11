@@ -252,7 +252,7 @@ final class CVD_Shipping_Rates {
 		$none = array( 'zone' => '', 'how' => 'none' );
 		$municipality_key = self::normalize( $municipality ); $zone_key = self::normalize( $zone );
 		if ( '' === $municipality_key || '' === $zone_key ) { return $none; }
-		// 9-dic-2026 (Ernesto, vales): erratas y nombres populares conocidos → reparto oficial («Miraflores nuevos» → «Miraflores Viejos»).
+		// 9-dic-2026 (Ernesto, vales): erratas y nombres populares conocidos → reparto oficial (11-dic: «Miraflores nuevos» ya no; es su propia zona).
 		$alias = self::alias_zone( $municipality, $zone );
 		if ( '' !== $alias ) { return array( 'zone' => $alias, 'how' => 'fuzzy' ); }
 		$official = array();
@@ -297,7 +297,7 @@ final class CVD_Shipping_Rates {
 
 	/** Sinónimos por defecto (municipio normalizado => alias normalizado => reparto oficial). Ampliable con la opción cvd_zone_aliases. */
 	public const ZONE_ALIASES = array(
-		'boyeros' => array( 'miraflores' => 'Miraflores Viejos', 'miraflores nuevo' => 'Miraflores Viejos', 'miraflores nuevos' => 'Miraflores Viejos', 'miraflores viejo' => 'Miraflores Viejos', 'miraflores nueva' => 'Miraflores Viejos' ),
+		'boyeros' => array( 'miraflores' => 'Miraflores Viejos', 'miraflores viejo' => 'Miraflores Viejos' ), // 11-dic-2026 (Ernesto, #7411): «Miraflores nuevo(s)» YA NO se convierte en Viejos: tiene su propia fila (Boyeros · Miraflores Nuevos · 3.500 CUP)
 	);
 
 	/** Reparto oficial para un alias conocido, o ''. Opción cvd_zone_aliases: array( 'Municipio|alias' => 'Reparto oficial' ). */

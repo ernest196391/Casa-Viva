@@ -1150,6 +1150,7 @@ final class CVD_Bot_Bridge {
 			'shippingPending' => ! $shipping,
 			'shippingProvisional' => $provisional,
 			'zoneUnknown'     => 'unknown' === (string) $order->get_meta( '_cvd_locality_check', true ),
+			'zoneWarning'     => class_exists( 'CVD_Zona_Dudosa' ) ? CVD_Zona_Dudosa::line( $order ) : '', // 11-dic (Pedri, #7411): «la dirección dice X pero se cobró zona Y»; '' si nada raro
 			'earningCup'  => $earning > 0 ? $earning : ( $shipping ?: $provisional ),
 			'earningProvisional' => ! ( $earning > 0 ) && ! $shipping && $provisional > 0,
 			'change'      => $change,

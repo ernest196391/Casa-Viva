@@ -53,6 +53,7 @@ require_once CVD_DIR . 'includes/class-cvd-gestora-confianza.php';
 require_once CVD_DIR . 'includes/class-cvd-datos-a-mano.php'; // 3.14.63: bajo pedido 24 h, quedan X, vuelve el día, tabla de mensajería (maratón 24-oct)
 require_once CVD_DIR . 'includes/class-cvd-vale-chat.php'; // 3.14.67: «VALE» por chat, el bot hace el pedido por la gestora sin conexión (Ernesto 24-oct)
 require_once CVD_DIR . 'includes/class-cvd-vale-check.php'; // 3.14.75: Pilar 4, validar teléfono y dirección al crear el vale (Ernesto 28-oct, #5604)
+require_once CVD_DIR . 'includes/class-cvd-zona-dudosa.php'; // 11-dic-2026 (Pedri, #7411): aviso «la dirección dice X pero se cobró zona Y» (solo lectura)
 require_once CVD_DIR . 'includes/class-cvd-nexo-busca.php'; // 3.14.28: NEXO Busca (búsquedas guardadas, vender por Casa Viva)
 require_once CVD_DIR . 'includes/class-cvd-gestora-fotos.php';
 require_once CVD_DIR . 'includes/class-cvd-estudio-core.php';
