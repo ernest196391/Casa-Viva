@@ -102,6 +102,7 @@ final class CVD_Vales {
 			$out[] = $prov ? 'Mensajería provisional ≈ ' . number_format_i18n( $prov ) . ' CUP' : 'Mensajería por confirmar';
 		}
 		if ( $delivery && 'unknown' === $order->get_meta( '_cvd_locality_check', true ) ) { $out[] = 'Reparto fuera de la lista'; }
+		if ( $delivery && class_exists( 'CVD_Zona_Dudosa' ) ) { $dudosa = CVD_Zona_Dudosa::for_order( $order ); if ( $dudosa ) { $out[] = 'Zona dudosa: ' . $dudosa[0]['text']; } } // 11-dic (Pedri, #7411)
 		if ( '' === (string) $order->get_meta( '_cvd_payment_kind', true ) && in_array( $order->get_status(), self::ACTIVE, true ) ) { $out[] = 'Sin forma de pago'; }
 		if ( class_exists( 'CVD_Delivery' ) && in_array( CVD_Delivery::status( $order ), array( 'incident', 'failed', 'returned' ), true ) ) { $out[] = 'Incidencia'; }
 		return $out;
