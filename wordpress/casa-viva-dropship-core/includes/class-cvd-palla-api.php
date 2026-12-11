@@ -385,6 +385,7 @@ final class CVD_Palla_Api {
 			'dest'     => self::coords( $map[0] ),                                     // 3.14.71.2: [lat, lon] o null
 			'arrived'  => (string) $order->get_meta( '_cvd_llegue_at', true ),           // 3.14.71.2: «Llegué» (UTC) o ''
 			'items'    => CVD_Order_Lines::texts( $order ),
+			'cambios'  => class_exists( 'CVD_Vale_Edicion' ) ? CVD_Vale_Edicion::changes_for_card( $order ) : array(), // 3.14.195: «✏️ el vale cambió» (últimas 12 h)
 			'pickup'   => array(
 				'place'     => self::STORE,
 				'zone'      => self::STORE_ZONE,

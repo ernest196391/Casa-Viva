@@ -53,6 +53,17 @@ final class CVD_Order_Edit {
 		return is_user_logged_in() && ( current_user_can( 'manage_woocommerce' ) || current_user_can( 'cvd_manage_sales' ) );
 	}
 
+	/** Dependienta, operador o administración (NO la gestora que edita su propio pedido). */
+	public static function staff_can( int $user_id ): bool {
+		return $user_id > 0 && ( user_can( $user_id, 'manage_woocommerce' ) || user_can( $user_id, 'cvd_manage_sales' ) );
+	}
+
+	/** gestora | admin | staff (para CVD_Vale_Edicion::scope). */
+	private static function role_of( int $user_id ): string {
+		if ( $user_id > 0 && self::$gestora_actor === $user_id ) { return 'gestora'; }
+		return $user_id > 0 && user_can( $user_id, 'manage_woocommerce' ) ? 'admin' : 'staff';
+	}
+
 	private static function user_can_manage( int $user_id ): bool {
 		if ( $user_id > 0 && self::$gestora_actor === $user_id ) { return true; } // 3.14.116: la gestora, sobre SU pedido (ya comprobado en CVD_Gestora_Pedidos)
 		return $user_id > 0 && ( user_can( $user_id, 'manage_woocommerce' ) || user_can( $user_id, 'cvd_manage_sales' ) );
@@ -107,16 +118,24 @@ final class CVD_Order_Edit {
 		return '';
 	}
 
-	/** '' = se puede cambiar; si no, el motivo. */
+	/**
+	 * '' = se puede cambiar (algo); si no, el motivo.
+	 * 3.14.195 (Ernesto 11-dic): con el paquete ya en manos del mensajero SÍ se puede cambiar (ver CVD_Vale_Edicion);
+	 * solo un pedido cerrado, entregado o cancelado queda cerrado (administración corrige el contacto de un entregado).
+	 */
 	public static function edit_block( WC_Order $order, int $user_id ): string {
 		if ( ! self::user_can_manage( $user_id ) ) { return 'Esta cuenta no puede cambiar pedidos.'; }
-		if ( ! $order->has_status( self::OPEN_WC ) ) { return 'Este pedido ya está cerrado o cancelado: no se puede cambiar.'; }
-		$operation = sanitize_key( (string) $order->get_meta( '_cvd_operation_status', true ) );
-		if ( in_array( $operation, array( 'delivered', 'cancelled' ), true ) ) { return 'Este pedido ya está cerrado o cancelado: no se puede cambiar.'; }
-		if ( ! self::is_pickup( $order ) && ! in_array( self::delivery_stage( $order ), self::IN_STORE, true ) ) {
-			return 'El mensajero ya recogió el paquete: ya no se cambia. Si hace falta, habla con él y con Lennys.';
+		$phase = CVD_Vale_Edicion::phase_of( $order );
+		if ( 'final' === $phase ) {
+			$cancelled = $order->has_status( array( 'cancelled', 'refunded', 'failed' ) ) || 'cancelled' === sanitize_key( (string) $order->get_meta( '_cvd_operation_status', true ) ) || 'cancelled' === self::delivery_stage( $order );
+			if ( ! CVD_Vale_Edicion::scope( $phase, self::role_of( $user_id ), $cancelled )['contact'] ) { return 'Este pedido ya está cerrado o cancelado: no se puede cambiar.'; }
 		}
 		return '';
+	}
+
+	/** 3.14.195: dividir sigue siendo solo con el paquete en la tienda. */
+	public static function store_only_block( WC_Order $order ): string {
+		return 'store' === CVD_Vale_Edicion::phase_of( $order ) ? '' : 'El mensajero ya recogió el paquete: ya no se divide. Si hace falta, habla con él y con Lennys.';
 	}
 
 	/** «Lennys Rondon (administración)», «Nana (dependienta)»; desde el panel, el nombre de quien lo pulsó. */
@@ -131,7 +150,7 @@ final class CVD_Order_Edit {
 
 	/** El mensajero que ya tenía el pedido (para avisarle), o null. */
 	public static function messenger_to_warn( WC_Order $order ): ?array {
-		if ( self::is_pickup( $order ) || ! in_array( self::delivery_stage( $order ), array( 'assigned', 'accepted', 'to_store', 'picked_up', 'handed_over' ), true ) ) { return null; }
+		if ( self::is_pickup( $order ) || ! in_array( self::delivery_stage( $order ), array( 'assigned', 'accepted', 'to_store', 'picked_up', 'handed_over', 'incident' ), true ) ) { return null; }
 		$user = get_userdata( absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) );
 		if ( ! $user ) { return null; }
 		return array( 'name' => $user->display_name, 'phone' => class_exists( 'CVD_Sales' ) ? CVD_Sales::user_phone( $user->ID ) : '' );
@@ -270,6 +289,9 @@ final class CVD_Order_Edit {
 		$when = class_exists( 'CVD_Delivery_When' ) ? CVD_Delivery_When::for_order( $order ) : array( 'date' => '', 'label' => '' );
 		return array(
 			'id' => $order->get_id(), 'number' => $order->get_order_number(), 'editable' => '' === $why, 'why' => $why,
+			'phase' => CVD_Vale_Edicion::phase_of( $order ), 'canSplit' => '' === $why && '' === self::store_only_block( $order ), 'contactOnly' => 'final' === CVD_Vale_Edicion::phase_of( $order ),
+			'paymentKind' => sanitize_key( (string) $order->get_meta( '_cvd_payment_kind', true ) ),
+			'paymentKinds' => class_exists( 'CVD_Cuban_Checkout' ) ? array_map( static fn( string $k, array $d ): array => array( 'kind' => $k, 'label' => $d['label'] ), array_keys( CVD_Cuban_Checkout::PAYMENT_KINDS ), CVD_Cuban_Checkout::PAYMENT_KINDS ) : array(),
 			'firstName' => $order->get_billing_first_name(), 'lastName' => $order->get_billing_last_name(), 'phone' => $order->get_billing_phone(),
 			'address' => $order->get_billing_address_1() ?: $order->get_shipping_address_1(), 'locality' => (string) $order->get_meta( '_cvd_locality', true ),
 			'note' => $order->get_customer_note(), 'pickup' => self::is_pickup( $order ),
@@ -391,6 +413,19 @@ final class CVD_Order_Edit {
 		// 3.14.42: vuelto que lleva el mensajero (se guarda al final con set_change, con su nota).
 		$change = array_key_exists( 'changeRequired', $data ) && null !== $data['changeRequired'] ? self::change_list( $data['changeRequired'] ) : null;
 		if ( is_wp_error( $change ) ) { return $change; }
+		// 3.14.195: forma de pago (cambia lo que cobra el mensajero; el importe se recalcula con la tasa de hoy).
+		$phase = CVD_Vale_Edicion::phase_of( $order );
+		$role = self::role_of( $user_id );
+		$pay_kind = null;
+		if ( array_key_exists( 'paymentKind', $data ) && null !== $data['paymentKind'] && '' !== trim( (string) $data['paymentKind'] ) ) {
+			$pay_kind = sanitize_key( (string) $data['paymentKind'] );
+			if ( ! class_exists( 'CVD_Cuban_Checkout' ) || ! isset( CVD_Cuban_Checkout::PAYMENT_KINDS[ $pay_kind ] ) ) { return new WP_Error( 'cvd_edit_paykind', 'Elige la forma de pago de la lista.', array( 'status' => 422 ) ); }
+			$current_kind = sanitize_key( (string) $order->get_meta( '_cvd_payment_kind', true ) );
+			if ( $pay_kind === $current_kind ) { $pay_kind = null; }
+			elseif ( 'gestora' === $role && ( ! in_array( $pay_kind, CVD_Vale_Edicion::GESTORA_PAY_KINDS, true ) || ( '' !== $current_kind && ! in_array( $current_kind, CVD_Vale_Edicion::GESTORA_PAY_KINDS, true ) ) ) ) {
+				return new WP_Error( 'cvd_edit_paykind_gestora', 'Pasar a o desde Zelle, PayPal, transferencia o tarjeta lo hace la tienda (se verifica el pago).', array( 'status' => 403 ) );
+			}
+		}
 		$lines = array();
 		foreach ( (array) ( $data['lines'] ?? array() ) as $l ) {
 			$id = absint( is_array( $l ) ? ( $l['itemId'] ?? 0 ) : 0 );
@@ -410,6 +445,18 @@ final class CVD_Order_Edit {
 		foreach ( $order->get_items( 'line_item' ) as $item_id => $item ) { $final[ $item_id ] = $lines[ $item_id ] ?? (int) $item->get_quantity(); }
 		if ( ! array_filter( $final ) && ! $adds ) { return new WP_Error( 'cvd_edit_empty', 'El pedido no puede quedar sin productos: cancélalo en su lugar.', array( 'status' => 422 ) ); }
 
+		// 3.14.195: reglas por fase. Cerrado (administración corrige solo contacto) y gestora con el paquete ya con el mensajero.
+		$lines_changed = false;
+		foreach ( $order->get_items( 'line_item' ) as $item_id => $item ) { if ( (int) $final[ $item_id ] !== (int) $item->get_quantity() ) { $lines_changed = true; } }
+		$change_changed = null !== $change && $change != self::change_of( $order );
+		if ( 'final' === $phase && ( $lines_changed || $adds || $change_changed || null !== $pay_kind ) ) {
+			return new WP_Error( 'cvd_edit_final', 'Este pedido ya se entregó: aquí solo se corrige el contacto (nombre, teléfono, dirección y nota). Para dinero o productos usa «Devolución».', array( 'status' => 409 ) );
+		}
+		if ( 'final' === $phase ) { $date = null; $window = null; $change = null; }
+		if ( 'gestora' === $role && 'courier' === $phase && ( $lines_changed || $adds ) ) {
+			return new WP_Error( 'cvd_edit_solicitud', 'El mensajero ya tiene el paquete: los productos se cambian con una solicitud que aprueba la tienda.', array( 'status' => 409 ) );
+		}
+
 		// 2. Aplicar.
 		$changes = array(); $stock = array();
 		if ( null !== $first && $first !== $order->get_billing_first_name() ) { $changes[] = 'Nombre: ' . $order->get_billing_first_name() . ' → ' . $first; $order->set_billing_first_name( $first ); if ( '' !== $order->get_shipping_first_name() ) { $order->set_shipping_first_name( $first ); } }
@@ -424,7 +471,7 @@ final class CVD_Order_Edit {
 		}
 		if ( null !== $note && $note !== $order->get_customer_note() ) { $changes[] = 'Nota del pedido cambiada'; $order->set_customer_note( $note ); }
 
-		$items_changed = false; $has_extra = false;
+		$items_changed = false; $has_extra = false; $removed = false;
 		if ( $lines || $adds ) {
 			require_once WC_ABSPATH . 'includes/admin/wc-admin-functions.php'; // wc_maybe_adjust_line_item_product_stock
 			foreach ( $lines as $item_id => $qty ) {
@@ -438,11 +485,13 @@ final class CVD_Order_Edit {
 				if ( $reduced > 0 ) { $stock[] = array( 'itemId' => $item->get_id(), 'wooId' => $woo, 'delta' => (int) $item->get_quantity() - $qty ); }
 				if ( 0 === $qty ) {
 					wc_maybe_adjust_line_item_product_stock( $item, 0 );
+					$removed = true;
 					$changes[] = 'Quitado: ' . $item->get_quantity() . '× ' . $item->get_name();
 					$order->remove_item( $item->get_id() );
 					continue;
 				}
 				$unit = (float) $item->get_subtotal() / max( 1, (int) $item->get_quantity() );
+				if ( $qty < (int) $item->get_quantity() ) { $removed = true; }
 				$changes[] = $item->get_name() . ': ' . $item->get_quantity() . ' → ' . $qty;
 				$item->set_quantity( $qty ); $item->set_subtotal( $unit * $qty ); $item->set_total( $unit * $qty );
 				$item->delete_meta_data( '_cvd_commission_snapshot' ); // 3.13.98: la comisión de esa línea se recalcula con la cantidad nueva
@@ -476,12 +525,21 @@ final class CVD_Order_Edit {
 				$changes[] = ( $is_extra ? 'Añadido como EXTRA EN TIENDA: ' : 'Añadido: ' ) . $qty . '× ' . $product->get_name();
 			}
 		}
-		if ( ! $changes ) { return array( 'ok' => true, 'changes' => array(), 'stock' => array(), 'total' => (float) $order->get_total(), 'message' => 'No había nada que cambiar.' ); }
+		if ( ! $changes && ! $change_changed ) { return array( 'ok' => true, 'changes' => array(), 'stock' => array(), 'total' => (float) $order->get_total(), 'message' => 'No había nada que cambiar.' ); }
 		if ( $items_changed ) { $order->calculate_totals( false ); }
+		if ( null !== $pay_kind ) {
+			$old_kind = sanitize_key( (string) $order->get_meta( '_cvd_payment_kind', true ) );
+			$old_label = isset( CVD_Cuban_Checkout::PAYMENT_KINDS[ $old_kind ] ) ? CVD_Cuban_Checkout::PAYMENT_KINDS[ $old_kind ]['label'] : 'sin definir';
+			CVD_Cuban_Checkout::apply_payment( $order, $pay_kind, $pickup );
+			$changes[] = 'Forma de pago: ' . $old_label . ' → ' . CVD_Cuban_Checkout::PAYMENT_KINDS[ $pay_kind ]['label'];
+		}
 		if ( $stock && 'panel' !== $source ) { self::queue_caja_edits( $order, $stock ); }
 		$messenger = self::messenger_to_warn( $order );
-		$order->add_order_note( 'Pedido CAMBIADO por ' . self::who( $user_id ) . ': ' . implode( '; ', $changes ) . '.' . ( $messenger ? ' Ya lo tenía asignado ' . $messenger['name'] . ': hay que avisarle.' : '' ) );
-		$order->save();
+		$with_courier = 'courier' === $phase;
+		if ( $changes ) {
+			$order->add_order_note( 'Pedido CAMBIADO por ' . self::who( $user_id ) . ( $with_courier ? ' (con el paquete ya en manos del mensajero)' : '' ) . ': ' . implode( '; ', $changes ) . '.' . ( $messenger ? ' Lo tiene ' . $messenger['name'] . ': se le avisa solo (Pa\'llá y WhatsApp).' : '' ) . ( $with_courier && $removed ? ' Lo que se quitó o bajó ya iba con el mensajero: tiene que devolverlo a la tienda.' : '' ) );
+			$order->save();
+		}
 		if ( $items_changed && class_exists( 'CVD_Commissions' ) ) { CVD_Commissions::mark_pending( $order->get_id() ); }
 		$saved = wc_get_order( $order->get_id() );
 		// 3.14.18: nota con el reparto de lo añadido como extra (después de calcular la comisión).
@@ -489,12 +547,15 @@ final class CVD_Order_Edit {
 		if ( '' !== $extra_note ) { $saved->add_order_note( $extra_note ); $saved->update_meta_data( '_cvd_has_extra_tienda', 1 ); $saved->save(); }
 		if ( null !== $change ) { self::set_change( $saved->get_id(), $change, $user_id, $source ); $saved = wc_get_order( $saved->get_id() ); }
 		$total = (float) $saved->get_total();
-		if ( class_exists( 'CVD_Order_Avisos' ) ) { CVD_Order_Avisos::record_edit( $saved, $before, $user_id, sanitize_key( $source ), $messenger ); }
+		$labels = 'final' !== $phase && class_exists( 'CVD_Order_Avisos' ) ? CVD_Order_Avisos::record_edit( $saved, $before, $user_id, sanitize_key( $source ), $messenger ) : array();
+		$notified = '';
+		if ( $messenger && $labels ) { $notified = CVD_Vale_Edicion::notify_courier( wc_get_order( $saved->get_id() ), $labels, self::who( $user_id ), $phase ); } // 3.14.195: Pa'llá + tarjeta
 		$message = 'Pedido #' . $order->get_order_number() . ' cambiado' . ( $items_changed ? '. Nuevo total: ' . wc_format_decimal( $total, 2 ) . ' ' . $order->get_currency() : '' ) . '.';
 		// La nota completa (ganancia y partes) queda en el pedido; a la dependienta solo se le dice lo suyo (CVD_Staff_Privacy).
 		if ( '' !== $extra_note ) { $message .= ' ' . ( user_can( $user_id, 'manage_woocommerce' ) ? $extra_note : self::extra_staff_message( $saved ) ); }
-		if ( $messenger ) { $message .= ' El bot le avisa del cambio por WhatsApp a ' . $messenger['name'] . '.'; }
-		return array( 'ok' => true, 'changes' => $changes, 'stock' => $stock, 'total' => $total, 'message' => $message, 'messenger' => $messenger );
+		if ( $messenger ) { $message .= ' Le avisamos del cambio a ' . $messenger['name'] . ' (Pa\'llá y WhatsApp).'; }
+		if ( $with_courier && $removed ) { $message .= ' Ojo: lo que quitaste ya iba con el mensajero; tiene que devolverlo.'; }
+		return array( 'ok' => true, 'changes' => $changes, 'stock' => $stock, 'total' => $total, 'message' => $message, 'messenger' => $messenger, 'phase' => $phase, 'notified' => $notified );
 	}
 
 	public static function edit_request( WP_REST_Request $request ) {
@@ -581,6 +642,7 @@ final class CVD_Order_Edit {
 			return array( 'ok' => true, 'replayed' => true, 'newOrderId' => $child ? $child->get_id() : 0, 'newNumber' => $child ? $child->get_order_number() : '', 'message' => 'Ya estaba dividido: el pedido nuevo es el #' . ( $child ? $child->get_order_number() : '' ) . '.' );
 		}
 		$block = self::edit_block( $order, $user_id );
+		if ( '' === $block ) { $block = self::store_only_block( $order ); }
 		if ( '' !== $block ) { return new WP_Error( 'cvd_split_blocked', $block, array( 'status' => 409 ) ); }
 		$why = self::split_block( $order );
 		if ( '' !== $why ) { return new WP_Error( 'cvd_split_blocked', $why, array( 'status' => 409 ) ); }

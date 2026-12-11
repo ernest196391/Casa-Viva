@@ -292,6 +292,22 @@ final class CVD_Palla_Push {
 		}
 	}
 
+	/**
+	 * 3.14.195 (Ernesto 11-dic): se cambió el vale con el pedido ya a nombre de ESTE mensajero (dirección, productos, día, pago…).
+	 * Va por las dos vías de Pa'llá a su teléfono (web push y ntfy), siempre que tenga avisos de Pa'llá activos; no depende del
+	 * tipo «changed» (apagado por defecto) y deja la huella al día para que ese tipo no repita el aviso. true = salió a algún teléfono.
+	 */
+	public static function aviso_vale( WC_Order $order, int $user_id, string $message ): bool {
+		$user = get_userdata( $user_id );
+		if ( ! $user || ! self::allowed( $user ) || '' !== (string) $order->get_meta( '_cvd_ensayo', true ) ) { return false; }
+		$title = '✏️ #' . $order->get_order_number() . ' cambió';
+		$click = home_url( '/palla/' ) . '#carrera/' . $order->get_id();
+		CVD_Web_Push::notify_palla( $user_id, $order->get_id(), 'changed', $title, $message, $click );
+		self::ntfy( $user_id, $title, $message, $click, array( 'changed', 'o' . $order->get_id() ) );
+		set_transient( 'cvd_palla_h_' . $order->get_id(), self::fingerprint( $order ), self::TTL );
+		return true;
+	}
+
 	/** Prueba a mano (wp eval 'CVD_Palla_Push::test( 161 );'): un aviso al teléfono de ese mensajero. */
 	public static function test( int $user_id ): string {
 		$user = get_userdata( $user_id );

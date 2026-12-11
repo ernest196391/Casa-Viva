@@ -685,6 +685,8 @@
 		if (c.queued) { body += '<div class="pl-note">' + icon('sincronizar', 20) + '<div>Guardado. Se manda al volver la señal.</div></div>'; }
 		if (c.pase) { body += '<div class="pl-note">🔁<div>Esperando que ' + esc(c.pase.toName) + ' la acepte. <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="pase-cancelar" data-id="' + c.id + '">Cancelar</button></div></div>'; }
 		if (c.stage === 'incident' && !c.queued) { body += '<div class="pl-alert pl-alert--warning">' + icon('aviso', 20) + '<div><b>Problema avisado</b>Espera lo que diga la tienda.</div></div>'; }
+		// 3.14.195: el vale cambió con la carrera en curso (dirección, productos, día, pago…): lo nuevo ya está abajo.
+		if (c.cambios && c.cambios.length && c.stage !== 'delivered') { var cb = c.cambios[c.cambios.length - 1]; body += '<div class="pl-alert pl-alert--warning">' + icon('aviso', 20) + '<div><b>✏️ El vale cambió</b>' + esc(cb.what) + '. Revisa abajo antes de seguir.</div></div>'; }
 		if (c.stage === 'delivered' && m.after) { body += '<div class="pl-alert pl-alert--success">' + icon('bien', 20) + '<div><b>Entregado</b>' + esc(m.sentence || '') + '</div></div>'; }
 		// Cliente: dónde, cuándo y los dos botones que importan (Llamar · Ir).
 		body += '<section class="pl-card"><div class="pl-strong">' + esc(cu.name) + '</div><div>' + esc(cu.address || cu.zone) + '</div><div class="pl-muted">' + esc([cu.address ? cu.zone : '', cu.reference].filter(Boolean).join(' · ')) + '</div>';
