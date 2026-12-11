@@ -116,6 +116,7 @@ final class CVD_Tarjeta_Carrera {
 			'entregado' => array( 'pickup', 'route' ),
 			'problema'  => array( 'pickup', 'route', 'delivered' ),
 			'suelto'    => array( 'pickup' ),
+			'zona'      => array( 'pickup', 'route', 'delivered', 'incident' ), // 11-dic (Pedri #7411): «Zona mal puesta»: solo avisa a Operaciones, no cambia tarifa ni pago
 		);
 		return in_array( $stage, $map[ $action ] ?? array(), true );
 	}
@@ -277,6 +278,12 @@ final class CVD_Tarjeta_Carrera {
 			$fresh->save();
 			self::queue( wc_get_order( $id ), 'problem', $messenger, array( 'reason' => $reason, 'label' => self::PROBLEMS[ $reason ], 'text' => $text ) );
 			return 'problem';
+		}
+
+		if ( 'zona' === $action ) { // 11-dic (Pedri #7411, Ernesto): el mensajero dice cuál es la zona real; Operaciones lo revisa (nunca se aplica solo)
+			if ( ! class_exists( 'CVD_Zona_Dudosa' ) ) { return 'error'; }
+			$r = CVD_Zona_Dudosa::report( $order, $messenger, (string) ( $post['cvd_zona_real'] ?? '' ), (string) ( $post['cvd_zona_texto'] ?? '' ) );
+			return 'ok' === $r ? 'zona' : ( 'already' === $r ? 'zona_already' : 'zona_empty' );
 		}
 
 		if ( 'suelto' === $action ) {
@@ -508,6 +515,9 @@ final class CVD_Tarjeta_Carrera {
 			'problem'         => array( 'warn', '⚠️ Avisado. La tienda ya lo sabe y te llama o te escribe. No lo marques entregado hasta que te digan.' ),
 			'problem_already' => array( 'warn', 'Ya había un problema avisado en este pedido. La tienda lo está viendo.' ),
 			'problem_empty'   => array( 'err', 'Elige qué pasó (y si es «Otro problema», escríbelo en una frase) y toca otra vez.' ),
+			'zona'            => array( 'ok', '📍 Avisado a Operaciones: revisan la zona. Si estaba mal, se te paga la zona real. Tú entrega normal.' ),
+			'zona_already'    => array( 'warn', 'Ya avisaste la zona de este pedido. Operaciones lo está revisando.' ),
+			'zona_empty'      => array( 'err', 'Escribe cuál es la zona real (ej.: Miraflores Nuevos) y toca otra vez.' ),
 			'released'        => array( 'ok', 'Listo, soltaste la carrera. Vuelve al grupo para otro mensajero. ¡Gracias por avisar!' ),
 			'too_late'        => array( 'err', 'Ya tienes el paquete: no se puede soltar. Si no puedes entregarlo, toca «Problema».' ),
 			'test'            => array( 'warn', 'Pedido de PRUEBA: no se cambió nada.' ),
@@ -702,6 +712,10 @@ final class CVD_Tarjeta_Carrera {
 			$html .= '<details class="drop"><summary class="act warn">⚠️ Problema<small>no estaba, el vale está mal…</small></summary><div class="panel">' . self::form_open( $order, $token, 'problema' ) . '<input type="hidden" name="cvd_n" value="' . esc_attr( substr( str_replace( '-', '', wp_generate_uuid4() ), 0, 12 ) ) . '">';
 			foreach ( self::PROBLEMS as $key => $label ) { if ( in_array( $key, self::PROBLEMS_RETIRED, true ) ) { continue; } $html .= '<label class="opt"><input type="radio" name="cvd_motivo" value="' . esc_attr( $key ) . '" required> ' . esc_html( $label ) . '</label>'; }
 			$html .= '<label class="txt"><span>Cuéntalo en una frase (si quieres)</span><textarea name="cvd_texto" rows="2" maxlength="400"></textarea></label><button class="btn warnb" type="submit" data-once>Avisar a la tienda</button></form></div></details>';
+		}
+		// 3b. Zona mal puesta (11-dic): solo avisa a Operaciones; no cambia la tarifa ni lo que cobras de mensajería hasta que lo revisan
+		if ( self::allowed( $stage, 'zona' ) ) {
+			$html .= '<details class="drop"><summary class="act warn">📍 Zona mal puesta<small>la dirección es de otra zona</small></summary><div class="panel">' . self::form_open( $order, $token, 'zona' ) . '<p class="q">Ahora dice «' . esc_html( (string) $order->get_meta( '_cvd_locality', true ) ) . '». Entrega normal: Operaciones revisa y, si estaba mal, te pagan la zona real.</p><label class="txt"><span>¿Cuál es la zona real?</span><input name="cvd_zona_real" type="text" maxlength="80" required placeholder="Ej.: Miraflores Nuevos"></label><label class="txt"><span>Algo más (si quieres)</span><textarea name="cvd_zona_texto" rows="2" maxlength="300"></textarea></label><button class="btn warnb" type="submit" data-once>Avisar a Operaciones</button></form></div></details>';
 		}
 		// 4. Ya no puedo
 		if ( self::allowed( $stage, 'suelto' ) ) {

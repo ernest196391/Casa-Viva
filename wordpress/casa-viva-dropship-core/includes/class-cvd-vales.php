@@ -103,6 +103,7 @@ final class CVD_Vales {
 		}
 		if ( $delivery && 'unknown' === $order->get_meta( '_cvd_locality_check', true ) ) { $out[] = 'Reparto fuera de la lista'; }
 		if ( $delivery && class_exists( 'CVD_Zona_Dudosa' ) ) { $dudosa = CVD_Zona_Dudosa::for_order( $order ); if ( $dudosa ) { $out[] = 'Zona dudosa: ' . $dudosa[0]['text']; } } // 11-dic (Pedri, #7411)
+		if ( $delivery && class_exists( 'CVD_Zona_Dudosa' ) ) { $rep = CVD_Zona_Dudosa::open_report( $order ); if ( $rep ) { $out[] = 'Zona reportada por el mensajero: dice «' . $rep['real_zone'] . '» (cobrado «' . $rep['charged_zone'] . '»)'; } } // 11-dic: botón «Zona mal puesta»
 		if ( '' === (string) $order->get_meta( '_cvd_payment_kind', true ) && in_array( $order->get_status(), self::ACTIVE, true ) ) { $out[] = 'Sin forma de pago'; }
 		if ( class_exists( 'CVD_Delivery' ) && in_array( CVD_Delivery::status( $order ), array( 'incident', 'failed', 'returned' ), true ) ) { $out[] = 'Incidencia'; }
 		return $out;
@@ -394,6 +395,7 @@ final class CVD_Vales {
 					$order->update_meta_data( '_cvd_locality', $v );
 					$order->update_meta_data( '_billing_cvd_locality', $v );
 					$order->update_meta_data( '_cvd_locality_check', 'zone' === ( $quote['status'] ?? '' ) ? 'fixed' : 'unknown' );
+					if ( class_exists( 'CVD_Zona_Dudosa' ) ) { CVD_Zona_Dudosa::close_report( $order, 'panel /vales/', true, 'se corrigió el reparto' ); } // 11-dic: corregir el reparto cierra el reporte del mensajero como confirmado
 				} );
 				// La tarifa sale sola de la tabla del reparto corregido (si la administración no puso una a mano).
 				if ( ! $fee_given && 'zone' === ( $quote['status'] ?? '' ) && absint( $quote['fee'] ?? 0 ) && 'delivery' === $order->get_meta( '_cvd_fulfillment_type', true ) ) {

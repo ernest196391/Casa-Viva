@@ -570,6 +570,7 @@ final class CVD_Plugin {
 		CVD_Payout_Pay_Page::register(); // 3.14.23: página «Pagar a…» con enlace firmado y la captura privada.
 		CVD_Messenger_Delivered_Link::register(); // 3.14.39 (Lennys 18-oct): botón «Entregado» de un toque desde el vale.
 		CVD_Tarjeta_Carrera::register(); // 3.14.54 (D103): tarjeta de carrera del mensajero (Recogí · Entregado · Problema · Ya no puedo).
+		CVD_Zona_Dudosa::register(); // 11-dic-2026: reportes «zona mal puesta» del mensajero y resumen diario (rutas /bot/zona-reportes y /bot/zonas-dudosas)
 		CVD_Promotional_Resources::register();
 		CVD_Live_Tracking::register();
 		CVD_Web_Push::register();
