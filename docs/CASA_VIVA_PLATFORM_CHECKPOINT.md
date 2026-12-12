@@ -1,3 +1,10 @@
+# CURRENT — CV-SEO-TEC: arreglos SEO técnicos pedidos por CV-02 (2026-12-11)
+
+- Base main ad6f0c08 (Core 3.14.196, sin subir versión para no chocar con #369). Nuevo CVD_SEO_Tecnico: canonical en tienda/categorías sin parámetros, H1 de ficha con _cvd_seo_h1, /llms.txt, robots.txt con bots de IA y rutas privadas, sitemap sin páginas privadas (+noindex) y /sitemap-imagenes.xml, Product con brand/model/mpn/gtin y sin AggregateRating sin reseñas, portada Organization+Store+WebSite (datos del negocio en la opción cvd_seo_negocio, vacíos omitidos), categorías con texto largo/CollectionPage/título y vacías ocultas, blog con un H1/meta/Article, migas visibles. Alt de las fotos de portada. Ver docs/CV_SEO_TEC_1211.md.
+- Pruebas: tests/seo-tecnico.test.php 81/81, php -l. NO fusionado, NO desplegado, producción intacta. Siguiente: revisión, aprobación de Ernesto, despliegue de 5 archivos + data/llms.txt con copia previa; Ernesto rellena cvd_seo_negocio.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-PALLA-LISTO-1203: Pa'llá transporte + Reparto sobre main (Core 3.14.178, 2026-12-03)
 
 - Base main e407f61 (3.14.177). main ya traía Pa'llá transporte por el snapshot en vivo 3.14.167 (ba29217, con CRLF); se fusiona feat/palla-transporte (918938a) y feat/palla-reparto (e63da67) con renormalización de fin de línea. Archivos de Pa'llá = punta de reparto + línea eslint de main.

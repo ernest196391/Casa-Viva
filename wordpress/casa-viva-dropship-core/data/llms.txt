@@ -1,0 +1,30 @@
+# Casa Viva
+
+> Casa Viva es una tienda de artículos para el hogar en La Habana, Cuba. Vende por internet y en tienda (Nuevo Vedado). Precios visibles en USD y en CUP. Entrega en La Habana (tarifa según municipio) o recogida en Nuevo Vedado.
+
+## Tienda
+- [Tienda completa](https://casaviva.company/tienda/): todos los productos
+- [Cocina](https://casaviva.company/categoria-producto/cocina/)
+- [Baño](https://casaviva.company/categoria-producto/bano/)
+- [Habitación](https://casaviva.company/categoria-producto/habitacion/)
+- [Sala y muebles](https://casaviva.company/categoria-producto/sala-y-muebles/)
+- [Organización](https://casaviva.company/categoria-producto/organizacion/)
+- [Electrodomésticos](https://casaviva.company/categoria-producto/electrodomesticos/)
+- [Apagones y energía](https://casaviva.company/categoria-producto/apagones-y-energia/)
+
+## Cómo comprar y entrega
+- [Cómo comprar](https://casaviva.company/como-comprar/)
+- [Formas de pago](https://casaviva.company/formas-de-pago/)
+- [Condiciones y tarifas de mensajería](https://casaviva.company/condiciones-de-mensajeria/)
+- [Cómo llegar a la tienda](https://casaviva.company/como-llegar/)
+- [Atención al cliente](https://casaviva.company/atencion-al-cliente/)
+
+## Datos útiles
+- Dirección: Calle Conill A esquina 45 #864, Nuevo Vedado, La Habana, Cuba
+- Dos tipos de disponibilidad: «En tienda» (se recoge o se lleva) y «Encargo 24 h» (se encarga, se confirma en menos de 1 hora de 9:00 a 17:00, antes de cobrar, y llega en 24 h)
+- Moneda: USD y CUP
+- Los precios y la disponibilidad cambian: consulta siempre la ficha del producto
+
+## Opcional
+- [Sitemap](https://casaviva.company/wp-sitemap.xml)
+- [Blog](https://casaviva.company/blog/)
