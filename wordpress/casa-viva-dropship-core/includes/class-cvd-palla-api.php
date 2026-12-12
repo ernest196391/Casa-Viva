@@ -82,7 +82,7 @@ final class CVD_Palla_Api {
 		$me = self::user( $request );
 		$mine = array();
 		foreach ( self::my_open_orders( $me ) as $order ) { $mine[] = self::card( $order, $me ); }
-		return self::out( array(
+		$data = array(
 			'ok'       => true,
 			'now'      => gmdate( 'c' ),
 			'yo'       => self::me( $me ),
@@ -95,7 +95,23 @@ final class CVD_Palla_Api {
 			'disp'     => CVD_Palla_Disponible::view( $me->ID ), // 3.14.83: 🟢 Disponible / ⚪ No disponible
 			'token'    => CVD_Palla::renewed_token( trim( (string) $request->get_header( 'x_palla_token' ) ) ), // PROPUESTA 2-dic: enlace que se renueva solo
 			'triciclub' => class_exists( 'CVD_Triciclub' ) ? CVD_Triciclub::palla_flag( $me ) : null, // 3.14.117: botón «Triciclub» si puede llevar viajes
-		) );
+		);
+		// 11-dic (datos móviles): si la app manda ?h=<huella de lo último que recibió> y nada cambió, se contesta 304 sin cuerpo.
+		$firma = $data;
+		unset( $firma['now'] );
+		$h = substr( md5( (string) wp_json_encode( $firma ) ), 0, 16 );
+		$data['h'] = $h;
+		$asked = substr( preg_replace( '/[^a-f0-9]/', '', (string) $request->get_param( 'h' ) ), 0, 16 );
+		if ( '' !== $asked && hash_equals( $h, $asked ) ) {
+			do_action( 'litespeed_control_set_nocache', 'Pa\'llá: datos privados del mensajero' );
+			$same = new WP_REST_Response( null, 304 );
+			$same->header( 'Cache-Control', 'no-store' );
+			$same->header( 'X-Palla-H', $h );
+			return $same;
+		}
+		$res = self::out( $data );
+		$res->header( 'X-Palla-H', $h );
+		return $res;
 	}
 
 	// ------------------------------------------------------------------ Pasar la carrera (3.14.67.1)
@@ -843,6 +859,16 @@ final class CVD_Palla_Api {
 		$out = array( 'result' => $code, 'number' => $number, 'message' => $messages[ $code ] ?? $messages['taken'] );
 		if ( in_array( $code, array( 'won', 'yours' ), true ) ) { $out['carrera'] = self::card( wc_get_order( $order->get_id() ), $me ); }
 		if ( 'pending' === $code ) { $out['closesIn'] = (int) ( $r['closesIn'] ?? 10 ); return self::out( $out ); } // no se guarda: al repetir ya da won/taken
+		// 9-dic: si la cogió otro, su nombre de pila para «Ya la cogió X» (si no hay nombre, la app dice «La cogió otro mensajero»).
+		if ( ! in_array( $code, array( 'won', 'yours' ), true ) ) {
+			$fresh = wc_get_order( $order->get_id() );
+			$owner = $fresh instanceof WC_Order ? absint( $fresh->get_meta( '_cvd_messenger_user_id', true ) ) : 0;
+			$u = $owner && $owner !== (int) $me->ID ? get_userdata( $owner ) : null;
+			if ( $u ) {
+				$first = trim( explode( ' ', trim( (string) $u->display_name ) )[0] );
+				if ( '' !== $first ) { $out['messenger'] = $first; $out['message'] = '#' . $number . ' ya la cogió ' . $first . '.'; }
+			}
+		}
 		self::remember( $me->ID, $cid, $out );
 		return self::out( $out );
 	}

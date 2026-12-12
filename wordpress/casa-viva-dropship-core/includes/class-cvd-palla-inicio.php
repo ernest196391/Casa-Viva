@@ -54,6 +54,10 @@ final class CVD_Palla_Inicio {
 		return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
 			. '<meta name="theme-color" content="#0F0F10"><meta name="robots" content="noindex"><title>Pa\'llá</title>'
 			. '<link rel="icon" href="' . esc_url( $a . 'logo/a-icono-oscuro.svg' ) . '" type="image/svg+xml">'
+			// 11-dic: instalable desde Safari/Chrome como «Pa'llá» (manifest propio de inicio, para que al abrir vuelva a la elección).
+			. '<link rel="manifest" href="' . esc_url( home_url( '/palla/inicio/manifest.webmanifest' ) ) . '">'
+			. '<link rel="apple-touch-icon" href="' . esc_url( CVD_URL . 'assets/palla/icon-192.png?v=' . $v ) . '">'
+			. '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pa\'llá">'
 			. '<link rel="preload" href="' . esc_url( $a . 'fonts/Geist-var-latin.woff2' ) . '" as="font" type="font/woff2" crossorigin>'
 			. '<style>@font-face{font-family:Geist;src:url(' . esc_url( $a . 'fonts/Geist-var-latin.woff2' ) . ') format("woff2");font-weight:100 900;font-display:swap}'
 			. 'html{visibility:hidden}html.ver{visibility:visible}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 50% 0,#1d1d20 0,#0F0F10 60%);color:#F3F3EF;font:16px/1.4 Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased}'

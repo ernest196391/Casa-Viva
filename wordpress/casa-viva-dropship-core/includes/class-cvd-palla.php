@@ -162,8 +162,11 @@ final class CVD_Palla {
 		return array(
 			'/palla'                      => 'app',
 			'/palla/'                     => 'app',
+			'/palla/mensajero'            => 'app', // 11-dic: enlace directo a la app del mensajero (iPhone: añadir a pantalla de inicio)
+			'/palla/mensajero/'           => 'app',
 			'/palla/sw.js'                => 'sw',
 			'/palla/manifest.webmanifest' => 'manifest',
+			'/palla/inicio/manifest.webmanifest' => 'inicio-manifest',
 			'/palla/sesion'               => 'sesion',
 			'/palla/guia'                 => 'guia',
 			'/palla/guia/'                => 'guia',
@@ -182,6 +185,8 @@ final class CVD_Palla {
 		header( 'X-Robots-Tag: noindex, nofollow' );
 		if ( 'sw' === $kind ) { self::service_worker(); }
 		if ( 'manifest' === $kind ) { self::manifest(); }
+		// 11-dic: /palla/inicio/ elige la app; se instala como «Pa'llá» y al abrir vuelve a la elección.
+		if ( 'inicio-manifest' === $kind ) { self::manifest( true ); }
 		if ( 'sesion' === $kind ) { self::session(); }
 		if ( 'tienda' === $kind ) { self::store_page(); }
 		if ( 'guia' === $kind ) { self::guide(); }
@@ -472,17 +477,17 @@ final class CVD_Palla {
 		exit;
 	}
 
-	private static function manifest(): void {
+	private static function manifest( bool $inicio = false ): void {
 		header( 'Content-Type: application/manifest+json; charset=utf-8' );
 		header( 'Cache-Control: public, max-age=3600' );
 		$scope = (string) wp_parse_url( home_url( '/palla/' ), PHP_URL_PATH );
 		echo wp_json_encode( array(
 			'id'               => $scope,
-			'name'             => 'Pa\'llá · mensajeros de Casa Viva',
+			'name'             => 'Pa\'llá', // 11-dic: una sola marca
 			'short_name'       => 'Pa\'llá',
 			'description'      => 'Coge carreras, márcalas y mira tu dinero del día.',
 			'lang'             => 'es',
-			'start_url'        => $scope . '?source=pwa',
+			'start_url'        => $inicio ? $scope . 'inicio/?source=pwa' : $scope . '?source=pwa',
 			'scope'            => $scope,
 			'display'          => 'standalone',
 			'orientation'      => 'portrait',
@@ -506,6 +511,7 @@ final class CVD_Palla {
 		header( 'Content-Type: application/javascript; charset=utf-8' );
 		header( 'Cache-Control: no-cache, no-store, must-revalidate' );
 		$shell = wp_json_encode( home_url( '/palla/' ) );
+		$mensajero = wp_json_encode( home_url( '/palla/mensajero/' ) );
 		$files = wp_json_encode( array_map( array( __CLASS__, 'asset' ), array( 'app.js', 'practica.js', 'app.css', 'icon.svg', 'fonts/Archivo-400.woff2', 'fonts/Archivo-600.woff2', 'fonts/Archivo-700.woff2', 'fonts/Archivo-800.woff2' ) ), JSON_UNESCAPED_SLASHES );
 		$hoy = wp_json_encode( rest_url( self::NS . '/palla/hoy' ), JSON_UNESCAPED_SLASHES );
 		echo "const CACHE='palla-" . esc_js( CVD_VERSION ) . "',DATA='palla-datos',SHELL={$shell},FILES={$files},HOY={$hoy};\n";
@@ -516,7 +522,7 @@ final class CVD_Palla {
 		echo "self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin)return;\n";
 		// 5-nov (Pa'llá transporte): solo /palla/ se guarda como «la app»; el cliente (/palla/ir/) y el chofer (/palla/chofer/)
 		// tienen su propio service worker, y abrir su enlace en este teléfono no debe pisar la app del mensajero sin señal.
-		echo "if(r.mode==='navigate'){const sp=new URL(SHELL).pathname,mia=u.pathname===sp||u.pathname+'/'===sp;e.respondWith(fetch(r).then(res=>{if(res.ok&&mia){const cp=res.clone();caches.open(CACHE).then(c=>c.put(SHELL,cp))}return res}).catch(()=>caches.match(SHELL)));return}\n";
+		echo "if(r.mode==='navigate'){const sp=new URL(SHELL).pathname,mp=new URL({$mensajero}).pathname,mia=u.pathname===sp||u.pathname+'/'===sp||u.pathname===mp;e.respondWith(fetch(r).then(res=>{if(res.ok&&mia){const cp=res.clone();caches.open(CACHE).then(c=>c.put(SHELL,cp))}return res}).catch(()=>caches.match(SHELL)));return}\n";
 		echo "if(u.href.split('?')[0]===HOY.split('?')[0]){e.respondWith(fetch(r).then(res=>{if(res.ok){const cp=res.clone();caches.open(DATA).then(c=>c.put(HOY,cp))}return res}).catch(()=>caches.open(DATA).then(c=>c.match(HOY)).then(x=>{if(!x)throw new Error('sin datos');return x.text().then(t=>new Response(t,{status:200,headers:{'Content-Type':'application/json','X-Palla-Offline':'1'}}))})));return}\n";
 		echo "if(u.pathname.indexOf('/assets/palla/')!==-1){e.respondWith(caches.match(r).then(x=>x||fetch(r).then(res=>{if(res.ok){const cp=res.clone();caches.open(CACHE).then(c=>c.put(r,cp))}return res})))}});\n";
 		// 3.14.69.1: avisos push (CVD_Palla_Push). Llega una señal sin datos; se pide el último aviso de este teléfono (cookie) y
@@ -525,7 +531,7 @@ final class CVD_Palla {
 		$icon = wp_json_encode( self::asset( 'icon-192.png' ), JSON_UNESCAPED_SLASHES );
 		echo "const LATEST={$latest},ICON={$icon};\n";
 		// 3.14.69.4: la consulta tiene 4 s como mucho (con mala señal se quedaba colgada y Chrome no enseñaba nada).
-		echo "self.addEventListener('push',e=>{e.waitUntil((async()=>{let n={};try{n=await Promise.race([fetch(LATEST+(LATEST.indexOf('?')>-1?'&':'?')+'_='+Date.now(),{credentials:'include',cache:'no-store'}).then(r=>r.status===200?r.json():{}),new Promise(ok=>setTimeout(()=>ok({}),4000))])||{}}catch(x){}await self.registration.showNotification(n.title||\"Pa'llá\",{body:n.message||'Tienes algo nuevo en Pa\\'llá. Toca para verlo.',icon:ICON,badge:ICON,tag:'palla-'+(n.id||Date.now()),renotify:true,vibrate:[300,120,300],data:{url:n.action_url||SHELL}})})())});\n";
+		echo "self.addEventListener('push',e=>{e.waitUntil((async()=>{let n={};try{n=await Promise.race([fetch(LATEST+(LATEST.indexOf('?')>-1?'&':'?')+'_='+Date.now(),{credentials:'include',cache:'no-store'}).then(r=>r.status===200?r.json():{}),new Promise(ok=>setTimeout(()=>ok({}),4000))])||{}}catch(x){}await self.registration.showNotification(n.title||\"Pa'llá\",{body:n.message||'Tienes algo nuevo en Pa\\'llá. Toca para verlo.',icon:ICON,badge:ICON,tag:'palla-'+(n.id||Date.now()),renotify:true,silent:false,vibrate:[600,150,600,150,600],data:{url:n.action_url||SHELL}})})())});\n";
 		echo "self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||SHELL;e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{for(const c of cs){if(c.url.indexOf(SHELL)===0&&'focus'in c){c.navigate(u);return c.focus()}}return clients.openWindow(u)}))});\n";
 		exit;
 	}
