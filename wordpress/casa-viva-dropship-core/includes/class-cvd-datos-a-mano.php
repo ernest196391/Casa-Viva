@@ -18,7 +18,8 @@ defined( 'ABSPATH' ) || exit;
  * Solo presentación: no cambia precios, existencias, tarifas ni pedidos.
  */
 final class CVD_Datos_A_Mano {
-	public const BAJO_PEDIDO = 'Encargo 24 h · casi siempre el mismo día';
+	public const BAJO_PEDIDO = 'Encargo 24 h'; // 12-dic (Ernesto): corto; antes «Encargo 24 h · casi siempre el mismo día»
+	public const BAJO_PEDIDO_NOTA = 'Lo encargamos para ti. Te confirmamos en menos de 1 hora (9:00–17:00), antes de cobrar, y lo tienes en 24 h.';
 	/** Fecha (Y-m-d) en que vuelve un producto agotado. En el producto padre (sirve para todos sus colores). */
 	public const META_BACK = '_cvd_vuelve';
 	private const RATES_PAGE = 'tarifas-mensajeria';
@@ -30,6 +31,7 @@ final class CVD_Datos_A_Mano {
 		// sin mirar el texto de arriba: se vuelve a pintar con él.
 		add_filter( 'woocommerce_get_stock_html', array( __CLASS__, 'stock_html' ), 40, 2 );
 		add_filter( 'woocommerce_get_item_data', array( __CLASS__, 'cart_item_data' ), 20, 2 );
+		add_filter( 'woocommerce_short_description', array( __CLASS__, 'hide_generic_short' ), 40 ); // 12-dic: el aviso genérico repetía lo del recuadro
 		add_action( 'woocommerce_product_options_stock_status', array( __CLASS__, 'admin_back_field' ) );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'admin_save_back' ) );
 		add_filter( 'the_content', array( __CLASS__, 'rates_table_in_page' ), 20 );
@@ -70,6 +72,13 @@ final class CVD_Datos_A_Mano {
 		})();</script>
 		<style>.cvd-volver{display:inline-flex;align-items:center;gap:4px;min-height:40px;margin:4px 0 10px;padding:8px 14px;border:1px solid #E0D5C1;border-radius:999px;background:#FFFDF8;color:#0D3B45!important;font:600 14px/1.2 "Figtree",system-ui,sans-serif;text-decoration:none!important;max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cvd-volver:focus-visible{outline:2px solid #A35A1F;outline-offset:2px}</style>
 		<?php
+	}
+
+	/** 12-dic (Ernesto: «hace ruido»): en la ficha, la descripción corta que solo es el aviso de encargo no se repite (ya está el recuadro). */
+	public static function hide_generic_short( $text ) {
+		if ( is_admin() || ! function_exists( 'is_product' ) || ! is_product() ) { return $text; }
+		$plain = trim( wp_strip_all_tags( (string) $text ) );
+		return '' !== $plain && preg_match( '/^(producto )?(bajo pedido|encargo 24 h)\b/iu', $plain ) ? '' : $text;
 	}
 
 	public static function is_bajo_pedido( WC_Product $product ): bool {
@@ -145,7 +154,7 @@ final class CVD_Datos_A_Mano {
 		if ( ! $product instanceof WC_Product ) { return; }
 		if ( self::is_bajo_pedido( $product ) ) {
 			echo '<div class="cvd-dam-note cvd-dam-note--pedido" role="note"><strong>📦 ' . esc_html( self::BAJO_PEDIDO ) . '</strong>'
-				. '<span>No está en la tienda ahora: lo pedimos al proveedor cuando lo reservas. Te confirmamos en 1 hora, antes de cobrar.</span></div>';
+				. '<span>' . esc_html( self::BAJO_PEDIDO_NOTA ) . '</span></div>';
 			return;
 		}
 		$back = self::back_label( $product );

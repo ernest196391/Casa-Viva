@@ -129,7 +129,7 @@
       var first = fdesign(p, 0, false);
       return '<article class="cvgf-item" data-id="' + p.id + '"><div class="cvgf-photo"><img src="' + fesc(p.i[0][0]) + '" alt="' + fesc(p.n + (p.i[0][2] ? ' — ' + p.i[0][2] : '')) + '" loading="lazy" width="300" height="300"><span class="cvgf-design" data-cvgf-design' + (first ? '' : ' hidden') + '>' + first + '</span></div>' + thumbs +
         '<div class="cvgf-body"><b class="cvgf-name">' + fesc(p.n) + '</b><span class="cvgf-price">' + fesc(p.p) + (p.cup ? ' <small>' + fesc(p.cup) + '</small>' : '') + '</span><small class="cvgf-stock">' + fesc(p.s) + '</small>' +
-        '<p class="cvgf-text">' + fesc(ftext(p, 0)) + '</p><div class="cvga-actions"><a class="cvga-btn cvga-btn-sm" href="' + fesc(p.i[0][1]) + '" data-cvgf-dl>Descargar foto' + (p.i.length > 1 ? ' 1' : '') + '</a><button class="cvga-btn cvga-btn-soft cvga-btn-sm" type="button" data-cvgf-copy>Copiar texto</button></div><small class="cvgf-done" role="status"></small></div></article>';
+        '<p class="cvgf-text">' + fesc(ftext(p, 0)) + '</p><div class="cvga-actions"><button class="cvga-btn cvga-btn-sm" type="button" data-cvgf-share>Compartir</button><a class="cvga-btn cvga-btn-soft cvga-btn-sm" href="' + fesc(p.i[0][1]) + '" data-cvgf-dl>Descargar foto' + (p.i.length > 1 ? ' 1' : '') + '</a><button class="cvga-btn cvga-btn-soft cvga-btn-sm" type="button" data-cvgf-copy>Copiar texto</button></div><small class="cvgf-done" role="status"></small></div></article>';
     };
     // Texto para copiar de la foto k: si es de un diseño, «*Nombre* — Verde» y el enlace abre la ficha con ese diseño.
     var ftext = function (p, k) {
@@ -152,17 +152,68 @@
     // 3.14.66 (zhu, 24-oct): la búsqueda se recuerda en este teléfono (al volver de WhatsApp la página puede recargarse).
     var fkey = 'cvgfQ', fstore = null;
     try { fstore = window.sessionStorage; } catch (ignore) {}
+    // 12-dic: filtro En tienda / Encargo 24 h (p.m = 1 es de encargo; p.nw = llegó hace menos de 14 días). Sin búsqueda se enseñan
+    // 60 (los nuevos primero) para no pintar cientos de tarjetas en un teléfono.
+    var favail = '', fshow = 60;
+    var frefresh = function () {
+      var words = fnorm(fq.value).split(/\s+/).filter(function (w) { return w.length > 1; });
+      if (!words.length && !favail) { fres.hidden = true; fres.innerHTML = ''; fcats.hidden = false; fcount.textContent = fdata.items.length + ' productos'; return; }
+      var hits = fdata.items.filter(function (p) { return (!favail || (p.m ? 'pedido' : 'tienda') === favail) && words.every(function (w) { return p.q.indexOf(w.length > 4 ? w.slice(0, -1) : w) > -1; }); });
+      var total = hits.length, more = '';
+      if (!words.length) {
+        hits = hits.slice().sort(function (x, y) { return (y.nw || 0) - (x.nw || 0); }).slice(0, fshow);
+        if (total > hits.length) more = '<p class="cvga-note">Te enseño ' + hits.length + ' de ' + total + (favail === 'pedido' ? ', los nuevos primero' : '') + '. Escribe arriba para buscar uno en concreto.</p>';
+      }
+      fcats.hidden = true; fres.hidden = false;
+      fres.innerHTML = hits.length ? more + '<div class="cvgf-grid">' + hits.map(card).join('') + '</div>' : '<p class="cvga-empty">No encontré «' + fesc(fq.value) + '». Prueba con otra palabra o pregúntale a Curru.</p>';
+      fcount.textContent = total + (total === 1 ? ' producto' : ' productos');
+    };
     fq.addEventListener('input', function () {
       try { if (fstore) fstore.setItem(fkey, fq.value); } catch (ignore) {}
       clearTimeout(ftimer);
-      ftimer = setTimeout(function () {
-        var words = fnorm(fq.value).split(/\s+/).filter(function (w) { return w.length > 1; });
-        if (!words.length) { fres.hidden = true; fres.innerHTML = ''; fcats.hidden = false; fcount.textContent = fdata.items.length + ' productos en existencia'; return; }
-        var hits = fdata.items.filter(function (p) { return words.every(function (w) { return p.q.indexOf(w.length > 4 ? w.slice(0, -1) : w) > -1; }); });
-        fcats.hidden = true; fres.hidden = false;
-        fres.innerHTML = hits.length ? '<div class="cvgf-grid">' + hits.map(card).join('') + '</div>' : '<p class="cvga-empty">No encontré «' + fesc(fq.value) + '». Prueba con otra palabra o pregúntale a Curru.</p>';
-        fcount.textContent = hits.length + (hits.length === 1 ? ' producto' : ' productos');
-      }, 150);
+      ftimer = setTimeout(frefresh, 150);
+    });
+    var fchips = fotos.querySelector('[data-cvgf-chips]');
+    if (fchips) fchips.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-av]'); if (!c) return;
+      favail = c.getAttribute('data-av') || '';
+      fchips.querySelectorAll('[data-av]').forEach(function (b) { b.classList.toggle('is-on', b === c); });
+      frefresh();
+    });
+    // 12-dic: «Compartir» = foto + texto con su precio y enlace, en un toque (hoja de compartir del teléfono → WhatsApp).
+    // La foto se baja en cuanto tocan (o al apoyar el dedo) y se guarda: si la red es lenta y el teléfono pide otro toque, el segundo es instantáneo.
+    var fblobs = {};
+    var fgetFile = function (p, k) {
+      var u = p.i[k][1];
+      if (!fblobs[u]) {
+        fblobs[u] = fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('foto'); return r.blob(); }).then(function (bl) {
+          var nm = fnorm(p.n).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'casa-viva';
+          return new File([bl], nm + '-' + (k + 1) + '.jpg', { type: 'image/jpeg' });
+        });
+        fblobs[u].catch(function () { delete fblobs[u]; });
+      }
+      return fblobs[u];
+    };
+    var fcopyQuiet = function (txt) { try { if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).catch(function () {}); } catch (ignore) {} };
+    var fshare = function (p, item, done) {
+      var k = Number(item.getAttribute('data-k') || 0), txt = ftext(p, k);
+      if (!navigator.share) { done.textContent = 'Tu teléfono no comparte directo. Usa «Descargar foto» y «Copiar texto».'; return; }
+      fcopyQuiet(txt);
+      done.textContent = 'Preparando la foto…';
+      fgetFile(p, k).then(function (file) {
+        var data = { files: [file], text: txt }, withFile = true;
+        if (navigator.canShare && !navigator.canShare(data)) { data = { text: txt }; withFile = false; }
+        return navigator.share(data).then(function () { done.textContent = withFile ? 'Listo. El texto también quedó copiado.' : 'Se compartió el texto. La foto bájala con «Descargar foto».'; });
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') { done.textContent = ''; return; }
+        if (err && err.name === 'NotAllowedError') { done.textContent = 'La foto ya está lista. Toca «Compartir» otra vez.'; return; }
+        done.textContent = 'No pude compartir directo. Usa «Descargar foto» y «Copiar texto».';
+      });
+    };
+    fotos.addEventListener('pointerdown', function (e) {
+      var sb = e.target.closest('[data-cvgf-share]'); if (!sb) return;
+      var item = sb.closest('.cvgf-item'), p = item && byId[item.getAttribute('data-id')];
+      if (p) fgetFile(p, Number(item.getAttribute('data-k') || 0)).catch(function () {});
     });
     var fsaved = ''; try { fsaved = fstore ? fstore.getItem(fkey) || '' : ''; } catch (ignore) {}
     if (fsaved && !fq.value) { fq.value = fsaved; fq.dispatchEvent(new Event('input')); }
@@ -183,6 +234,7 @@
         return;
       }
       var done = item.querySelector('.cvgf-done');
+      if (e.target.closest('[data-cvgf-share]')) { fshare(p, item, done); return; }
       if (e.target.closest('[data-cvgf-dl]')) { done.textContent = 'Descargando… mírala en tu galería o en Descargas.'; return; }
       if (e.target.closest('[data-cvgf-copy]')) {
         var k = Number(item.getAttribute('data-k') || 0), d = p.i[k] && p.i[k][2], txt = ftext(p, k);
