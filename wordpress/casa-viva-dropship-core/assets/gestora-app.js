@@ -129,7 +129,7 @@
       var first = fdesign(p, 0, false);
       return '<article class="cvgf-item" data-id="' + p.id + '"><div class="cvgf-photo"><img src="' + fesc(p.i[0][0]) + '" alt="' + fesc(p.n + (p.i[0][2] ? ' — ' + p.i[0][2] : '')) + '" loading="lazy" width="300" height="300"><span class="cvgf-design" data-cvgf-design' + (first ? '' : ' hidden') + '>' + first + '</span></div>' + thumbs +
         '<div class="cvgf-body"><b class="cvgf-name">' + fesc(p.n) + '</b><span class="cvgf-price">' + fesc(p.p) + (p.cup ? ' <small>' + fesc(p.cup) + '</small>' : '') + '</span><small class="cvgf-stock">' + fesc(p.s) + '</small>' +
-        '<p class="cvgf-text">' + fesc(ftext(p, 0)) + '</p><div class="cvga-actions"><a class="cvga-btn cvga-btn-sm" href="' + fesc(p.i[0][1]) + '" data-cvgf-dl>Descargar foto' + (p.i.length > 1 ? ' 1' : '') + '</a><button class="cvga-btn cvga-btn-soft cvga-btn-sm" type="button" data-cvgf-copy>Copiar texto</button></div><small class="cvgf-done" role="status"></small></div></article>';
+        '<p class="cvgf-text">' + fesc(ftext(p, 0)) + '</p><div class="cvga-actions"><button class="cvga-btn cvga-btn-sm" type="button" data-cvgf-share>Compartir</button><a class="cvga-btn cvga-btn-soft cvga-btn-sm" href="' + fesc(p.i[0][1]) + '" data-cvgf-dl>Descargar foto' + (p.i.length > 1 ? ' 1' : '') + '</a><button class="cvga-btn cvga-btn-soft cvga-btn-sm" type="button" data-cvgf-copy>Copiar texto</button></div><small class="cvgf-done" role="status"></small></div></article>';
     };
     // Texto para copiar de la foto k: si es de un diseño, «*Nombre* — Verde» y el enlace abre la ficha con ese diseño.
     var ftext = function (p, k) {
@@ -152,17 +152,68 @@
     // 3.14.66 (zhu, 24-oct): la búsqueda se recuerda en este teléfono (al volver de WhatsApp la página puede recargarse).
     var fkey = 'cvgfQ', fstore = null;
     try { fstore = window.sessionStorage; } catch (ignore) {}
+    // 12-dic: filtro En tienda / Encargo 24 h (p.m = 1 es de encargo; p.nw = llegó hace menos de 14 días). Sin búsqueda se enseñan
+    // 60 (los nuevos primero) para no pintar cientos de tarjetas en un teléfono.
+    var favail = '', fshow = 60;
+    var frefresh = function () {
+      var words = fnorm(fq.value).split(/\s+/).filter(function (w) { return w.length > 1; });
+      if (!words.length && !favail) { fres.hidden = true; fres.innerHTML = ''; fcats.hidden = false; fcount.textContent = fdata.items.length + ' productos'; return; }
+      var hits = fdata.items.filter(function (p) { return (!favail || (p.m ? 'pedido' : 'tienda') === favail) && words.every(function (w) { return p.q.indexOf(w.length > 4 ? w.slice(0, -1) : w) > -1; }); });
+      var total = hits.length, more = '';
+      if (!words.length) {
+        hits = hits.slice().sort(function (x, y) { return (y.nw || 0) - (x.nw || 0); }).slice(0, fshow);
+        if (total > hits.length) more = '<p class="cvga-note">Te enseño ' + hits.length + ' de ' + total + (favail === 'pedido' ? ', los nuevos primero' : '') + '. Escribe arriba para buscar uno en concreto.</p>';
+      }
+      fcats.hidden = true; fres.hidden = false;
+      fres.innerHTML = hits.length ? more + '<div class="cvgf-grid">' + hits.map(card).join('') + '</div>' : '<p class="cvga-empty">No encontré «' + fesc(fq.value) + '». Prueba con otra palabra o pregúntale a Curru.</p>';
+      fcount.textContent = total + (total === 1 ? ' producto' : ' productos');
+    };
     fq.addEventListener('input', function () {
       try { if (fstore) fstore.setItem(fkey, fq.value); } catch (ignore) {}
       clearTimeout(ftimer);
-      ftimer = setTimeout(function () {
-        var words = fnorm(fq.value).split(/\s+/).filter(function (w) { return w.length > 1; });
-        if (!words.length) { fres.hidden = true; fres.innerHTML = ''; fcats.hidden = false; fcount.textContent = fdata.items.length + ' productos en existencia'; return; }
-        var hits = fdata.items.filter(function (p) { return words.every(function (w) { return p.q.indexOf(w.length > 4 ? w.slice(0, -1) : w) > -1; }); });
-        fcats.hidden = true; fres.hidden = false;
-        fres.innerHTML = hits.length ? '<div class="cvgf-grid">' + hits.map(card).join('') + '</div>' : '<p class="cvga-empty">No encontré «' + fesc(fq.value) + '». Prueba con otra palabra o pregúntale a Curru.</p>';
-        fcount.textContent = hits.length + (hits.length === 1 ? ' producto' : ' productos');
-      }, 150);
+      ftimer = setTimeout(frefresh, 150);
+    });
+    var fchips = fotos.querySelector('[data-cvgf-chips]');
+    if (fchips) fchips.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-av]'); if (!c) return;
+      favail = c.getAttribute('data-av') || '';
+      fchips.querySelectorAll('[data-av]').forEach(function (b) { b.classList.toggle('is-on', b === c); });
+      frefresh();
+    });
+    // 12-dic: «Compartir» = foto + texto con su precio y enlace, en un toque (hoja de compartir del teléfono → WhatsApp).
+    // La foto se baja en cuanto tocan (o al apoyar el dedo) y se guarda: si la red es lenta y el teléfono pide otro toque, el segundo es instantáneo.
+    var fblobs = {};
+    var fgetFile = function (p, k) {
+      var u = p.i[k][1];
+      if (!fblobs[u]) {
+        fblobs[u] = fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('foto'); return r.blob(); }).then(function (bl) {
+          var nm = fnorm(p.n).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'casa-viva';
+          return new File([bl], nm + '-' + (k + 1) + '.jpg', { type: 'image/jpeg' });
+        });
+        fblobs[u].catch(function () { delete fblobs[u]; });
+      }
+      return fblobs[u];
+    };
+    var fcopyQuiet = function (txt) { try { if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).catch(function () {}); } catch (ignore) {} };
+    var fshare = function (p, item, done) {
+      var k = Number(item.getAttribute('data-k') || 0), txt = ftext(p, k);
+      if (!navigator.share) { done.textContent = 'Tu teléfono no comparte directo. Usa «Descargar foto» y «Copiar texto».'; return; }
+      fcopyQuiet(txt);
+      done.textContent = 'Preparando la foto…';
+      fgetFile(p, k).then(function (file) {
+        var data = { files: [file], text: txt }, withFile = true;
+        if (navigator.canShare && !navigator.canShare(data)) { data = { text: txt }; withFile = false; }
+        return navigator.share(data).then(function () { done.textContent = withFile ? 'Listo. El texto también quedó copiado.' : 'Se compartió el texto. La foto bájala con «Descargar foto».'; });
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') { done.textContent = ''; return; }
+        if (err && err.name === 'NotAllowedError') { done.textContent = 'La foto ya está lista. Toca «Compartir» otra vez.'; return; }
+        done.textContent = 'No pude compartir directo. Usa «Descargar foto» y «Copiar texto».';
+      });
+    };
+    fotos.addEventListener('pointerdown', function (e) {
+      var sb = e.target.closest('[data-cvgf-share]'); if (!sb) return;
+      var item = sb.closest('.cvgf-item'), p = item && byId[item.getAttribute('data-id')];
+      if (p) fgetFile(p, Number(item.getAttribute('data-k') || 0)).catch(function () {});
     });
     var fsaved = ''; try { fsaved = fstore ? fstore.getItem(fkey) || '' : ''; } catch (ignore) {}
     if (fsaved && !fq.value) { fq.value = fsaved; fq.dispatchEvent(new Event('input')); }
@@ -183,6 +234,7 @@
         return;
       }
       var done = item.querySelector('.cvgf-done');
+      if (e.target.closest('[data-cvgf-share]')) { fshare(p, item, done); return; }
       if (e.target.closest('[data-cvgf-dl]')) { done.textContent = 'Descargando… mírala en tu galería o en Descargas.'; return; }
       if (e.target.closest('[data-cvgf-copy]')) {
         var k = Number(item.getAttribute('data-k') || 0), d = p.i[k] && p.i[k][2], txt = ftext(p, k);
@@ -236,6 +288,7 @@
         if (o.can.cancelar === '') html += '<button type="button" class="cvga-ped-btn is-warn" data-ped-cancel="' + o.id + '" data-number="' + esc(o.number) + '">Cancelar</button>';
         if (o.can.recuperar === '') html += '<button type="button" class="cvga-ped-btn" data-ped-recover="' + o.id + '" data-number="' + esc(o.number) + '">Recuperar</button>';
         if (!html && o.status !== 'cancelled') html = '<small class="cvga-ped-why">' + esc(o.can.cambiar || o.can.cancelar) + '</small>';
+        if (o.solicitudes) html += '<small class="cvga-ped-why">🟡 ' + o.solicitudes + ' solicitud' + (o.solicitudes > 1 ? 'es' : '') + ' de cambio esperando a la tienda</small>';
         var box = document.createElement('div'); box.className = 'cvga-ped-actions'; box.innerHTML = html; cell.appendChild(box);
       });
     }
@@ -244,11 +297,15 @@
     function openChange(id) {
       api('pedido/' + id).then(function (d) {
         if (d.can.cambiar !== '') { done(d.can.cambiar, true); return; }
-        state = { id: d.id, number: d.number, lines: d.lines, currency: d.currency, total: d.total, request: reqId() };
+        state = { id: d.id, number: d.number, lines: d.lines, currency: d.currency, total: d.total, request: reqId(), courier: d.phase === 'courier', change: (d.change || []).map(function (c) { return c.amount + ' ' + c.currency; }).join(' + ') };
         var windows = [['', 'A cualquier hora'], ['morning', 'Por la mañana'], ['afternoon', 'Por la tarde']];
-        var opts = function (max, cur) { var s = ''; for (var i = max; i >= 0; i--) s += '<option value="' + i + '"' + (i === cur ? ' selected' : '') + '>' + (i === 0 ? 'Quitar' : i) + '</option>'; return s; };
+        var courier = d.phase === 'courier';
+        var cashKinds = { cash_usd: 'Efectivo USD', cash_cup: 'Efectivo CUP', eur: 'Euros (EUR)' };
+        var opts = function (max, cur) { if (courier) max = cur + 10; var s = ''; for (var i = max; i >= 0; i--) s += '<option value="' + i + '"' + (i === cur ? ' selected' : '') + '>' + (i === 0 ? 'Quitar' : i) + '</option>'; return s; };
         dlg.innerHTML = '<form class="cvga-ped-form" data-ped-form="change" novalidate><h2>Cambiar el pedido #' + esc(d.number) + '</h2>'
-          + '<p class="cvga-note">Puedes quitar productos o bajar cantidades, y cambiar los datos del cliente. Para añadir algo o cambiar de municipio, escribe a la tienda.</p>'
+          + (courier ? '<p class="cvga-note">📦 El mensajero ya tiene el paquete. Los datos del cliente, el pago y el vuelto cambian al momento y le avisamos. Si cambias productos o cantidades, la tienda lo aprueba primero (ve «Solicitud»).</p>'
+            : '<p class="cvga-note">Puedes quitar productos o bajar cantidades, y cambiar los datos del cliente. Para añadir algo o cambiar de municipio, escribe a la tienda.</p>')
+          + ((d.solicitudes || []).length ? '<p class="cvga-note">Tus solicitudes: ' + d.solicitudes.map(function (r) { return esc(r.summary) + ' — <b>' + esc(r.status) + '</b>' + (r.note ? ' (' + esc(r.note) + ')' : ''); }).join(' · ') + '</p>' : '')
           + '<h3>Productos</h3>' + d.lines.map(function (l) { return '<label class="cvga-ped-line"><span>' + esc(l.name) + '<small>' + esc(money(l.unit, d.currency)) + ' c/u</small></span><select data-ped-line="' + l.itemId + '" data-unit="' + l.unit + '" aria-label="Cantidad de ' + esc(l.name) + '">' + opts(l.qty, l.qty) + '</select></label>'; }).join('')
           + '<p class="cvga-ped-total">Total: <b data-ped-total>' + esc(money(d.total, d.currency)) + '</b></p>'
           + '<h3>Cliente</h3><div class="cvga-ped-two"><label class="cvga-field"><span>Nombre</span><input name="firstName" value="' + esc(d.firstName) + '" maxlength="60" required></label><label class="cvga-field"><span>Apellidos</span><input name="lastName" value="' + esc(d.lastName) + '" maxlength="60"></label></div>'
@@ -259,7 +316,10 @@
               + '<div class="cvga-ped-two"><label class="cvga-field"><span>Día de entrega</span><input type="date" name="deliveryDate" value="' + esc(d.date) + '" min="' + esc(d.minDate) + '" max="' + esc(d.maxDate) + '"></label><label class="cvga-field"><span>Franja</span><select name="deliveryWindow">' + windows.map(function (w) { return '<option value="' + w[0] + '"' + (w[0] === (d.window || '') ? ' selected' : '') + '>' + w[1] + '</option>'; }).join('') + '</select></label></div>'
               + '<p class="cvga-note">Día vacío = lo antes posible. Ahora: ' + esc(d.whenLabel) + '</p>')
           + '<label class="cvga-field"><span>Nota del pedido</span><textarea name="note" rows="2" maxlength="500">' + esc(d.note) + '</textarea></label>'
-          + (d.hasMessenger ? '<p class="cvga-ped-warn">Este pedido ya tiene mensajero: el bot le avisa del cambio.</p>' : '')
+          + (d.canMoney && (cashKinds[d.paymentKind] || !d.paymentKind) ? '<label class="cvga-field"><span>Forma de pago</span><select name="paymentKind"><option value="">' + (d.paymentKind ? 'Sin cambiar' : 'Sin definir') + '</option>' + Object.keys(cashKinds).filter(function (k) { return k !== d.paymentKind; }).map(function (k) { return '<option value="' + k + '">' + esc(cashKinds[k]) + '</option>'; }).join('') + '</select></label>' : '')
+          + (d.canMoney && !d.pickup ? '<label class="cvga-field"><span>Vuelto que lleva el mensajero</span><input name="changeRequired" value="' + esc((d.change || []).map(function (c) { return c.amount + ' ' + c.currency; }).join(' + ')) + '" placeholder="Ej.: 5 USD · 500 CUP (vacío = sin vuelto)" autocomplete="off"></label>' : '')
+          + (courier ? '<label class="cvga-field"><span>¿Quieres añadir o cambiar algún producto? (la tienda lo aprueba)</span><input name="requestText" maxlength="300" placeholder="Ej.: añade otra bata de baño"></label>' : '')
+          + (d.hasMessenger ? '<p class="cvga-ped-warn">Este pedido ya tiene mensajero: se le avisa del cambio (Pa\'llá y WhatsApp).</p>' : '')
           + '<p class="cvga-ped-err" data-ped-msg role="alert"></p>'
           + '<div class="cvga-ped-buttons"><button type="button" class="cvga-btn cvga-btn-soft" data-ped-close>Volver</button><button type="submit" class="cvga-btn">Guardar cambios</button></div></form>';
         dlg.showModal();
@@ -299,7 +359,15 @@
         if (!form.elements.firstName.value.trim()) { msg.textContent = 'Escribe el nombre del cliente.'; return; }
         var body = { requestId: state.request, lines: lines, firstName: form.elements.firstName.value, lastName: form.elements.lastName.value, phone: form.elements.phone.value, note: form.elements.note.value };
         if (form.elements.address) { body.address = form.elements.address.value; body.deliveryDate = form.elements.deliveryDate.value; body.deliveryWindow = form.elements.deliveryWindow.value; }
-        var total = newTotal(form);
+        if (form.elements.paymentKind && form.elements.paymentKind.value) body.paymentKind = form.elements.paymentKind.value;
+        if (form.elements.requestText && form.elements.requestText.value.trim()) body.requestText = form.elements.requestText.value.trim();
+        if (form.elements.changeRequired && form.elements.changeRequired.value.trim() !== state.change) {
+          var parts = form.elements.changeRequired.value.split('+').map(function (t) { return t.trim(); }).filter(Boolean), vuelto = [], okv = true;
+          parts.forEach(function (t) { var m = t.match(/^([\d.,]+)\s*(usd|cup|eur)$/i); if (!m) { okv = false; return; } vuelto.push({ amount: Number(m[1].replace(',', '.')), currency: m[2].toUpperCase() }); });
+          if (!okv) { msg.textContent = 'No entendí el vuelto. Escribe por ejemplo: 5 USD o 500 CUP.'; return; }
+          body.changeRequired = vuelto;
+        }
+        var total = state.courier ? state.total : newTotal(form);
         if (Math.abs(total - state.total) > 0.009 && !window.confirm('El pedido #' + state.number + ' queda en ' + money(total, state.currency) + ' (antes ' + money(state.total, state.currency) + '). ¿Guardar?')) return;
         btn.disabled = true;
         api('pedido/' + state.id + '/cambiar', body).then(function (r) { done(r.message); }).catch(function (err) { fail(form, err); });

@@ -155,11 +155,39 @@ final class CVD_PWA {
 
 	public static function login_redirect( string $redirect_to, string $requested, $user ): string {
 		if ( ! $user instanceof WP_User || ( $requested && false !== strpos( $requested, '/wp-admin/' ) && user_can( $user, 'edit_posts' ) ) ) { return $redirect_to; }
+		// 9-dic-2026 (Ernesto, t102u): si se pidió volver a /vales/, se respeta (antes siempre iba al Centro de operaciones o al área de gestoras).
+		$vales = self::vales_redirect( $requested, $user );
+		if ( '' !== $vales ) { return $vales; }
 		return self::destination( $user );
 	}
 
 	public static function woocommerce_login_redirect( string $redirect, WP_User $user ): string {
+		$vales = self::vales_redirect( $redirect, $user );
+		if ( '' !== $vales ) { return $vales; }
+		$posted = isset( $_REQUEST['redirect'] ) ? (string) wp_unslash( $_REQUEST['redirect'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$vales = self::vales_redirect( $posted, $user );
+		if ( '' !== $vales ) { return $vales; }
 		return self::destination( $user );
+	}
+
+	/**
+	 * 9-dic-2026 (Ernesto, t102u): devuelve la URL de /vales/ (con su consulta, p. ej. ?f=atascados) si $candidate
+	 * apunta a /vales/ de este mismo sitio y la cuenta puede usar el panel (administración o gestora). Si no, ''.
+	 */
+	public static function vales_redirect( string $candidate, WP_User $user ): string {
+		$candidate = trim( $candidate );
+		if ( '' === $candidate ) { return ''; }
+		$safe = wp_validate_redirect( $candidate, '' );
+		if ( '' === $safe ) { return ''; }
+		$path = (string) wp_parse_url( $safe, PHP_URL_PATH );
+		if ( '' !== $path && '/' !== $path[0] ) { $path = '/' . $path; }
+		$base = untrailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) ) . '/vales';
+		if ( untrailingslashit( $path ) !== $base ) { return ''; }
+		$allowed = user_can( $user, 'manage_woocommerce' ) || ( class_exists( 'CVD_Vales' ) && CVD_Vales::is_gestora( $user ) );
+		if ( ! $allowed ) { return ''; }
+		$query = (string) wp_parse_url( $safe, PHP_URL_QUERY );
+		$url = home_url( '/vales/' );
+		return '' !== $query ? $url . '?' . $query : $url;
 	}
 
 	public static function mail_from_name( string $name ): string {
@@ -192,8 +220,9 @@ final class CVD_PWA {
 		$unread = class_exists('CVD_Web_Push') ? absint( $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . CVD_Web_Push::notifications_table() . ' WHERE user_id=%d AND read_at IS NULL', $user->ID ) ) ) : 0;
 		$order_badge = $unread ? '<b class="cvd-operation-badge">' . esc_html( $unread ) . '</b>' : '';
 		$accounting = current_user_can( 'manage_woocommerce' ) ? '<a href="' . esc_url( home_url( '/contabilidad/' ) ) . '"><span>$</span><h2>Contabilidad</h2><p>Comisiones, solicitudes y pagos.</p></a>' : '';
+		$vales = current_user_can( 'manage_woocommerce' ) && class_exists( 'CVD_Vales' ) ? '<a href="' . esc_url( home_url( '/vales/' ) ) . '"><span>🧾</span><h2>Vales y Atascados</h2><p>Ver, corregir y desatascar vales.</p></a>' : ''; // 9-dic-2026 (Ernesto, t102u)
 		// Dependienta (3.13.49): aquí pone su contraseña para entrar con su WhatsApp (como las gestoras).
 		$password = class_exists( 'CVD_Program_Login' ) && CVD_Registration::is_clerk( $user ) ? '<div id="perfil">' . CVD_Program_Login::form( $user ) . '</div>' : '';
-		return '<section class="cvd-operations"><header><h1>Operaciones</h1><div><button data-cvd-enable-notifications type="button">Activar alertas</button><a href="' . esc_url( wp_logout_url( home_url( '/casa-viva-app/' ) ) ) . '">Salir</a></div></header><div class="cvd-operation-grid"><a href="' . esc_url( home_url( '/inventario/' ) ) . '"><span>▦</span><h2>Inventario</h2></a><a href="' . esc_url( home_url( '/ventas/' ) ) . '"><span>✓</span><h2>Pedidos</h2>' . $order_badge . '</a><a href="' . esc_url( home_url( '/mensajeria/' ) ) . '"><span>↗</span><h2>Mensajería</h2></a>' . $accounting . '</div>' . $password . '</section>';
+		return '<section class="cvd-operations"><header><h1>Operaciones</h1><div><button data-cvd-enable-notifications type="button">Activar alertas</button><a href="' . esc_url( wp_logout_url( home_url( '/casa-viva-app/' ) ) ) . '">Salir</a></div></header><div class="cvd-operation-grid"><a href="' . esc_url( home_url( '/inventario/' ) ) . '"><span>▦</span><h2>Inventario</h2></a><a href="' . esc_url( home_url( '/ventas/' ) ) . '"><span>✓</span><h2>Pedidos</h2>' . $order_badge . '</a><a href="' . esc_url( home_url( '/mensajeria/' ) ) . '"><span>↗</span><h2>Mensajería</h2></a>' . $accounting . $vales . '</div>' . $password . '</section>';
 	}
 }

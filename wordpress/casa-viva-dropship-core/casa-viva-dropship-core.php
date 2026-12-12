@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Casa Viva Dropship Core
  * Description: Atribución permanente, comisiones, proveedores y cierre de pedidos por WhatsApp para WooCommerce.
- * Version: 3.14.190
+ * Version: 3.14.196
  * Author: Casa Viva
  * Requires at least: 6.5
  * Requires PHP: 8.1
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CVD_VERSION', '3.14.190' );
+define( 'CVD_VERSION', '3.14.196' );
 define( 'CVD_FILE', __FILE__ );
 define( 'CVD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CVD_URL', plugin_dir_url( __FILE__ ) );
@@ -41,6 +41,7 @@ require_once CVD_DIR . 'includes/class-cvd-bot-delivery-change.php';
 require_once CVD_DIR . 'includes/class-cvd-panel-bridge.php';
 require_once CVD_DIR . 'includes/class-cvd-clients.php';
 require_once CVD_DIR . 'includes/class-cvd-site-privacy.php';
+require_once CVD_DIR . 'includes/class-cvd-seo-auto.php'; // 3.14.191: SEO automático (bot Catálogo y SEO)
 require_once CVD_DIR . 'includes/class-cvd-market-bridge.php';
 require_once CVD_DIR . 'includes/class-cvd-departments.php';
 require_once CVD_DIR . 'includes/class-cvd-home-rails.php';
@@ -53,6 +54,7 @@ require_once CVD_DIR . 'includes/class-cvd-gestora-confianza.php';
 require_once CVD_DIR . 'includes/class-cvd-datos-a-mano.php'; // 3.14.63: bajo pedido 24 h, quedan X, vuelve el día, tabla de mensajería (maratón 24-oct)
 require_once CVD_DIR . 'includes/class-cvd-vale-chat.php'; // 3.14.67: «VALE» por chat, el bot hace el pedido por la gestora sin conexión (Ernesto 24-oct)
 require_once CVD_DIR . 'includes/class-cvd-vale-check.php'; // 3.14.75: Pilar 4, validar teléfono y dirección al crear el vale (Ernesto 28-oct, #5604)
+require_once CVD_DIR . 'includes/class-cvd-zona-dudosa.php'; // 11-dic-2026 (Pedri, #7411): aviso «la dirección dice X pero se cobró zona Y» (solo lectura)
 require_once CVD_DIR . 'includes/class-cvd-nexo-busca.php'; // 3.14.28: NEXO Busca (búsquedas guardadas, vender por Casa Viva)
 require_once CVD_DIR . 'includes/class-cvd-gestora-fotos.php';
 require_once CVD_DIR . 'includes/class-cvd-estudio-core.php';
@@ -72,6 +74,8 @@ require_once CVD_DIR . 'includes/class-cvd-contabilidad-math.php';
 require_once CVD_DIR . 'includes/class-cvd-contabilidad.php'; // 3.14.125: costo de cada línea al vender y /bot/contabilidad (D135)
 require_once CVD_DIR . 'includes/class-cvd-delivery-when.php';
 require_once CVD_DIR . 'includes/class-cvd-gestora-stock.php';
+require_once CVD_DIR . 'includes/class-cvd-ventana-yo-rules.php'; // 9-dic-2026 (Ernesto t95u): ventana de 10 s
+require_once CVD_DIR . 'includes/class-cvd-ventana-yo.php';
 require_once CVD_DIR . 'includes/class-cvd-self-assign-rules.php'; // 4-dic-2026 (#6991): autoasignación de un mensajero
 require_once CVD_DIR . 'includes/class-cvd-direct-dispatch.php';
 require_once CVD_DIR . 'includes/class-cvd-cadena-mensajeros.php'; // 3.14.160: cadena de mensajeros (1.º, 2.º, reloj 10/20, sin freno)
@@ -84,6 +88,7 @@ require_once CVD_DIR . 'includes/class-cvd-fichas.php';
 require_once CVD_DIR . 'includes/class-cvd-aprende.php';
 require_once CVD_DIR . 'includes/class-cvd-order-edit.php';
 require_once CVD_DIR . 'includes/class-cvd-gestora-pedidos.php'; // 3.14.116: la gestora cambia, cancela o recupera SUS pedidos (Ernesto 3-nov, #6062)
+require_once CVD_DIR . 'includes/class-cvd-vale-edicion.php'; // 3.14.195 (Ernesto 11-dic): editar el vale con el pedido ya con el mensajero + solicitudes de cambio
 require_once CVD_DIR . 'includes/class-cvd-reserva.php'; // 3.14.72: reserva de una recogida («guardar hasta mañana») dentro del pedido (Pilar 3, Ernesto 28-oct).
 require_once CVD_DIR . 'includes/class-cvd-order-avisos.php';
 require_once CVD_DIR . 'includes/class-cvd-costs.php';
@@ -93,6 +98,9 @@ require_once CVD_DIR . 'includes/class-cvd-programa-calc.php';
 require_once CVD_DIR . 'includes/class-cvd-programa.php';
 require_once CVD_DIR . 'includes/class-cvd-encuesta-def.php'; // 3.14.35: encuesta anónima (preguntas y estadísticas, sin WordPress)
 require_once CVD_DIR . 'includes/class-cvd-encuesta.php';
+require_once CVD_DIR . 'includes/class-cvd-survey.php'; // 3.14.191: módulo genérico de encuestas con identidad (una respuesta por persona)
+require_once CVD_DIR . 'includes/class-cvd-vales.php'; // 9-dic-2026 (Ernesto t100u): panel /vales/ (admin + gestoras, registro de cambios)
+require_once CVD_DIR . 'includes/class-cvd-survey-mensajeros-def.php'; // encuesta «las reglas de Pa'llá las ponen los mensajeros» (Ernesto, 9-dic)
 require_once CVD_DIR . 'includes/class-cvd-catalog-version.php'; // 3.14.41: el bot ve los cambios de productos al momento (Lennys, 20-oct)
 require_once CVD_DIR . 'includes/class-cvd-caja-bridge.php'; // 3.14.42: la caja NEXO cobra pedidos web y cuadra el cajón (Ernesto 20-oct)
 require_once CVD_DIR . 'includes/class-cvd-palla.php'; // 3.14.61: Pa'llá, la app del mensajero en /palla/ (Ernesto 23-oct). Nace apagada: cvd_palla = no.
@@ -112,6 +120,7 @@ require_once CVD_DIR . 'includes/class-cvd-pv-cargar.php'; // 3.14.144: Pa'llá 
 require_once CVD_DIR . 'includes/class-cvd-order-seq.php'; // 3.14.69.11: Nº propio del pedido que nunca salta (Lennys #581).
 require_once CVD_DIR . 'includes/class-cvd-ficha-contesta.php'; // 3.14.65: «Ficha que contesta» — datos de la tienda y preguntas atadas al producto (D107, mejora 7 del diagnóstico)
 require_once CVD_DIR . 'includes/class-cvd-catalogo-auto.php'; // 3.14.84: catálogo al estándar (D124): fichas del bot, candado de bajo pedido, fotos reales y revisión ✓/✗ de Lennys
+require_once CVD_DIR . 'includes/class-cvd-variations-stock-fix.php'; // 10-dic-2026 (Ernesto t106u): desplegables de variaciones sin colores agotados
 
 register_activation_hook( __FILE__, array( 'CVD_Plugin', 'activate' ) );
 
@@ -141,6 +150,7 @@ add_action(
 			CVD_Panel_Bridge::register();
 			CVD_Clients::register();
 			CVD_Site_Privacy::register();
+			CVD_SEO_Auto::register(); // 3.14.191
 			CVD_Market_Bridge::register();
 			CVD_Departments::register(); // 3.13.72: Tienda por departamentos (Lennys y Cely, 13-oct).
 			CVD_Home_Rails::register(); // 3.13.83: portada que vende, filas de productos como Amazon o Temu (Ernesto, 13-oct).
@@ -167,6 +177,7 @@ add_action(
 			CVD_Fichas::register();
 			CVD_Aprende::register(); // 3.13.77: «Aprende» (tutoriales) en el área de la gestora y del mensajero.
 			CVD_Gestora_Pedidos::register(); // 3.14.116: /gestora/pedido/{id}/cambiar|cancelar|recuperar (nivel 1 del plan del Vigía, 3-nov).
+			CVD_Vale_Edicion::register(); // 3.14.195: /sales/{id}/solicitud y /bot/vale-solicitudes
 			CVD_Order_Edit::register(); // 3.13.97: cancelar con motivo y cambiar pedidos desde /ventas/ y el panel (Ernesto, 14-oct).
 			CVD_Reserva::register(); // 3.14.72: reserva visible para la tienda, frena la cancelación y avisa una vez al vencer.
 			CVD_Order_Avisos::register(); // 3.13.98: el bot avisa por WhatsApp al cancelar o cambiar un pedido (Ernesto, 14-oct).
@@ -178,6 +189,8 @@ add_action(
 			CVD_Catalog_Version::register(); // 3.14.41: marca de cambios del catálogo para VivaBot (/bot/catalogo/cambios), Lennys 20-oct.
 			CVD_Caja_Bridge::register(); // 3.14.42: /panel/caja/* (pedidos web en la caja, efectivo de Ventas para el cierre).
 			CVD_Encuesta::register(); // 3.14.35: encuesta anónima en /encuesta/ (nace cerrada; Ernesto 16-oct).
+			CVD_Survey_Mensajeros_Def::register(); CVD_Survey::register(); // encuesta de mensajeros en /encuesta-mensajeros/ (nace cerrada; admin: Casa Viva → Encuesta mensajeros).
+			if ( class_exists( 'CVD_Vales' ) ) { CVD_Vales::register(); } // 9-dic-2026: panel /vales/
 			CVD_Daily_Rates::register(); // 3.13.64: cada pedido nuevo guarda la tasa CUP del día de la venta (regla de Ernesto, 12-oct).
 			CVD_Contabilidad::register(); // 3.14.125: costo de cada línea guardado al vender + /bot/contabilidad para el cierre diario (Ernesto 4-nov, D135).
 			CVD_Palla::register(); // 3.14.61: Pa'llá (interruptor cvd_palla: no | prueba | si; testers en cvd_palla_testers).

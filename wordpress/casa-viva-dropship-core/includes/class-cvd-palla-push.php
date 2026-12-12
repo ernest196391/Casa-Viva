@@ -228,6 +228,8 @@ final class CVD_Palla_Push {
 			}
 			set_transient( 'cvd_palla_owner_' . $id, 0, self::TTL );
 			$at = (string) $order->get_meta( '_cvd_delivery_offered_at', true );
+			// 3.14.191: suena cuando ya está en el grupo (se vuelve a mirar al guardar «publicada en el grupo»).
+			if ( class_exists( 'CVD_Palla_Api' ) && ! CVD_Palla_Api::group_ready( $order ) ) { return; }
 			if ( '' !== $at && get_transient( 'cvd_palla_offer_' . $id ) !== $at ) {
 				set_transient( 'cvd_palla_offer_' . $id, $at, self::TTL );
 				$fee = absint( $order->get_meta( '_cvd_shipping_fee_cup', true ) ) ?: (int) round( CVD_Delivery::courier_amount( $order ) );
@@ -288,6 +290,22 @@ final class CVD_Palla_Push {
 				self::send( $owner, $order, 'changed', '✏️ #' . $n . ' cambió', 'Revisa la dirección, los productos o el día antes de salir.', '#carrera/' . $id );
 			}
 		}
+	}
+
+	/**
+	 * 3.14.195 (Ernesto 11-dic): se cambió el vale con el pedido ya a nombre de ESTE mensajero (dirección, productos, día, pago…).
+	 * Va por las dos vías de Pa'llá a su teléfono (web push y ntfy), siempre que tenga avisos de Pa'llá activos; no depende del
+	 * tipo «changed» (apagado por defecto) y deja la huella al día para que ese tipo no repita el aviso. true = salió a algún teléfono.
+	 */
+	public static function aviso_vale( WC_Order $order, int $user_id, string $message ): bool {
+		$user = get_userdata( $user_id );
+		if ( ! $user || ! self::allowed( $user ) || '' !== (string) $order->get_meta( '_cvd_ensayo', true ) ) { return false; }
+		$title = '✏️ #' . $order->get_order_number() . ' cambió';
+		$click = home_url( '/palla/' ) . '#carrera/' . $order->get_id();
+		CVD_Web_Push::notify_palla( $user_id, $order->get_id(), 'changed', $title, $message, $click );
+		self::ntfy( $user_id, $title, $message, $click, array( 'changed', 'o' . $order->get_id() ) );
+		set_transient( 'cvd_palla_h_' . $order->get_id(), self::fingerprint( $order ), self::TTL );
+		return true;
 	}
 
 	/** Prueba a mano (wp eval 'CVD_Palla_Push::test( 161 );'): un aviso al teléfono de ese mensajero. */

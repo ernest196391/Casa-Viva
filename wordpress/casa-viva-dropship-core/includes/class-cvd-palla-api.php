@@ -82,7 +82,7 @@ final class CVD_Palla_Api {
 		$me = self::user( $request );
 		$mine = array();
 		foreach ( self::my_open_orders( $me ) as $order ) { $mine[] = self::card( $order, $me ); }
-		return self::out( array(
+		$data = array(
 			'ok'       => true,
 			'now'      => gmdate( 'c' ),
 			'yo'       => self::me( $me ),
@@ -95,7 +95,23 @@ final class CVD_Palla_Api {
 			'disp'     => CVD_Palla_Disponible::view( $me->ID ), // 3.14.83: 🟢 Disponible / ⚪ No disponible
 			'token'    => CVD_Palla::renewed_token( trim( (string) $request->get_header( 'x_palla_token' ) ) ), // PROPUESTA 2-dic: enlace que se renueva solo
 			'triciclub' => class_exists( 'CVD_Triciclub' ) ? CVD_Triciclub::palla_flag( $me ) : null, // 3.14.117: botón «Triciclub» si puede llevar viajes
-		) );
+		);
+		// 11-dic (datos móviles): si la app manda ?h=<huella de lo último que recibió> y nada cambió, se contesta 304 sin cuerpo.
+		$firma = $data;
+		unset( $firma['now'] );
+		$h = substr( md5( (string) wp_json_encode( $firma ) ), 0, 16 );
+		$data['h'] = $h;
+		$asked = substr( preg_replace( '/[^a-f0-9]/', '', (string) $request->get_param( 'h' ) ), 0, 16 );
+		if ( '' !== $asked && hash_equals( $h, $asked ) ) {
+			do_action( 'litespeed_control_set_nocache', 'Pa\'llá: datos privados del mensajero' );
+			$same = new WP_REST_Response( null, 304 );
+			$same->header( 'Cache-Control', 'no-store' );
+			$same->header( 'X-Palla-H', $h );
+			return $same;
+		}
+		$res = self::out( $data );
+		$res->header( 'X-Palla-H', $h );
+		return $res;
 	}
 
 	// ------------------------------------------------------------------ Pasar la carrera (3.14.67.1)
@@ -285,6 +301,20 @@ final class CVD_Palla_Api {
 		return array_values( array_unique( $out ) );
 	}
 
+	/**
+	 * 3.14.191 (9-dic-2026, Ernesto/Pedri): Pa'llá y el grupo salen a la vez. Una carrera libre solo se ve, se coge y suena
+	 * en Pa'llá cuando VivaBot ya la publicó en el grupo (_cvd_bot_announced_at >= _cvd_delivery_offered_at). Si el bot no
+	 * la publica en 180 s (bot caído), Pa'llá la enseña igual. Apagar: wp option update cvd_palla_igual_grupo no
+	 */
+	public static function group_ready( WC_Order $order ): bool {
+		if ( 'no' === (string) get_option( 'cvd_palla_igual_grupo', 'si' ) ) { return true; }
+		$offered = (string) $order->get_meta( '_cvd_delivery_offered_at', true );
+		if ( '' === $offered ) { return true; }
+		$announced = (string) $order->get_meta( '_cvd_bot_announced_at', true );
+		if ( '' !== $announced && $announced >= $offered ) { return true; }
+		return time() - (int) strtotime( $offered . ' UTC' ) >= 180;
+	}
+
 	/** Las mismas ofertas que el bot publica en el grupo (CVD_Bot_Bridge::dispatch), sin datos del cliente. */
 	public static function offers(): array {
 		$orders = wc_get_orders( array( 'limit' => 30, 'type' => 'shop_order', 'orderby' => 'date', 'order' => 'ASC', 'meta_key' => '_cvd_delivery_status', 'meta_value' => 'offered' ) );
@@ -293,6 +323,8 @@ final class CVD_Palla_Api {
 			if ( ! $order instanceof WC_Order || $order instanceof WC_Order_Refund ) { continue; }
 			if ( absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; }
 			if ( '' !== CVD_Delivery::blocks_dispatch( $order ) ) { continue; } // prueba, sin mensajería o no activo
+			if ( ! self::group_ready( $order ) ) { continue; } // 3.14.191: a la vez que el grupo
+			if ( class_exists( 'CVD_Ventana_Yo' ) && CVD_Ventana_Yo::enabled() && 'resolved' === ( CVD_Ventana_Yo::maybe_resolve( $order )['state'] ?? '' ) && absint( wc_get_order( $order->get_id() )->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; } // 3.14.192
 			$a = CVD_Messenger_Delivered_Link::default_amounts( self::payment( $order ), (float) $order->get_total() );
 			$products = array_filter( array( 'USD' => $a['usd'], 'CUP' => $a['cup'], 'EUR' => $a['eur'] ), static fn( $v ): bool => (float) $v > 0 );
 			$change = CVD_Tarjeta_Carrera::store_change( $order );
@@ -369,6 +401,7 @@ final class CVD_Palla_Api {
 			'dest'     => self::coords( $map[0] ),                                     // 3.14.71.2: [lat, lon] o null
 			'arrived'  => (string) $order->get_meta( '_cvd_llegue_at', true ),           // 3.14.71.2: «Llegué» (UTC) o ''
 			'items'    => CVD_Order_Lines::texts( $order ),
+			'cambios'  => class_exists( 'CVD_Vale_Edicion' ) ? CVD_Vale_Edicion::changes_for_card( $order ) : array(), // 3.14.195: «✏️ el vale cambió» (últimas 12 h)
 			'pickup'   => array(
 				'place'     => self::STORE,
 				'zone'      => self::STORE_ZONE,
@@ -810,15 +843,32 @@ final class CVD_Palla_Api {
 		$order = self::order_param( $request );
 		if ( ! $order ) { return self::out( array( 'result' => 'not_found', 'message' => 'No encuentro esa carrera.' ) ); }
 		$number = (string) $order->get_order_number();
-		$r = CVD_Bot_Bridge::claim_by_messenger( $order, $me, 'palla' );
+		// 3.14.191: libre pero aún no salió al grupo → todavía no se puede coger desde la app (a la vez que el grupo).
+		if ( 'offered' === CVD_Delivery::status( $order ) && ! self::group_ready( $order ) ) {
+			return self::out( array( 'result' => 'not_yet', 'number' => $number, 'message' => '#' . $number . ' sale en unos segundos. Inténtalo de nuevo.' ) );
+		}
+		$r = CVD_Bot_Bridge::claim_by_messenger( $order, $me, 'palla', array( 'window' => true ) ); // 3.14.192: ventana de 10 s
 		$code = (string) ( $r['result'] ?? 'taken' );
 		$messages = array(
 			'won'   => '✅ #' . $number . ' es tuya. Ve a recogerla a la tienda.',
-			'yours' => '#' . $number . ' ya era tuya.',
-			'taken' => '#' . $number . ' ya la cogió otro.',
+			'yours' => '✅ #' . $number . ' es tuya. Ve a recogerla a la tienda.', // 3.14.192: también al ganar la ventana
+			'taken' => '#' . $number . ': la cogió otro mensajero.',
+			// 3.14.192: ventana de 10 s. Se decide al cerrar (rapidez + cumplimiento). La app vuelve a preguntar con «cojo».
+			'pending' => '#' . $number . ': anotado. En unos segundos se decide quién la lleva.',
 		);
 		$out = array( 'result' => $code, 'number' => $number, 'message' => $messages[ $code ] ?? $messages['taken'] );
 		if ( in_array( $code, array( 'won', 'yours' ), true ) ) { $out['carrera'] = self::card( wc_get_order( $order->get_id() ), $me ); }
+		if ( 'pending' === $code ) { $out['closesIn'] = (int) ( $r['closesIn'] ?? 10 ); return self::out( $out ); } // no se guarda: al repetir ya da won/taken
+		// 9-dic: si la cogió otro, su nombre de pila para «Ya la cogió X» (si no hay nombre, la app dice «La cogió otro mensajero»).
+		if ( ! in_array( $code, array( 'won', 'yours' ), true ) ) {
+			$fresh = wc_get_order( $order->get_id() );
+			$owner = $fresh instanceof WC_Order ? absint( $fresh->get_meta( '_cvd_messenger_user_id', true ) ) : 0;
+			$u = $owner && $owner !== (int) $me->ID ? get_userdata( $owner ) : null;
+			if ( $u ) {
+				$first = trim( explode( ' ', trim( (string) $u->display_name ) )[0] );
+				if ( '' !== $first ) { $out['messenger'] = $first; $out['message'] = '#' . $number . ' ya la cogió ' . $first . '.'; }
+			}
+		}
 		self::remember( $me->ID, $cid, $out );
 		return self::out( $out );
 	}

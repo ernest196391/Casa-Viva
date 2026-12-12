@@ -135,6 +135,7 @@
 		return fetch(API + path, { method: body ? 'POST' : 'GET', headers: headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'omit', signal: ctl ? ctl.signal : undefined })
 			.then(function (r) {
 				clearTimeout(tope);
+				if (r.status === 304) { return { status: 304, offline: false, data: {} }; } // 11-dic: nada cambió, sin cuerpo
 				return r.json().catch(function () { return {}; }).then(function (data) { return { status: r.status, offline: r.headers.get('X-Palla-Offline') === '1', data: data || {} }; });
 			});
 	}
@@ -169,12 +170,17 @@
 	}
 
 	function load() {
-		return api('hoy').then(function (res) {
+		// 11-dic (datos móviles): con la huella de lo último recibido; si no cambió, el servidor contesta 304 sin cuerpo.
+		var q = !P && state.hoyH && state.hoy && !state.offline ? 'hoy?h=' + encodeURIComponent(state.hoyH) : 'hoy';
+		return api(q).then(function (res) {
 			if (blockedFrom(res)) { state.loading = false; render(); return; }
+			if (res.status === 304) { state.offline = false; pollOk(); return; }
 			if (res.status !== 200 || !res.data.ok) { throw new Error('hoy'); }
 			state.blocked = null;
 			var before = (state.hoy && !state.offline ? state.hoy.carreras : []).filter(function (c) { return !c.queued && !state.done[c.id]; });
 			state.hoy = res.data;
+			state.hoyH = res.data.h || '';
+			keepWaitingOffer(); // 9-dic: la oferta anotada / esperando no desaparece mientras se decide
 			// PROPUESTA 2-dic: el servidor manda un enlace nuevo cuando al actual le quedan < 15 días → no caduca mientras se use.
 			if (!res.offline && res.data.token && res.data.token !== state.token) { state.token = res.data.token; store.set(PFX + 'k', res.data.token); nativeToken(res.data.token); }
 			if (!res.offline) { nativeDisp(res.data.disp); } // 3.14.83: la app de Android se apaga/enciende con el botón (y a su hora)
@@ -195,8 +201,10 @@
 			state.loading = false;
 			render();
 			trackSync(); // 3.14.71.2: con carreras abiertas, el recorrido
+			pollOk();
 		}).catch(function () {
 			state.offline = true;
+			pollFail();
 			if (!state.hoy) { try { state.hoy = JSON.parse(store.get(PFX + 'hoy') || 'null'); } catch (e) { state.hoy = null; } applyQueue(); }
 			state.loading = false;
 			render();
@@ -234,21 +242,100 @@
 		render();
 	}
 
-	function claim(id) {
+	// 9-dic: resultado de «La cojo». Un solo sitio para decidir qué se enseña.
+	//   won      → es tuya (el servidor manda la carrera; won o yours)
+	//   not_yet  → libre pero aún no salió al grupo (PR #356): «Sale en unos segundos» y reintento solo
+	//   pending  → apuntado en la ventana de 10 s (PR #359, cvd_ventana_yo): cuenta atrás «Anotado, se decide en X s»
+	//              → a los closesIn + 1 s se vuelve a preguntar → won/yours («¡Es tuya!») o taken
+	//   taken    → la cogió otro
+	function claimOutcome(d) {
+		if (d && d.carrera) { return 'won'; }
+		var r = (d && d.result) || '';
+		if (r === 'won' || r === 'yours') { return 'won'; }
+		if (r === 'not_yet') { return 'not_yet'; }
+		if (r === 'pending' || r === 'apuntado') { return 'pending'; }
+		return 'taken';
+	}
+	var NOT_YET_EVERY = 4000, NOT_YET_MAX = 180000; // reintento cada 4 s, como mucho 3 min (el respaldo del servidor)
+	var PENDING_AFTER = 1000, PENDING_MAX = 90000, PENDING_NET_TRIES = 3; // volver a preguntar a closesIn + 1 s; tope 90 s en total
+	function stopNotYet(id) {
+		var w = state.notYet; if (!w || (id != null && String(w.id) !== String(id))) { return; }
+		clearTimeout(w.timer); state.notYet = null;
+	}
+	function stopPending(id) {
+		var p = state.pending; if (!p || (id != null && String(p.id) !== String(id))) { return; }
+		clearTimeout(p.timer); clearInterval(p.tick); state.pending = null;
+	}
+	function pendingLeft(p) { return Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000)); }
+	function pendingText(p) { var s = pendingLeft(p); return s > 0 ? 'Anotado, se decide en ' + s + ' s' : 'Anotado, decidiendo…'; }
+	// Mientras espera (not_yet o pending) la oferta no desaparece de «Libres» aunque el sondeo no la traiga.
+	function keepWaitingOffer() {
+		var w = state.pending || state.notYet;
+		if (!w || !w.offer || !state.hoy) { return; }
+		if (!findOffer(w.id)) { state.hoy.ofertas = [w.offer].concat(state.hoy.ofertas || []); }
+	}
+	function claim(id, auto) {
 		var offer = findOffer(id);
-		if (!offer || state.busy) { return; }
+		if (!auto && state.busy) { return; }
+		if (!auto && state.pending && String(state.pending.id) === String(id)) { return; } // ya apuntado: espera la decisión
+		if (!auto) { stopNotYet(); }
+		if (!offer && !auto) { return; }
+		var kept = (state.pending && String(state.pending.id) === String(id) && state.pending.offer) || (state.notYet && String(state.notYet.id) === String(id) && state.notYet.offer) || offer;
 		state.busy = 'cojo-' + id; render();
-		api('cojo', { order: offer.id, cid: newCid() }).then(function (res) {
+		api('cojo', { order: kept ? kept.id : id, cid: newCid() }).then(function (res) { // cid nuevo cada vez: pending nunca se repite como duplicado
 			state.busy = '';
-			if (blockedFrom(res)) { render(); return; }
+			if (blockedFrom(res)) { stopNotYet(id); stopPending(id); render(); return; }
 			state.offline = false;
-			var d = res.data;
-			if (d.carrera) { putCarrera(d.carrera); showToast(d.message); go('#carrera/' + d.carrera.id); return; }
-			state.hoy.ofertas = state.hoy.ofertas.filter(function (o) { return String(o.id) !== String(id); });
-			showToast(d.message || 'Ya la cogió otro.');
+			var d = res.data || {}, out = claimOutcome(d), number = d.number || (kept && kept.number) || '';
+			if (out === 'won') {
+				var wasPending = !!(state.pending && String(state.pending.id) === String(id));
+				stopNotYet(id); stopPending(id);
+				if (d.carrera) { putCarrera(d.carrera); }
+				showToast(wasPending ? '¡#' + number + ' es tuya!' : (d.message || '¡#' + number + ' es tuya!'));
+				if (d.carrera) { go('#carrera/' + d.carrera.id); } else { load(); render(); }
+				return;
+			}
+			if (out === 'pending') {
+				stopNotYet(id);
+				var closes = d.closesIn == null ? 10 : Math.max(0, Math.min(60, parseInt(d.closesIn, 10) || 0));
+				var p = state.pending;
+				if (!p || String(p.id) !== String(id)) { stopPending(); p = state.pending = { id: id, number: number, offer: kept, since: Date.now(), timer: 0, tick: 0, net: 0 }; }
+				clearTimeout(p.timer);
+				if (Date.now() - p.since >= PENDING_MAX) { // el servidor sigue sin decidir: no se deja girando
+					stopPending(id); showToast('#' + number + ': todavía no se decidió. Mira «Mis carreras» en un momento.'); load(); return;
+				}
+				p.endsAt = Date.now() + closes * 1000;
+				if (!p.tick) { p.tick = setInterval(function () { if (state.pending) { render(); } }, 1000); } // cuenta atrás en vivo
+				p.timer = setTimeout(function () { claim(id, true); }, closes * 1000 + PENDING_AFTER);
+				keepWaitingOffer();
+				render(); return;
+			}
+			if (out === 'not_yet') {
+				// Se queda en «Libres» con «Sale en unos segundos…» y se reintenta sola (acotado).
+				var w = state.notYet;
+				if (!w || String(w.id) !== String(id)) { stopNotYet(); w = state.notYet = { id: id, offer: kept, since: Date.now(), timer: 0 }; }
+				if (Date.now() - w.since >= NOT_YET_MAX) { stopNotYet(id); showToast('#' + number + ' todavía no salió. Toca «La cojo» en un momento.'); render(); return; }
+				clearTimeout(w.timer);
+				w.timer = setTimeout(function () { claim(id, true); }, NOT_YET_EVERY);
+				if (!auto) { showToast('#' + number + ' sale en unos segundos.'); }
+				keepWaitingOffer();
+				render(); return;
+			}
+			// taken
+			stopNotYet(id); stopPending(id);
+			var who = String(d.messenger || '').trim().split(' ')[0];
+			state.hoy.ofertas = ((state.hoy && state.hoy.ofertas) || []).filter(function (o) { return String(o.id) !== String(id); });
+			showToast(who ? '#' + number + ': ya la cogió ' + who + '.' : '#' + number + ': la cogió otro mensajero.');
+			load(); // refresca «Libres»
 		}).catch(function () {
 			// Sin red no se pone en cola: otro mensajero puede cogerla antes.
 			state.busy = ''; state.offline = true;
+			var p = state.pending;
+			if (p && String(p.id) === String(id) && p.net < PENDING_NET_TRIES && Date.now() - p.since < PENDING_MAX) {
+				p.net++; clearTimeout(p.timer); p.timer = setTimeout(function () { claim(id, true); }, 3000); render(); return;
+			}
+			stopPending(id); stopNotYet(id);
+			if (auto) { showToast('Sin señal. Toca «La cojo» cuando vuelva.'); render(); return; }
 			go('#ayuda/oferta-' + id);
 		});
 	}
@@ -462,8 +549,8 @@
 		[0, 0.34].forEach(function (d) {
 			var t = ctx.currentTime + d, g = ctx.createGain();
 			g.gain.setValueAtTime(0.0001, t);
-			g.gain.exponentialRampToValueAtTime(0.6, t + 0.02);
-			g.gain.setValueAtTime(0.6, t + 0.22);
+			g.gain.exponentialRampToValueAtTime(1.0, t + 0.02); // 11-dic: más fuerte (antes 0.6)
+			g.gain.setValueAtTime(1.0, t + 0.22);
 			g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
 			g.connect(ctx.destination);
 			[660, 880].forEach(function (f) { var o = ctx.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(f, t); o.connect(g); o.start(t); o.stop(t + 0.3); });
@@ -472,7 +559,7 @@
 	function alarmTick() {
 		if (!state.alarm || Date.now() > snd.until) { alarmStop(); return; }
 		honk();
-		if (navigator.vibrate) { try { navigator.vibrate([400, 150, 400]); } catch (e) {} }
+		if (navigator.vibrate) { try { navigator.vibrate([600, 150, 600, 150, 600]); } catch (e) {} }
 	}
 	function alarmStart(fresh) {
 		var o = fresh[0];
@@ -598,16 +685,45 @@
 		}).catch(function () { state.busy = ''; render(); showToast('Sin señal: prueba otra vez.'); });
 	}
 
+	// Botón de la oferta según lo que está pasando: anotado en la ventana (cuenta atrás), esperando a que salga, cogiéndola.
+	function cojoButton(o, i, busy) {
+		var p = state.pending && String(state.pending.id) === String(o.id) ? state.pending : null;
+		var label = p ? pendingText(p) : ((state.notYet && String(state.notYet.id) === String(o.id)) ? 'Sale en unos segundos…' : (busy ? 'Cogiéndola…' : 'La cojo'));
+		return '<button type="button" class="pl-btn pl-btn--block ' + (i === 0 ? 'pl-btn--primary' : 'pl-btn--secondary') + (busy ? ' pl-btn--busy' : '') + '" data-act="cojo" data-id="' + o.id + '"' + (p ? ' aria-live="polite"' : '') + '>' + esc(label) + '</button>';
+	}
+	// 11-dic: plazo claro. El servidor manda «antes de las 4:00 p. m.» o «mañana antes de las 4:00 p. m. (…)».
+	function deadlinePlain(t) { return /mañana/i.test(String(t || '')) ? 'mañana antes de las 4:00 p. m.' : 'hoy antes de las 4:00 p. m.'; }
+	// 11-dic (iPhone): Safari solo deja avisos si Pa'llá está en la pantalla de inicio (iOS 16.4+). Aviso pequeño, solo en
+	// Safari de iPhone/iPad y solo si no está ya instalada. Se puede cerrar y no vuelve en 7 días.
+	function iosSafari() {
+		var ua = navigator.userAgent || '';
+		var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+		return ios && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+	}
+	function installed() { return (window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }
+	function iosHint() {
+		if (P || NATIVE || !iosSafari() || installed()) { return ''; }
+		var hidden = Number(store.get(PFX + 'ios-hint') || 0);
+		if (hidden && Date.now() - hidden < 7 * 86400000) { return ''; }
+		return '<div class="pl-note pl-ios-hint" role="note"><div>📲 <b>Añadir a pantalla de inicio</b><br>Toca <b>Compartir</b> (el cuadrado con la flecha hacia arriba) y luego <b>«Añadir a pantalla de inicio»</b>. Así Pa\'llá abre como app y te puede avisar de carreras nuevas.</div><button type="button" class="pl-btn pl-btn--link" style="padding:0 4px;min-height:0" data-act="ios-hint-cerrar" aria-label="Cerrar">✕</button></div>';
+	}
+	// 11-dic: avisos con la app cerrada o en segundo plano. Antes no se ofrecían en Carreras (solo en Ayuda si ya estaban).
+	// En iPhone solo funcionan con Pa'llá en la pantalla de inicio: ahí lo explica el aviso de iPhone.
+	function pushHomeCard() {
+		if (NATIVE || P || pushState() !== 'off' || store.get(PFX + 'push-no') === '1') { return ''; }
+		if (iosSafari() && !installed()) { return ''; }
+		return '<div class="pl-note pl-push-offer"><div>🔔 <b>Avisos de carreras nuevas</b><br><small class="pl-muted">Suena aunque tengas Pa\'llá cerrada o en segundo plano.</small><div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="pl-btn pl-btn--primary" data-act="push-on">Activar avisos</button><button type="button" class="pl-btn pl-btn--link" data-act="push-no">Ahora no</button></div></div></div>';
+	}
 	function screenCarreras() {
 		var h = state.hoy, yo = h.yo || {};
 		// 3.14.69.16 (Ernesto 27-oct): minimalista. Sin tarjetas de explicación, sin «Ver mi carrera» (toda la tarjeta se
 		// toca), «Cobras 44 USD» en vez de frases, y «Por llevar» arriba si debe dinero a la tienda.
 		var d = h.dinero || {};
 		var html = '<header class="pl-top"><div><div class="pl-brand">Pa\'llá</div><div class="pl-sub">' + esc('Hola, ' + (yo.first || 'mensajero')) + '</div></div>' + refreshBtn() + '</header>' + offlineBar();
-		html += '<main class="pl-main">' + dispCard() + soundCard();
+		html += '<main class="pl-main">' + iosHint() + dispCard() + soundCard() + pushHomeCard();
 		// 3.14.117: Triciclub (D129–D130) — solo si este mensajero puede llevar viajes de triciclo.
-		if (h.triciclub && h.triciclub.url) { html += '<a class="pl-card pl-card--tap pl-row" style="text-decoration:none;color:inherit;align-items:center" href="' + esc(h.triciclub.url) + '"><span>🛺 Triciclub · viajes y mis precios</span>' + (h.triciclub.estado === 'aprobado' ? '' : badge('warning', h.triciclub.estado === 'pendiente' ? 'En revisión' : 'Apúntate')) + '</a>'; }
-		if (d.pendingText) { html += '<a class="pl-card pl-card--tap pl-card--brand pl-row" style="text-decoration:none;color:inherit;align-items:center" href="#dinero"><span>💵 Por llevar a la tienda</span><span class="pl-strong pl-num">' + esc(d.pendingText) + '</span></a>'; }
+		if (h.triciclub && h.triciclub.url) { html += '<a class="pl-card pl-card--tap pl-row" style="text-decoration:none;color:inherit;align-items:center" href="' + esc(h.triciclub.url) + '"><span>🛺 Pa\'llá · viajes en triciclo y mis precios</span>' + (h.triciclub.estado === 'aprobado' ? '' : badge('warning', h.triciclub.estado === 'pendiente' ? 'En revisión' : 'Apúntate')) + '</a>'; }
+		if (d.pendingText) { html += '<a class="pl-card pl-card--tap pl-card--brand pl-row" style="text-decoration:none;color:inherit;align-items:center" href="#dinero"><span>💵 Efectivo para la tienda<br><small class="pl-muted">Lo que cobraste a los clientes. Llévalo ' + deadlinePlain(d.deadline) + '</small></span><span class="pl-strong pl-num">' + esc(d.pendingText) + '</span></a>'; }
 		(h.pases || []).forEach(function (x) {
 			html += '<article class="pl-card pl-card--brand"><div class="pl-row" style="align-items:center"><span class="pl-strong">🔁 ' + esc(x.from) + ' te pasa #' + esc(x.number) + '</span>' + (x.picked ? badge('info', 'Recogida') : '') + '</div>'
 				+ '<div class="pl-muted">' + esc([x.zone, x.when, x.feeText].filter(Boolean).join(' · ')) + '</div>'
@@ -629,7 +745,7 @@
 			html += '<article class="pl-card"><div class="pl-row" style="align-items:center"><span class="pl-strong">#' + esc(o.number) + ' · ' + esc(o.zone) + '</span>' + (mine ? badge('success', 'Tu zona') : '') + '<span class="pl-num" style="font-weight:800;white-space:nowrap">' + esc(o.feeText) + '</span></div>'
 				+ '<div class="pl-muted">' + esc(o.when || 'lo antes posible') + ' · ' + esc(items) + '</div>'
 				+ '<div class="pl-muted">Cobras <span class="pl-strong">' + esc(o.collect) + '</span>' + (o.change ? ' · vuelto ' + esc(o.change) : '') + (o.assembly ? ' · 🔧 armar' : '') + (o.supplier ? ' · bajo pedido' : '') + '</div>'
-				+ '<button type="button" class="pl-btn pl-btn--block ' + (i === 0 ? 'pl-btn--primary' : 'pl-btn--secondary') + (busy ? ' pl-btn--busy' : '') + '" data-act="cojo" data-id="' + o.id + '">' + (busy ? 'Cogiéndola…' : 'La cojo') + '</button></article>';
+				+ cojoButton(o, i, busy) + '</article>';
 		});
 		return html + '</main>' + nav('carreras');
 	}
@@ -685,6 +801,8 @@
 		if (c.queued) { body += '<div class="pl-note">' + icon('sincronizar', 20) + '<div>Guardado. Se manda al volver la señal.</div></div>'; }
 		if (c.pase) { body += '<div class="pl-note">🔁<div>Esperando que ' + esc(c.pase.toName) + ' la acepte. <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="pase-cancelar" data-id="' + c.id + '">Cancelar</button></div></div>'; }
 		if (c.stage === 'incident' && !c.queued) { body += '<div class="pl-alert pl-alert--warning">' + icon('aviso', 20) + '<div><b>Problema avisado</b>Espera lo que diga la tienda.</div></div>'; }
+		// 3.14.195: el vale cambió con la carrera en curso (dirección, productos, día, pago…): lo nuevo ya está abajo.
+		if (c.cambios && c.cambios.length && c.stage !== 'delivered') { var cb = c.cambios[c.cambios.length - 1]; body += '<div class="pl-alert pl-alert--warning">' + icon('aviso', 20) + '<div><b>✏️ El vale cambió</b>' + esc(cb.what) + '. Revisa abajo antes de seguir.</div></div>'; }
 		if (c.stage === 'delivered' && m.after) { body += '<div class="pl-alert pl-alert--success">' + icon('bien', 20) + '<div><b>Entregado</b>' + esc(m.sentence || '') + '</div></div>'; }
 		// Cliente: dónde, cuándo y los dos botones que importan (Llamar · Ir).
 		body += '<section class="pl-card"><div class="pl-strong">' + esc(cu.name) + '</div><div>' + esc(cu.address || cu.zone) + '</div><div class="pl-muted">' + esc([cu.address ? cu.zone : '', cu.reference].filter(Boolean).join(' · ')) + '</div>';
@@ -806,7 +924,7 @@
 		var plan = payPlan(c);
 		if (!plan.ok) { return 'Escribe lo que cobraste y aquí sale lo que llevas a la tienda.'; } // antes decía «No llevas dinero» con el campo vacío
 		var t = moneyText(plan.bring);
-		return t ? 'A la tienda: <span style="font-weight:700">' + esc(t) + '</span> antes de las 4 p. m.' : 'No llevas dinero a la tienda.'; // 3.14.69.16: más corto
+		return t ? 'Lleva a la tienda <span style="font-weight:700">' + esc(t) + '</span> (lo que cobraste al cliente), antes de las 4:00 p. m.' : 'No llevas dinero a la tienda.'; // 3.14.69.16: más corto
 	}
 
 	function sheetEntregado(c) {
@@ -895,7 +1013,7 @@
 		html += '<div class="pl-tabs" role="tablist"><button type="button" role="tab" aria-selected="' + (tab === 'hoy') + '" data-act="dtab" data-tab="hoy">Hoy</button><button type="button" role="tab" aria-selected="' + (tab === 'hist') + '" data-act="dtab" data-tab="hist">Historial</button></div>';
 		if (tab === 'hist') { return html + historyHtml() + '</main>' + nav('dinero'); }
 		html += '<div class="pl-tiles"><div class="pl-tile"><span class="pl-muted">Ganaste</span><span class="pl-amount">' + esc(d.earnedText || '0') + '</span><span class="pl-muted">CUP</span></div>'
-			+ '<div class="pl-tile pl-tile--brand"><span style="font-size:14px">A la tienda</span><span class="pl-amount' + ((d.pendingText || '').length > 9 ? ' pl-amount--sm' : '') + '">' + esc(d.pendingText || 'Nada') + '</span><span style="font-size:14px">' + esc(d.pendingText ? d.deadline : '') + '</span></div></div>';
+			+ '<div class="pl-tile pl-tile--brand"><span style="font-size:14px">Efectivo para la tienda</span><span class="pl-amount' + ((d.pendingText || '').length > 9 ? ' pl-amount--sm' : '') + '">' + esc(d.pendingText || 'Nada') + '</span><span style="font-size:14px">' + esc(d.pendingText ? 'Lo que cobraste a los clientes. Llévalo ' + deadlinePlain(d.deadline) : 'Nada pendiente de llevar.') + '</span></div></div>';
 		if (!d.rows.length) { html += '<p class="pl-empty">Hoy todavía no entregaste.</p>'; }
 		else { html += rowsHtml(d.rows); }
 		html += '<a class="pl-btn pl-btn--link" href="' + esc(C.storeMap || '#') + '" target="_blank" rel="noopener noreferrer">' + icon('tienda', 20) + 'Cómo llegar a la tienda</a>';
@@ -903,7 +1021,7 @@
 	}
 	function rowsHtml(rows) {
 		return '<div class="pl-list">' + rows.map(function (r) {
-			return '<div class="pl-li"><div><span class="pl-strong">#' + esc(r.number) + ' · ' + esc(r.zone) + '</span><span class="pl-muted">' + esc(r.feeText) + '</span></div><div class="pl-end">' + (r.cash ? '<span class="pl-strong pl-num">' + esc(r.cash) + '</span>' : '') + (r.pending ? badge('warning', 'Por llevar') : badge('success', '✓')) + '</div></div>';
+			return '<div class="pl-li"><div><span class="pl-strong">#' + esc(r.number) + ' · ' + esc(r.zone) + '</span><span class="pl-muted">' + esc(r.feeText) + '</span></div><div class="pl-end">' + (r.cash ? '<span class="pl-strong pl-num">' + esc(r.cash) + '</span>' : '') + (r.pending ? badge('warning', 'Falta llevar') : badge('success', '✓')) + '</div></div>';
 		}).join('') + '</div>';
 	}
 	function loadHistory() {
@@ -1059,6 +1177,7 @@
 		}
 		if (a === 'dtab') { state.dineroTab = el.getAttribute('data-tab'); if (state.dineroTab === 'hist') { state.hist = null; } render(); return; }
 		if (a === 'hist-retry') { state.hist = null; render(); return; }
+		if (a === 'ios-hint-cerrar') { store.set(PFX + 'ios-hint', String(Date.now())); render(); return; }
 		if (a === 'cojo') { claim(el.getAttribute('data-id')); return; }
 		if (a === 'disp-on') { dispSave({ on: true }, function () { showToast('Disponible: te sonarán las carreras.'); }); return; } // 3.14.83
 		if (a === 'disp-off') { dispSave({ on: false }, function () { showToast('Desconectado: no te llegan carreras.'); }); return; }
@@ -1207,13 +1326,32 @@
 	}
 	window.addEventListener('hashchange', function () { var km = /(?:^#|&)k=([0-9a-f.]+)/i.exec(location.hash || ''); if (km) { store.set(PFX + 'k', km[1]); location.replace(location.pathname + location.search); return; } var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
 	window.addEventListener('online', function () { flush().then(load); });
-	document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && state.token) { lockScreen(); flush().then(load); } });
-	setInterval(function () {
+	document.addEventListener('visibilitychange', function () {
+		clearTimeout(poll.timer);
+		if (document.visibilityState === 'visible' && state.token) { poll.lastTouch = Date.now(); lockScreen(); flush().then(load).then(pollSoon, pollSoon); } // al volver, se mira enseguida
+	});
+	// 11-dic (datos y batería): solo con la página a la vista. Cada 30 s mientras hay carreras libres, está Disponible o
+	// tocó algo hace poco; si lleva 5 min sin tocar nada y no hay nada libre, cada 60 s. Sin señal: 60 s, luego 120 s.
+	var poll = { timer: 0, lastTouch: Date.now(), fails: 0 };
+	function pollDelay() {
+		if (state.offline || poll.fails) { return poll.fails >= 2 ? 120000 : 60000; }
+		var h = state.hoy || {}, libre = (h.ofertas || []).length > 0, disp = !!(h.disp && h.disp.on);
+		var idle = Date.now() - poll.lastTouch > 5 * 60000;
+		return idle && !libre && !disp && !waiting() ? 60000 : 30000;
+	}
+	function pollOk() { poll.fails = 0; }
+	function pollFail() { poll.fails++; }
+	function pollSoon() { clearTimeout(poll.timer); poll.timer = setTimeout(pollTick, pollDelay()); }
+	function pollTick() {
 		// 3.14.69.15: «Esperando carreras» se apaga solo a las 4 h (batería).
 		if (waiting() && Date.now() - Number(store.get(PFX + 'espera-desde') || 0) > 4 * 3600000) { waitOff(); render(); }
 		var v = route().view;
-		if (document.visibilityState === 'visible' && state.token && !state.blocked && ['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { flush().then(load); }
-	}, 30000);
+		if (document.visibilityState === 'visible' && state.token && !state.blocked && ['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) {
+			flush().then(load).then(pollSoon, pollSoon);
+		} else { pollSoon(); }
+	}
+	document.addEventListener('pointerdown', function () { poll.lastTouch = Date.now(); }, true);
+	pollSoon();
 
 	// ------------------------------------------------------------ Arranque
 	function getToken() {

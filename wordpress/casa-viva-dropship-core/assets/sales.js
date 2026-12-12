@@ -107,10 +107,18 @@
     var has = order.reserva && order.reserva.active;
     return '<button type="button" class="cvd-sale-extra" data-reserva-order="' + order.id + '" data-number="' + escapeText(order.number) + '" data-gestora="' + escapeText((order.people && order.people.gestora && order.people.gestora.name) || "") + '"' + (has ? ' data-clear="1"' : '') + '>' + (has ? 'Quitar reserva' : 'Reservar') + '</button>';
   }
+  // 3.14.195 (Ernesto 11-dic): solicitudes de cambio de productos de una gestora (el mensajero ya tiene el paquete): se aprueban o se rechazan aquí.
+  function solicitudBlock(order) {
+    return (order.solicitudes || []).map(function (r) {
+      return '<div class="cvd-edit-warn" style="margin:.4em 0"><b>🟡 Solicitud de cambio' + (r.by ? " de " + escapeText(r.by) : "") + ':</b> ' + escapeText(r.summary)
+        + '<div style="display:flex;gap:.5em;margin-top:.4em"><button type="button" class="cvd-sale-extra" data-solicitud="aprobar" data-order="' + order.id + '" data-req="' + escapeText(r.id) + '">Aprobar y aplicar</button>'
+        + '<button type="button" class="cvd-sale-extra is-warning" data-solicitud="rechazar" data-order="' + order.id + '" data-req="' + escapeText(r.id) + '">Rechazar</button></div></div>';
+    }).join("");
+  }
   function extraButtons(order) {
-    return reservaButton(order) + changeButton(order) + (order.canEdit ? '<button type="button" class="cvd-sale-extra" data-edit-order="' + order.id + '">Cambiar pedido</button>' : "")
+    return solicitudBlock(order) + reservaButton(order) + changeButton(order) + (order.canEdit ? '<button type="button" class="cvd-sale-extra" data-edit-order="' + order.id + '">Cambiar pedido</button>' : "")
       // 3.14.116 (Ernesto 3-nov): pasar productos a un pedido nuevo para otro cliente (mismo vendedor, mismo total).
-      + (order.canEdit ? '<button type="button" class="cvd-sale-extra" data-split-order="' + order.id + '">Dividir pedido</button>' : "")
+      + (order.canEdit && order.canSplit !== false ? '<button type="button" class="cvd-sale-extra" data-split-order="' + order.id + '">Dividir pedido</button>' : "")
       + (order.canCancel ? '<button type="button" class="cvd-sale-extra is-warning" data-cancel-order="' + order.id + '" data-number="' + escapeText(order.number) + '"' + (order.cancelNeedsReturn ? ' data-needs-return="1"' : "") + '>Cancelar pedido</button>' : "")
       // 3.14.104 (Ernesto 1-nov): un pedido cancelado por error (hasta 7 días) se puede reactivar.
       + (order.canReactivate ? '<button type="button" class="cvd-sale-extra" data-reactivate-order="' + order.id + '" data-number="' + escapeText(order.number) + '">Reactivar pedido</button>' : "");
@@ -304,6 +312,16 @@
       catch (error) { message.textContent = error.message; message.className = "is-error"; changeBtn.disabled = false; }
       return;
     }
+    var solBtn = event.target.closest("[data-solicitud]");
+    if (solBtn) {
+      var decision = solBtn.dataset.solicitud, note = "";
+      if (decision === "rechazar") { note = window.prompt("¿Por qué se rechaza? (la gestora lo verá)", "") || ""; if (note === "") return; }
+      else if (!window.confirm("Se aplican los cambios al pedido (existencias y total se recalculan) y se avisa al mensajero. ¿Aprobar?")) return;
+      solBtn.disabled = true; message.className = ""; message.textContent = "Guardando…";
+      try { var sr = await api(cvdSales.url + "/" + solBtn.dataset.order + "/solicitud", { method: "POST", body: JSON.stringify({ request: solBtn.dataset.req, decision: decision, note: note }) }); await load(); message.textContent = sr.message || "Hecho."; }
+      catch (error) { message.textContent = error.message; message.className = "is-error"; solBtn.disabled = false; }
+      return;
+    }
     var editBtn = event.target.closest("[data-edit-order]");
     if (editBtn) { openEdit(editBtn.dataset.editOrder); return; }
     var splitBtn = event.target.closest("[data-split-order]");
@@ -374,13 +392,16 @@
     editState = { id: d.id, add: [], gestora: !!d.gestoraOrder, gestoraName: d.gestoraName || "", pickup: !!d.pickup };
     var windows = [["", "A cualquier hora"], ["morning", "Por la mañana"], ["afternoon", "Por la tarde"]];
     editDialog.innerHTML = '<form method="dialog" id="cvd-edit-form"><h2>Cambiar pedido #' + escapeText(d.number) + '</h2>'
-      + (d.messenger ? '<p class="cvd-edit-warn">Ya lo tiene asignado <b>' + escapeText(d.messenger.name) + '</b>. Si cambias algo, avísale.</p>' : '')
+      + (d.phase === "courier" ? '<p class="cvd-edit-warn">📦 El mensajero ya tiene el paquete' + (d.messenger ? ' (<b>' + escapeText(d.messenger.name) + '</b>)' : '') + '. Puedes cambiar lo que haga falta: al guardar se le avisa solo (Pa\'llá y WhatsApp) y queda anotado. Si quitas o bajas un producto, el mensajero tiene que devolverlo.</p>'
+        : d.phase === "final" ? '<p class="cvd-edit-warn">Pedido ya entregado: solo administración corrige el contacto (nombre, teléfono, dirección y nota).</p>'
+        : (d.messenger ? '<p class="cvd-edit-warn">Ya lo tiene asignado <b>' + escapeText(d.messenger.name) + '</b>. Al guardar se le avisa solo.</p>' : ''))
       + '<div class="cvd-edit-two">' + editField("Nombre", "firstName", d.firstName, (d.firstName ? ' required' : '') + ' maxlength="60"') + editField("Apellidos", "lastName", d.lastName, ' maxlength="60"') + '</div>'
       + editField("Teléfono", "phone", d.phone, ' inputmode="tel"' + (d.pickup ? '' : ' required') + ' maxlength="30"')
       + (d.pickup ? '<p class="cvd-edit-hint">Recogida en tienda.</p>'
         : editField("Dirección", "address", d.address, ' maxlength="200"') + (d.locality ? '<p class="cvd-edit-hint">Reparto: ' + escapeText(d.locality) + '. Si cambia de municipio o de reparto, cancélalo y que se haga de nuevo (cambia la mensajería).</p>' : '')
           + '<div class="cvd-edit-two"><label>Día de entrega<input type="date" name="deliveryDate" value="' + escapeText(d.date) + '" min="' + escapeText(d.minDate) + '" max="' + escapeText(d.maxDate) + '"></label><label>Franja<select name="deliveryWindow">' + windows.map(function (w) { return '<option value="' + w[0] + '"' + (w[0] === (d.window || "") ? " selected" : "") + ">" + w[1] + "</option>"; }).join("") + '</select></label></div><p class="cvd-edit-hint">Día vacío = lo antes posible. Ahora: ' + escapeText(d.whenLabel) + '</p>')
-      + (d.pickup ? "" : '<label>Vuelto que lleva el mensajero<input name="changeRequired" value="' + escapeText(changeText(d.change)) + '" placeholder="Ej.: 5 USD · 500 CUP (vacío = sin vuelto)" autocomplete="off"></label><p class="cvd-edit-hint">Sale del fondo de la caja y vuelve con el cobro: no es venta.</p>')
+      + (d.contactOnly ? "" : '<label>Forma de pago<select name="paymentKind"><option value="">' + (d.paymentKind ? "Sin cambiar" : "Sin definir") + '</option>' + (d.paymentKinds || []).filter(function (k) { return k.kind !== d.paymentKind; }).map(function (k) { return '<option value="' + escapeText(k.kind) + '">' + escapeText(k.label) + '</option>'; }).join("") + '</select></label><p class="cvd-edit-hint">Cambia lo que cobra el mensajero; el importe se recalcula con la tasa de hoy.</p>')
+      + (d.pickup || d.contactOnly ? "" : '<label>Vuelto que lleva el mensajero<input name="changeRequired" value="' + escapeText(changeText(d.change)) + '" placeholder="Ej.: 5 USD · 500 CUP (vacío = sin vuelto)" autocomplete="off"></label><p class="cvd-edit-hint">Sale del fondo de la caja y vuelve con el cobro: no es venta.</p>')
       + '<label>Nota del pedido<textarea name="note" rows="2" maxlength="500">' + escapeText(d.note) + '</textarea></label>'
       + '<h3>Productos</h3>' + d.lines.map(function (l) { return '<p class="cvd-edit-line"><span>' + escapeText(l.name) + (l.extra ? " · <small>extra en tienda</small>" : "") + '</span><input type="number" min="0" max="999" inputmode="numeric" data-line="' + l.itemId + '" value="' + l.qty + '" aria-label="Cantidad"></p>'; }).join("")
       + '<p class="cvd-edit-hint">Pon 0 para quitar un producto. Las existencias se ajustan solas.</p>'
@@ -430,6 +451,7 @@
       if (!vuelto) { msg.textContent = "No entendí el vuelto. Escribe por ejemplo: 5 USD o 500 CUP (vacío = sin vuelto)."; return; }
       body.changeRequired = vuelto;
     }
+    if (f.elements.paymentKind && f.elements.paymentKind.value) body.paymentKind = f.elements.paymentKind.value;
     if (f.elements.deliveryDate) { body.deliveryDate = f.elements.deliveryDate.value; body.deliveryWindow = f.elements.deliveryWindow.value; }
     submit.disabled = true; msg.textContent = "";
     try {
@@ -454,7 +476,7 @@
     try { d = await api(cvdSales.url + "/" + id + "/edit", { method: "GET" }); }
     catch (error) { message.className = "is-error"; message.textContent = error.message; return; }
     message.textContent = "";
-    if (!d.editable) { message.className = "is-error"; message.textContent = d.why || "Este pedido ya no se puede dividir."; return; }
+    if (!d.editable || d.canSplit === false) { message.className = "is-error"; message.textContent = d.why || "El mensajero ya recogió el paquete: ya no se divide. Si hace falta, habla con él y con Lennys."; return; }
     var units = d.lines.reduce(function (n, l) { return n + Number(l.qty || 0); }, 0);
     if (units < 2) { message.className = "is-error"; message.textContent = "Este pedido tiene un solo producto: no hay nada que dividir. Para otro cliente, usa «Cambiar pedido»."; return; }
     splitState = { id: d.id, number: d.number, currency: d.currency, total: d.total, lines: d.lines, request: splitRequestId() };

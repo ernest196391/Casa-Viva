@@ -32,6 +32,9 @@ final class CVD_Bot_Bridge {
 		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/palla-announced', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'palla_announced' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/palla-eta-told', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'palla_eta_told' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/claim', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'claim' ), 'permission_callback' => $auth ) );
+		// 3.14.192 (Ernesto t95u, 9-dic): ventana de 10 s. El bot pide cerrarla y avisa cuando terminó (vale, ✅, reserva).
+		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/ventana', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'ventana' ), 'permission_callback' => $auth ) );
+		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/ventana-done', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'ventana_done' ), 'permission_callback' => $auth ) );
 		// Relevo (3.13.49): el mensajero asignado suelta la carrera antes de recogerla.
 		register_rest_route( self::NS, '/bot/dispatch/(?P<id>\d+)/release', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'release' ), 'permission_callback' => $auth ) );
 		// 3.14.19: después de recogerlo, el paquete pasa a otro mensajero (lo entrega él y devuelve el dinero).
@@ -274,6 +277,9 @@ final class CVD_Bot_Bridge {
 				'gestoraId'        => $gestora_id,
 				'gestoraName'      => $gestora ? $gestora->display_name : (string) $order->get_meta( '_cvd_owner_display_name', true ),
 				'gestoraPhone'     => self::gestora_phone( $order ),
+				// 10-dic-2026 (t109u): quién lo llevó y su teléfono, para el aviso «ya fue entregado por …».
+				'messengerName'    => self::messenger_of( $order )['name'],
+				'messengerPhone'   => self::messenger_of( $order )['phone'],
 				'customerFirst'    => trim( (string) $order->get_billing_first_name() ),
 				'items'            => self::items( $order ),
 				'commission'       => round( (float) $order->get_meta( '_cvd_commission_amount', true ), 2 ),
@@ -370,6 +376,8 @@ final class CVD_Bot_Bridge {
 		$offers = array();
 		foreach ( $orders as $order ) {
 			if ( absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; }
+			// 3.14.192: ventana vencida con candidatos → se decide ahora (ya no es oferta libre).
+			if ( class_exists( 'CVD_Ventana_Yo' ) && CVD_Ventana_Yo::enabled() && 'resolved' === ( CVD_Ventana_Yo::maybe_resolve( $order )['state'] ?? '' ) && absint( wc_get_order( $order->get_id() )->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; }
 			if ( '' !== CVD_Delivery::blocks_dispatch( $order ) ) { continue; } // 3.13.54/3.13.71: prueba, sin mensajería o no activo: nunca se anuncia en el grupo
 			// 3.14.160: pasa de un mensajero a otro (cadena): no se anuncia en el grupo (2 min de margen por si algo falla).
 			$handoff = (string) $order->get_meta( '_cvd_chain_handoff', true );
@@ -381,7 +389,10 @@ final class CVD_Bot_Bridge {
 				'zone'       => CVD_Delivery::destination_zone( $order ),
 				'items'      => self::items( $order ),
 				'itemLines'  => CVD_Order_Lines::texts( $order ), // 3.14.7 (Nana): «1× Bata — 30 USD» · «2× … — 15 USD c/u = 30 USD»
-				'earningCup' => CVD_Delivery::courier_amount( $order ),
+				'earningCup' => CVD_Delivery::courier_amount( $order ) ?: ( method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) ? CVD_Shipping_Rates::provisional_fee( $order ) : 0 ),
+				// 9-dic-2026 (Ernesto, vales): mensajería provisional marcada y la gestora también en la oferta del grupo.
+				'earningProvisional' => ! CVD_Delivery::courier_amount( $order ) && method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) && CVD_Shipping_Rates::provisional_fee( $order ) > 0,
+				'gestora'    => 'gestora' === sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ? (string) $order->get_meta( '_cvd_owner_display_name', true ) : '',
 				'window'     => self::window( $order ),
 				// 3.13.70: el mensajero ve el armado ANTES de coger la carrera (si no quiere armar, no la coge).
 				'assembly'   => self::assembly( $order ),
@@ -393,7 +404,8 @@ final class CVD_Bot_Bridge {
 			);
 		}
 		// Mensajeros aprobados y «Disponible»: el bot solo recuerda una carrera libre en el grupo si hay alguno.
-		return self::no_cache( array( 'offers' => $offers, 'availableMessengers' => count( CVD_Delivery::available_messengers() ) ) );
+		$ventanas = class_exists( 'CVD_Ventana_Yo' ) ? CVD_Ventana_Yo::pending_for_bot() : array(); // 3.14.192: resueltas que el bot aún no terminó
+		return self::no_cache( array( 'offers' => $offers, 'availableMessengers' => count( CVD_Delivery::available_messengers() ), 'ventanas' => $ventanas, 'ventanaSegundos' => class_exists( 'CVD_Ventana_Yo' ) ? CVD_Ventana_Yo::seconds() : 0 ) );
 	}
 
 	public static function announced( WP_REST_Request $request ) {
@@ -592,7 +604,31 @@ final class CVD_Bot_Bridge {
 		if ( is_wp_error( $order ) ) { return $order; }
 		$messenger = self::messenger_by_phone( (string) $request->get_param( 'phone' ) );
 		if ( ! $messenger ) { return self::no_cache( array( 'result' => 'not_messenger' ) ); }
-		return self::no_cache( self::claim_by_messenger( $order, $messenger, 'whatsapp_group' ) );
+		// 3.14.192: con window=1 el «Yo» del grupo entra en la ventana de 10 s (hora de WhatsApp, mensaje para el ✅).
+		$ctx = array();
+		if ( (string) $request->get_param( 'window' ) === '1' ) {
+			$ctx = array( 'window' => true, 'at' => (float) $request->get_param( 'at' ), 'phone' => (string) $request->get_param( 'phone' ),
+				'msg' => sanitize_text_field( (string) $request->get_param( 'msg' ) ), 'participant' => sanitize_text_field( (string) $request->get_param( 'participant' ) ),
+				'via_phone' => (string) $request->get_param( 'via_phone' ), 'via_name' => sanitize_text_field( (string) $request->get_param( 'via_name' ) ) );
+		}
+		return self::no_cache( self::claim_by_messenger( $order, $messenger, 'whatsapp_group', $ctx ) );
+	}
+
+	/** 3.14.192: cierra la ventana si ya toca. → { state: open|resolved|none, closesIn, winner, ranked, voucher? } */
+	public static function ventana( WP_REST_Request $request ) {
+		$order = self::order( $request );
+		if ( is_wp_error( $order ) ) { return $order; }
+		if ( ! class_exists( 'CVD_Ventana_Yo' ) ) { return self::no_cache( array( 'state' => 'none' ) ); }
+		$w = CVD_Ventana_Yo::maybe_resolve( $order );
+		if ( 'resolved' === $w['state'] && ! empty( $w['winner'] ) ) { $w['voucher'] = self::voucher( wc_get_order( $order->get_id() ) ); }
+		return self::no_cache( $w );
+	}
+
+	public static function ventana_done( WP_REST_Request $request ) {
+		$order = self::order( $request );
+		if ( is_wp_error( $order ) ) { return $order; }
+		if ( class_exists( 'CVD_Ventana_Yo' ) ) { CVD_Ventana_Yo::done( $order ); }
+		return self::no_cache( array( 'ok' => true ) );
 	}
 
 	/**
@@ -601,8 +637,15 @@ final class CVD_Bot_Bridge {
 	 * $source: whatsapp_group | palla (solo cambian la nota del pedido y el origen anotado).
 	 * → result: won (+ messenger, voucher) | yours (+ voucher) | taken.
 	 */
-	public static function claim_by_messenger( WC_Order $order, WP_User $messenger, string $source ): array {
+	public static function claim_by_messenger( WC_Order $order, WP_User $messenger, string $source, array $ctx = array() ): array {
 		$palla = 'palla' === $source;
+		// 3.14.192 (Ernesto t95u): ventana de 10 s. Solo grupo y Pa'llá (ctx window); al resolver, skip_window.
+		if ( ! empty( $ctx['window'] ) && empty( $ctx['skip_window'] ) && class_exists( 'CVD_Ventana_Yo' ) && CVD_Ventana_Yo::enabled()
+			&& ! absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) && 'offered' === CVD_Delivery::status( $order ) && '' === CVD_Delivery::blocks_dispatch( $order ) ) {
+			$w = CVD_Ventana_Yo::handle( $order, $messenger, $source, $ctx );
+			if ( null !== $w ) { return $w; }
+			$order = wc_get_order( $order->get_id() ) ?: $order;
+		}
 		// 3.14.160 (cadena): «Yo» sobre una carrera asignada sin aceptar. El que la tiene la acepta; el 2.º abierto a la vez
 		// a los 10 min la gana; cualquier otro, «taken».
 		if ( class_exists( 'CVD_Cadena_Mensajeros' ) ) {
@@ -895,6 +938,9 @@ final class CVD_Bot_Bridge {
 			'id' => $order->get_id(), 'status' => $status, 'label' => CVD_Delivery::label( $status ),
 			'operation' => sanitize_key( (string) $order->get_meta( '_cvd_operation_status', true ) ),
 			'messenger' => $messenger ? $messenger->display_name : null,
+			// 10-dic-2026 (Ernesto t109u, #7418): el aviso «tiene asignado a …» a la gestora salía sin el teléfono del mensajero.
+			'messenger_phone' => $messenger && class_exists( 'CVD_Sales' ) ? CVD_Sales::user_phone( $messenger->ID ) : '',
+			'gestora_phone' => self::gestora_phone( $order ),
 			'eta' => (string) $order->get_meta( '_cvd_bot_eta', true ),
 			'tracking' => CVD_Delivery::tracking_url( $order ),
 			'seq' => class_exists( 'CVD_Order_Seq' ) ? CVD_Order_Seq::label( $order ) : '', // 3.14.69.11 (#581)
@@ -1005,6 +1051,13 @@ final class CVD_Bot_Bridge {
 	}
 
 	/** WhatsApp de la gestora dueña del pedido: recibe los mismos avisos que su cliente. */
+	/** 10-dic-2026: mensajero asignado al pedido → { name, phone } (vacíos si no hay o no tiene WhatsApp). */
+	private static function messenger_of( WC_Order $order ): array {
+		$user = get_userdata( absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) );
+		if ( ! $user ) { return array( 'name' => '', 'phone' => '' ); }
+		return array( 'name' => (string) $user->display_name, 'phone' => class_exists( 'CVD_Sales' ) ? CVD_Sales::user_phone( $user->ID ) : '' );
+	}
+
 	private static function gestora_phone( WC_Order $order ): string {
 		if ( 'gestora' !== sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ) { return ''; }
 		$id = absint( $order->get_meta( '_cvd_owner_user_id', true ) );
@@ -1077,6 +1130,9 @@ final class CVD_Bot_Bridge {
 		$address = trim( implode( ', ', array_filter( array( $order->get_shipping_address_1() ?: $order->get_billing_address_1(), $order->get_shipping_address_2() ?: $order->get_billing_address_2() ) ) ) );
 		$change = self::change( $order );
 		$shipping = (int) ( class_exists( 'CVD_Shipping_Rates' ) ? CVD_Shipping_Rates::order_fee( $order ) : 0 );
+		// 9-dic-2026 (Ernesto, vales): sin tarifa no se frena la carrera; sale con mensajería PROVISIONAL bien marcada.
+		$provisional = ! $shipping && method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) ? CVD_Shipping_Rates::provisional_fee( $order ) : 0;
+		$earning = CVD_Delivery::courier_amount( $order );
 		return array(
 			'id'          => $order->get_id(),
 			'customer'    => self::customer( $order ),
@@ -1090,10 +1146,13 @@ final class CVD_Bot_Bridge {
 			'productsUsd' => wc_format_decimal( $order->get_total(), 2 ),
 			'shippingCup' => $shipping,
 			// 3.13.53: nunca «+ 0 CUP». Sin tarifa (reparto fuera de la lista) el vale dice «por confirmar con la tienda».
-			'shippingLabel'   => $shipping ? number_format_i18n( $shipping, 0 ) . ' CUP' : 'por confirmar con la tienda',
+			'shippingLabel'   => $shipping ? number_format_i18n( $shipping, 0 ) . ' CUP' : ( $provisional ? '≈ ' . number_format_i18n( $provisional, 0 ) . ' CUP provisional (por confirmar con la tienda)' : 'por confirmar con la tienda' ),
 			'shippingPending' => ! $shipping,
+			'shippingProvisional' => $provisional,
 			'zoneUnknown'     => 'unknown' === (string) $order->get_meta( '_cvd_locality_check', true ),
-			'earningCup'  => CVD_Delivery::courier_amount( $order ),
+			'zoneWarning'     => class_exists( 'CVD_Zona_Dudosa' ) ? CVD_Zona_Dudosa::line( $order ) : '', // 11-dic (Pedri, #7411): «la dirección dice X pero se cobró zona Y»; '' si nada raro
+			'earningCup'  => $earning > 0 ? $earning : ( $shipping ?: $provisional ),
+			'earningProvisional' => ! ( $earning > 0 ) && ! $shipping && $provisional > 0,
 			'change'      => $change,
 			// 3.13.67: cómo paga el cliente y cuánto en su moneda (null en pedidos de antes: el bot hace como siempre).
 			// { kind, label, currency, amount, factor, usd, prepaid, estimated, text }; la mensajería sigue aparte, en CUP.

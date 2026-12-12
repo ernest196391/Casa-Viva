@@ -252,6 +252,9 @@ final class CVD_Shipping_Rates {
 		$none = array( 'zone' => '', 'how' => 'none' );
 		$municipality_key = self::normalize( $municipality ); $zone_key = self::normalize( $zone );
 		if ( '' === $municipality_key || '' === $zone_key ) { return $none; }
+		// 9-dic-2026 (Ernesto, vales): erratas y nombres populares conocidos → reparto oficial (11-dic: «Miraflores nuevos» ya no; es su propia zona).
+		$alias = self::alias_zone( $municipality, $zone );
+		if ( '' !== $alias ) { return array( 'zone' => $alias, 'how' => 'fuzzy' ); }
 		$official = array();
 		foreach ( self::rates() as $row ) {
 			if ( empty( $row['active'] ) || '' === (string) $row['zone'] || self::normalize( $row['municipality'] ) !== $municipality_key ) { continue; }
@@ -290,6 +293,47 @@ final class CVD_Shipping_Rates {
 			$best = array( $longest[0] => $best[ $longest[0] ] );
 		}
 		return array( 'zone' => (string) reset( $best ), 'how' => 'fuzzy' );
+	}
+
+	/** Sinónimos por defecto (municipio normalizado => alias normalizado => reparto oficial). Ampliable con la opción cvd_zone_aliases. */
+	public const ZONE_ALIASES = array(
+		'boyeros' => array( 'miraflores' => 'Miraflores Viejos', 'miraflores viejo' => 'Miraflores Viejos' ), // 11-dic-2026 (Ernesto, #7411): «Miraflores nuevo(s)» YA NO se convierte en Viejos: tiene su propia fila (Boyeros · Miraflores Nuevos · 3.500 CUP)
+	);
+
+	/** Reparto oficial para un alias conocido, o ''. Opción cvd_zone_aliases: array( 'Municipio|alias' => 'Reparto oficial' ). */
+	public static function alias_zone( string $municipality, string $zone ): string {
+		$m = self::normalize( $municipality ); $z = self::normalize( $zone );
+		if ( '' === $m || '' === $z ) { return ''; }
+		$map = self::ZONE_ALIASES[ $m ] ?? array();
+		$extra = get_option( 'cvd_zone_aliases', array() );
+		if ( is_array( $extra ) ) {
+			foreach ( $extra as $key => $official ) {
+				$parts = explode( '|', (string) $key, 2 );
+				if ( 2 === count( $parts ) && self::normalize( $parts[0] ) === $m ) { $map[ self::normalize( $parts[1] ) ] = (string) $official; }
+			}
+		}
+		$official = (string) ( $map[ $z ] ?? '' );
+		if ( '' === $official ) { return ''; }
+		foreach ( self::rates() as $row ) { // solo si el reparto sigue en la tabla activa de ese municipio
+			if ( ! empty( $row['active'] ) && self::normalize( $row['municipality'] ) === $m && self::normalize( $row['zone'] ) === self::normalize( $official ) ) { return (string) $row['zone']; }
+		}
+		return '';
+	}
+
+	/**
+	 * 9-dic-2026 (Ernesto, vales): mensajería PROVISIONAL para publicar sin frenar la carrera cuando el reparto no tiene
+	 * tarifa (por confirmar con la tienda). Tarifa general del municipio o, sin ella, la opción cvd_provisional_fee_cup
+	 * (2500 por defecto). 0 si ya hay tarifa, si es recogida o si la opción cvd_provisional_fee_on = no. No se guarda en el
+	 * pedido: solo se enseña en el vale/oferta como «≈ provisional» hasta que la tienda o la gestora la confirmen.
+	 */
+	public static function provisional_fee( WC_Order $order ): int {
+		if ( 'no' === get_option( 'cvd_provisional_fee_on', 'yes' ) ) { return 0; }
+		if ( 'pickup' === $order->get_meta( '_cvd_fulfillment_type', true ) || absint( $order->get_meta( '_cvd_joined_with', true ) ) ) { return 0; }
+		if ( absint( $order->get_meta( '_cvd_shipping_fee_cup', true ) ) ) { return 0; }
+		$quote = self::quote( $order->get_billing_city(), (string) $order->get_meta( '_cvd_locality', true ) );
+		if ( 'zone' === ( $quote['status'] ?? '' ) && absint( $quote['fee'] ?? 0 ) ) { return 0; }
+		$general = absint( $quote['reference'] ?? 0 );
+		return $general ?: absint( get_option( 'cvd_provisional_fee_cup', 2500 ) );
 	}
 
 	public static function quote( string $municipality, string $zone ): array {
@@ -388,6 +432,10 @@ final class CVD_Shipping_Rates {
 			$order->update_meta_data( '_cvd_shipping_rate_version', self::VERSION );
 			// Pedidos de antes de 3.13.53 con errata («Mitamar»): se corrige el reparto y queda nota para la tienda.
 			self::flag_locality( $order, $quote, $order->get_billing_city() );
+			// 9-dic-2026 (vales): la ganancia del mensajero sigue a la tarifa encontrada (antes se quedaba en 0,00).
+			if ( ! (float) $order->get_meta( '_cvd_shipping_courier_amount_cup', true ) ) {
+				$order->update_meta_data( '_cvd_shipping_courier_amount_cup', number_format( max( 0, $fee - (float) $order->get_meta( '_cvd_shipping_platform_amount_cup', true ) ), 2, '.', '' ) );
+			}
 			$order->save();
 			self::note_locality( $order );
 		}

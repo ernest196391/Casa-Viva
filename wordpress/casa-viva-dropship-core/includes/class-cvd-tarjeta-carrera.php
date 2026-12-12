@@ -116,6 +116,7 @@ final class CVD_Tarjeta_Carrera {
 			'entregado' => array( 'pickup', 'route' ),
 			'problema'  => array( 'pickup', 'route', 'delivered' ),
 			'suelto'    => array( 'pickup' ),
+			'zona'      => array( 'pickup', 'route', 'delivered', 'incident' ), // 11-dic (Pedri #7411): «Zona mal puesta»: solo avisa a Operaciones, no cambia tarifa ni pago
 		);
 		return in_array( $stage, $map[ $action ] ?? array(), true );
 	}
@@ -279,6 +280,12 @@ final class CVD_Tarjeta_Carrera {
 			return 'problem';
 		}
 
+		if ( 'zona' === $action ) { // 11-dic (Pedri #7411, Ernesto): el mensajero dice cuál es la zona real; Operaciones lo revisa (nunca se aplica solo)
+			if ( ! class_exists( 'CVD_Zona_Dudosa' ) ) { return 'error'; }
+			$r = CVD_Zona_Dudosa::report( $order, $messenger, (string) ( $post['cvd_zona_real'] ?? '' ), (string) ( $post['cvd_zona_texto'] ?? '' ) );
+			return 'ok' === $r ? 'zona' : ( 'already' === $r ? 'zona_already' : 'zona_empty' );
+		}
+
 		if ( 'suelto' === $action ) {
 			if ( empty( $post['cvd_seguro'] ) ) { return 'not_now'; }
 			$r = CVD_Bot_Bridge::release_by_messenger( $order, $messenger, 'tocó «Ya no puedo» en su tarjeta de carrera', 'cvd_tarjeta_carrera', 'card' );
@@ -338,7 +345,7 @@ final class CVD_Tarjeta_Carrera {
 		if ( 'picked_up' === $kind ) {
 			$store( '🛵 ' . $n . ': ' . $m . ' ya tiene el paquete (tocó «Recogí» en su tarjeta). Quedó como «Entregado al mensajero»; no tienes que marcarlo.' );
 			// 3.14.72.2 (Ernesto 28-oct, «como Mandao»): con el enlace del mapa para seguirlo (o pasárselo a su cliente).
-			$to_gestora( '🛵 Tu pedido *' . $n . '*' . $client_txt . ' ya salió de la tienda con ' . $m . '.' . ( class_exists( 'CVD_Delivery' ) ? "\nSíguelo en el mapa (puedes pasárselo a tu cliente): " . CVD_Delivery::tracking_url( $order ) : '' ) );
+			$to_gestora( '🛵 Tu pedido *' . $n . '*' . $client_txt . ' ya salió de la tienda con ' . $m . $m_call . '.' . ( class_exists( 'CVD_Delivery' ) ? "\nSíguelo en el mapa (puedes pasárselo a tu cliente): " . CVD_Delivery::tracking_url( $order ) : '' ) );
 		} elseif ( 'delivered' === $kind ) {
 			$after = self::bring_after( $order );
 			$owed = self::money_text( $after['products'] );
@@ -357,14 +364,14 @@ final class CVD_Tarjeta_Carrera {
 			$label = (string) ( $extra['label'] ?? 'Problema' );
 			$text = (string) ( $extra['text'] ?? '' );
 			$store( '⚠️🛵 ' . $n . ': ' . $m . $m_call . ' avisa un problema en la entrega: *' . $label . '*' . ( '' !== $text ? ' — «' . $text . '»' : '' ) . '. Llámale y dile qué hacer; el pedido queda con incidencia (no se marca entregado).' );
-			$to_gestora( '⚠️ Tu pedido *' . $n . '*' . $client_txt . ': el mensajero avisa «' . $label . '»' . ( '' !== $text ? ' (' . $text . ')' : '' ) . '. La tienda ya lo está viendo; habla con tu cliente y dile a la tienda qué hacer.' );
+			$to_gestora( '⚠️ Tu pedido *' . $n . '*' . $client_txt . ': el mensajero ' . $m . $m_call . ' avisa «' . $label . '»' . ( '' !== $text ? ' (' . $text . ')' : '' ) . '. La tienda ya lo está viendo; habla con tu cliente y dile a la tienda qué hacer.' );
 		} elseif ( 'released' === $kind ) {
 			$store( '🔁 ' . $n . ': ' . $m . ' ya no puede llevarlo (tocó «Ya no puedo» en su tarjeta). Vuelve a salir en el grupo de Mensajerías para otro mensajero.' );
-			$to_gestora( '🔁 Tu pedido *' . $n . '*' . $client_txt . ': ' . $m . ' ya no puede llevarlo. Lo estamos pasando a otro mensajero.' );
+			$to_gestora( '🔁 Tu pedido *' . $n . '*' . $client_txt . ': ' . $m . $m_call . ' ya no puede llevarlo. Lo estamos pasando a otro mensajero.' );
 		} elseif ( 'arrived' === $kind ) {
 			// 3.14.71.2 (Ernesto 28-oct, «Llegué» de Pa'llá): solo a la gestora, para que llame a su cliente si no abre
 			// (Pedri estuvo una hora sin localizar a un cliente). A la tienda no le hace falta.
-			$to_gestora( '📍 Tu pedido *' . $n . '*' . $client_txt . ': ' . $m . ' ya está en casa de tu cliente. Si no le abre, llámalo.' );
+			$to_gestora( '📍 Tu pedido *' . $n . '*' . $client_txt . ': ' . $m . $m_call . ' ya está en casa de tu cliente. Si no le abre, llámalo.' );
 		}
 		return $out;
 	}
@@ -508,6 +515,9 @@ final class CVD_Tarjeta_Carrera {
 			'problem'         => array( 'warn', '⚠️ Avisado. La tienda ya lo sabe y te llama o te escribe. No lo marques entregado hasta que te digan.' ),
 			'problem_already' => array( 'warn', 'Ya había un problema avisado en este pedido. La tienda lo está viendo.' ),
 			'problem_empty'   => array( 'err', 'Elige qué pasó (y si es «Otro problema», escríbelo en una frase) y toca otra vez.' ),
+			'zona'            => array( 'ok', '📍 Avisado a Operaciones: revisan la zona. Si estaba mal, se te paga la zona real. Tú entrega normal.' ),
+			'zona_already'    => array( 'warn', 'Ya avisaste la zona de este pedido. Operaciones lo está revisando.' ),
+			'zona_empty'      => array( 'err', 'Escribe cuál es la zona real (ej.: Miraflores Nuevos) y toca otra vez.' ),
 			'released'        => array( 'ok', 'Listo, soltaste la carrera. Vuelve al grupo para otro mensajero. ¡Gracias por avisar!' ),
 			'too_late'        => array( 'err', 'Ya tienes el paquete: no se puede soltar. Si no puedes entregarlo, toca «Problema».' ),
 			'test'            => array( 'warn', 'Pedido de PRUEBA: no se cambió nada.' ),
@@ -623,8 +633,18 @@ final class CVD_Tarjeta_Carrera {
 		$plan = self::money_plan( $order );
 		$payment = $plan['payment'];
 		$fee = (int) $plan['fee'];
-		$fee_text = $fee > 0 ? CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : 'por confirmar con la tienda';
+		$provisional = $fee > 0 || ! method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) ? 0 : CVD_Shipping_Rates::provisional_fee( $order );
+		$fee_text = $fee > 0 ? CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : ( $provisional ? '≈ ' . CVD_Messenger_Delivered_Link::money( (float) $provisional, 'CUP' ) . ' provisional (por confirmar con la tienda)' : 'por confirmar con la tienda' );
 		$html = '<section class="card money"><h2>💵 Dinero</h2>';
+		// 9-dic-2026 (Ernesto, vales): la gestora que puso el pedido, en la tarjeta.
+		$gestora = 'gestora' === sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ? (string) $order->get_meta( '_cvd_owner_display_name', true ) : '';
+		if ( '' !== $gestora ) {
+			// 10-dic-2026 (Ernesto t109u): el mensajero puede llamar o escribirle a la gestora con un toque.
+			$g_uid = absint( $order->get_meta( '_cvd_owner_user_id', true ) );
+			$g_ph = $g_uid && class_exists( 'CVD_Vales_Contacto' ) ? CVD_Vales_Contacto::user_phone( $g_uid ) : '';
+			$g_btn = '' !== $g_ph && class_exists( 'CVD_Vales_Contacto' ) && '' !== CVD_Vales_Contacto::tel( $g_ph ) ? ' <a href="' . esc_url( CVD_Vales_Contacto::tel( $g_ph ), array( 'tel' ) ) . '" style="margin-left:6px">📞 Llamar</a> <a href="' . esc_url( CVD_Vales_Contacto::wa( $g_ph ) ) . '" target="_blank" rel="noopener" style="margin-left:6px">💬</a>' : '';
+			$html .= '<div class="row"><small>Gestora</small><b>' . esc_html( $gestora ) . '</b>' . $g_btn . '</div>';
+		}
 		if ( 'delivered' === $stage ) {
 			return $html . '<div class="bring"><small>Traes a la tienda</small><b>' . esc_html( self::money_text( self::bring_after( $order )['bring'] ) ?: 'Nada de productos' ) . '</b><span>' . esc_html( CVD_Messenger_Delivered_Link::deadline( self::delivered_ts( $order ) ) ) . '</span></div></section>';
 		}
@@ -692,6 +712,10 @@ final class CVD_Tarjeta_Carrera {
 			$html .= '<details class="drop"><summary class="act warn">⚠️ Problema<small>no estaba, el vale está mal…</small></summary><div class="panel">' . self::form_open( $order, $token, 'problema' ) . '<input type="hidden" name="cvd_n" value="' . esc_attr( substr( str_replace( '-', '', wp_generate_uuid4() ), 0, 12 ) ) . '">';
 			foreach ( self::PROBLEMS as $key => $label ) { if ( in_array( $key, self::PROBLEMS_RETIRED, true ) ) { continue; } $html .= '<label class="opt"><input type="radio" name="cvd_motivo" value="' . esc_attr( $key ) . '" required> ' . esc_html( $label ) . '</label>'; }
 			$html .= '<label class="txt"><span>Cuéntalo en una frase (si quieres)</span><textarea name="cvd_texto" rows="2" maxlength="400"></textarea></label><button class="btn warnb" type="submit" data-once>Avisar a la tienda</button></form></div></details>';
+		}
+		// 3b. Zona mal puesta (11-dic): solo avisa a Operaciones; no cambia la tarifa ni lo que cobras de mensajería hasta que lo revisan
+		if ( self::allowed( $stage, 'zona' ) ) {
+			$html .= '<details class="drop"><summary class="act warn">📍 Zona mal puesta<small>la dirección es de otra zona</small></summary><div class="panel">' . self::form_open( $order, $token, 'zona' ) . '<p class="q">Ahora dice «' . esc_html( (string) $order->get_meta( '_cvd_locality', true ) ) . '». Entrega normal: Operaciones revisa y, si estaba mal, te pagan la zona real.</p><label class="txt"><span>¿Cuál es la zona real?</span><input name="cvd_zona_real" type="text" maxlength="80" required placeholder="Ej.: Miraflores Nuevos"></label><label class="txt"><span>Algo más (si quieres)</span><textarea name="cvd_zona_texto" rows="2" maxlength="300"></textarea></label><button class="btn warnb" type="submit" data-once>Avisar a Operaciones</button></form></div></details>';
 		}
 		// 4. Ya no puedo
 		if ( self::allowed( $stage, 'suelto' ) ) {
