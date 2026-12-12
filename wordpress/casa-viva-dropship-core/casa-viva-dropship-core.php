@@ -44,6 +44,7 @@ require_once CVD_DIR . 'includes/class-cvd-site-privacy.php';
 require_once CVD_DIR . 'includes/class-cvd-seo-auto.php'; // 3.14.191: SEO automático (bot Catálogo y SEO)
 require_once CVD_DIR . 'includes/class-cvd-seo-tecnico-math.php'; // CV-SEO-TEC 11-dic
 require_once CVD_DIR . 'includes/class-cvd-seo-tecnico.php';
+require_once CVD_DIR . 'includes/class-cvd-alt-protegido.php'; // CV-ALT-CURRU 12-dic
 require_once CVD_DIR . 'includes/class-cvd-market-bridge.php';
 require_once CVD_DIR . 'includes/class-cvd-departments.php';
 require_once CVD_DIR . 'includes/class-cvd-home-rails.php';
@@ -154,6 +155,7 @@ add_action(
 			CVD_Site_Privacy::register();
 			CVD_SEO_Auto::register(); // 3.14.191
 			CVD_SEO_Tecnico::register(); // CV-SEO-TEC 11-dic
+			CVD_Alt_Protegido::register(); // CV-ALT-CURRU 12-dic
 			CVD_Market_Bridge::register();
 			CVD_Departments::register(); // 3.13.72: Tienda por departamentos (Lennys y Cely, 13-oct).
 			CVD_Home_Rails::register(); // 3.13.83: portada que vende, filas de productos como Amazon o Temu (Ernesto, 13-oct).

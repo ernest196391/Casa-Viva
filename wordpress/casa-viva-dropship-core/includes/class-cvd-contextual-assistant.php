@@ -220,7 +220,7 @@ final class CVD_Contextual_Assistant {
 		$avatar = self::avatar_url();
 		$photo = static function ( string $class ) use ( $name, $avatar ): string {
 			$initial = '<span class="cvd-curru-initial" aria-hidden="true">' . esc_html( mb_substr( $name, 0, 1 ) ) . '</span>';
-			return $avatar ? '<img class="' . esc_attr( $class ) . '" src="' . esc_url( $avatar ) . '" data-fallback="' . esc_url( CVD_URL . 'assets/curru-avatar.svg' ) . '" alt="" width="96" height="96" decoding="async" loading="lazy">' . $initial : $initial;
+			return $avatar ? '<img class="' . esc_attr( $class ) . '" src="' . esc_url( $avatar ) . '" data-fallback="' . esc_url( CVD_URL . 'assets/curru-avatar.svg' ) . '" alt="' . esc_attr( 'Curru, asistente de Casa Viva' ) . '" width="96" height="96" decoding="async" loading="lazy">' . $initial : $initial;
 		};
 		?>
 		<div class="cvd-curru-nudge" data-cvd-curru-nudge hidden><button type="button" data-cvd-curru-open>¿Te ayudo a encontrar algo? <span aria-hidden="true">👋</span></button></div>
