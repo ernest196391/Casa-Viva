@@ -49,8 +49,8 @@ final class CVD_Gestora_App {
 
 	public static function assets(): void {
 		if ( ! self::active() ) { return; }
-		wp_enqueue_style( 'cvd-gestora-app', CVD_URL . 'assets/gestora-app.css', array( 'cvd-portal' ), CVD_VERSION );
-		wp_enqueue_script( 'cvd-gestora-app', CVD_URL . 'assets/gestora-app.js', array( 'cvd-portal' ), CVD_VERSION, true );
+		wp_enqueue_style( 'cvd-gestora-app', CVD_URL . 'assets/gestora-app.css', array( 'cvd-portal' ), CVD_VERSION . '.' . (int) @filemtime( CVD_DIR . 'assets/gestora-app.css' ) );
+		wp_enqueue_script( 'cvd-gestora-app', CVD_URL . 'assets/gestora-app.js', array( 'cvd-portal' ), CVD_VERSION . '.' . (int) @filemtime( CVD_DIR . 'assets/gestora-app.js' ), true );
 		wp_enqueue_script( 'cvd-gestora-confianza', CVD_URL . 'assets/gestora-confianza.js', array( 'cvd-gestora-app' ), CVD_VERSION, true ); // 3.14.42
 		// 3.14.116 (Ernesto 3-nov): «Cambiar» y «Cancelar» en sus pedidos de «Tus ventas» (CVD_Gestora_Pedidos).
 		if ( class_exists( 'CVD_Gestora_Pedidos' ) ) {
@@ -285,7 +285,7 @@ final class CVD_Gestora_App {
 			// 3.14.55 (D104): la misma tienda, solo con lo que está en la tienda (listo para hoy) o solo lo bajo pedido.
 			$parts = class_exists( 'CVD_Departments' ) ? array(
 				'tienda' => array( '🏪 Solo lo que está en tienda', 'Listo para hoy: se entrega o se recoge enseguida.', 'Mira lo que tengo listo para hoy en mi tienda Casa Viva: ' ),
-				'pedido' => array( '📦 Solo encargos 24 h', 'Están en otro almacén: casi siempre llegan el mismo día.', 'Mira lo que te consigo por encargo (casi siempre el mismo día) en mi tienda Casa Viva: ' ),
+				'pedido' => array( '📦 Solo encargos 24 h', 'Los pedimos para ti: te confirmamos en 1 hora y los tienes en 24 h.', 'Mira lo que te consigo por encargo (24 h) en mi tienda Casa Viva: ' ),
 			) : array();
 			if ( $parts ) :
 			?>
@@ -325,7 +325,7 @@ final class CVD_Gestora_App {
 			array( 'truck', 'Precios de mensajería', 'Cuánto cuesta llevar el pedido a cada reparto, en CUP. La mensajería es del mensajero.', 'ready', 'precios-mensajeria' ),
 			array( 'calc', 'Calculadora', 'Pon el precio en USD y mira cuánto es en CUP, euros, tarjeta clásica, Zelle o PayPal con la tasa de hoy.', 'ready', 'calculadora' ),
 			array( 'chat', 'Pregúntale a Curru', 'Precios, medidas y si hay en almacén. Responde al momento.', 'ready', 'curru' ),
-			array( 'image', 'Fotos para publicar', 'Todo lo que hay en existencia, con tu precio y tu enlace: descarga la foto y copia el texto.', 'ready', 'fotos' ),
+			array( 'image', 'Fotos para publicar', 'Lo que hay en la tienda y lo que pedimos por encargo, con tu precio y tu enlace. Toca Compartir y listo.', 'ready', 'fotos' ),
 			...( $taller ? array( array( 'camera', 'Taller de fotos', 'Sube una foto de tu móvil y te la dejo lista: cuadrada, con fondo limpio y el nombre del producto. Y te escribo el texto para Facebook.', 'ready', 'taller' ) ) : array() ),
 			array( 'target', 'Cazadora de clientes', 'Encuentra gente que está pidiendo lo que vendes, para escribirle primero.', 'soon', '' ),
 			array( 'camera', $estudio ? 'Mi estudio de fotos' : 'Fotos de producto', 'Convierte una foto normal en una foto bonita para vender: fondo blanco, en una sala bonita, para tu estado…', $estudio ? 'ready' : 'soon', 'estudio' ),

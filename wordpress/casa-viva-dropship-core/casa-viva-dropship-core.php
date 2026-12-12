@@ -41,6 +41,7 @@ require_once CVD_DIR . 'includes/class-cvd-bot-delivery-change.php';
 require_once CVD_DIR . 'includes/class-cvd-panel-bridge.php';
 require_once CVD_DIR . 'includes/class-cvd-clients.php';
 require_once CVD_DIR . 'includes/class-cvd-site-privacy.php';
+require_once CVD_DIR . 'includes/class-cvd-seo-auto.php'; // 3.14.191: SEO automático (bot Catálogo y SEO)
 require_once CVD_DIR . 'includes/class-cvd-market-bridge.php';
 require_once CVD_DIR . 'includes/class-cvd-departments.php';
 require_once CVD_DIR . 'includes/class-cvd-home-rails.php';
@@ -98,8 +99,8 @@ require_once CVD_DIR . 'includes/class-cvd-programa.php';
 require_once CVD_DIR . 'includes/class-cvd-encuesta-def.php'; // 3.14.35: encuesta anónima (preguntas y estadísticas, sin WordPress)
 require_once CVD_DIR . 'includes/class-cvd-encuesta.php';
 require_once CVD_DIR . 'includes/class-cvd-survey.php'; // 3.14.191: módulo genérico de encuestas con identidad (una respuesta por persona)
-require_once CVD_DIR . 'includes/class-cvd-survey-mensajeros-def.php'; // encuesta «las reglas de Pa'llá las ponen los mensajeros» (Ernesto, 9-dic)
 require_once CVD_DIR . 'includes/class-cvd-vales.php'; // 9-dic-2026 (Ernesto t100u): panel /vales/ (admin + gestoras, registro de cambios)
+require_once CVD_DIR . 'includes/class-cvd-survey-mensajeros-def.php'; // encuesta «las reglas de Pa'llá las ponen los mensajeros» (Ernesto, 9-dic)
 require_once CVD_DIR . 'includes/class-cvd-catalog-version.php'; // 3.14.41: el bot ve los cambios de productos al momento (Lennys, 20-oct)
 require_once CVD_DIR . 'includes/class-cvd-caja-bridge.php'; // 3.14.42: la caja NEXO cobra pedidos web y cuadra el cajón (Ernesto 20-oct)
 require_once CVD_DIR . 'includes/class-cvd-palla.php'; // 3.14.61: Pa'llá, la app del mensajero en /palla/ (Ernesto 23-oct). Nace apagada: cvd_palla = no.
@@ -119,6 +120,7 @@ require_once CVD_DIR . 'includes/class-cvd-pv-cargar.php'; // 3.14.144: Pa'llá 
 require_once CVD_DIR . 'includes/class-cvd-order-seq.php'; // 3.14.69.11: Nº propio del pedido que nunca salta (Lennys #581).
 require_once CVD_DIR . 'includes/class-cvd-ficha-contesta.php'; // 3.14.65: «Ficha que contesta» — datos de la tienda y preguntas atadas al producto (D107, mejora 7 del diagnóstico)
 require_once CVD_DIR . 'includes/class-cvd-catalogo-auto.php'; // 3.14.84: catálogo al estándar (D124): fichas del bot, candado de bajo pedido, fotos reales y revisión ✓/✗ de Lennys
+require_once CVD_DIR . 'includes/class-cvd-variations-stock-fix.php'; // 10-dic-2026 (Ernesto t106u): desplegables de variaciones sin colores agotados
 
 register_activation_hook( __FILE__, array( 'CVD_Plugin', 'activate' ) );
 
@@ -148,6 +150,7 @@ add_action(
 			CVD_Panel_Bridge::register();
 			CVD_Clients::register();
 			CVD_Site_Privacy::register();
+			CVD_SEO_Auto::register(); // 3.14.191
 			CVD_Market_Bridge::register();
 			CVD_Departments::register(); // 3.13.72: Tienda por departamentos (Lennys y Cely, 13-oct).
 			CVD_Home_Rails::register(); // 3.13.83: portada que vende, filas de productos como Amazon o Temu (Ernesto, 13-oct).
