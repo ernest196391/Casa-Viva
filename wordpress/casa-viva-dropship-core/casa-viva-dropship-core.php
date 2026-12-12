@@ -97,6 +97,8 @@ require_once CVD_DIR . 'includes/class-cvd-programa-calc.php';
 require_once CVD_DIR . 'includes/class-cvd-programa.php';
 require_once CVD_DIR . 'includes/class-cvd-encuesta-def.php'; // 3.14.35: encuesta anónima (preguntas y estadísticas, sin WordPress)
 require_once CVD_DIR . 'includes/class-cvd-encuesta.php';
+require_once CVD_DIR . 'includes/class-cvd-survey.php'; // 3.14.191: módulo genérico de encuestas con identidad (una respuesta por persona)
+require_once CVD_DIR . 'includes/class-cvd-survey-mensajeros-def.php'; // encuesta «las reglas de Pa'llá las ponen los mensajeros» (Ernesto, 9-dic)
 require_once CVD_DIR . 'includes/class-cvd-vales.php'; // 9-dic-2026 (Ernesto t100u): panel /vales/ (admin + gestoras, registro de cambios)
 require_once CVD_DIR . 'includes/class-cvd-catalog-version.php'; // 3.14.41: el bot ve los cambios de productos al momento (Lennys, 20-oct)
 require_once CVD_DIR . 'includes/class-cvd-caja-bridge.php'; // 3.14.42: la caja NEXO cobra pedidos web y cuadra el cajón (Ernesto 20-oct)
@@ -184,6 +186,7 @@ add_action(
 			CVD_Catalog_Version::register(); // 3.14.41: marca de cambios del catálogo para VivaBot (/bot/catalogo/cambios), Lennys 20-oct.
 			CVD_Caja_Bridge::register(); // 3.14.42: /panel/caja/* (pedidos web en la caja, efectivo de Ventas para el cierre).
 			CVD_Encuesta::register(); // 3.14.35: encuesta anónima en /encuesta/ (nace cerrada; Ernesto 16-oct).
+			CVD_Survey_Mensajeros_Def::register(); CVD_Survey::register(); // encuesta de mensajeros en /encuesta-mensajeros/ (nace cerrada; admin: Casa Viva → Encuesta mensajeros).
 			if ( class_exists( 'CVD_Vales' ) ) { CVD_Vales::register(); } // 9-dic-2026: panel /vales/
 			CVD_Daily_Rates::register(); // 3.13.64: cada pedido nuevo guarda la tasa CUP del día de la venta (regla de Ernesto, 12-oct).
 			CVD_Contabilidad::register(); // 3.14.125: costo de cada línea guardado al vender + /bot/contabilidad para el cierre diario (Ernesto 4-nov, D135).
