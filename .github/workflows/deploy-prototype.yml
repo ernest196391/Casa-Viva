@@ -141,7 +141,14 @@ jobs:
           avail_kb="$(df -Pk "$HOME" | awk 'NR==2{print $4}')"
           echo "web=${need_kb}KB libre=${avail_kb}KB"
           test "$avail_kb" -gt "$need_kb"
-          tar -czf "$dir/public_html.tgz" --exclude=./wp-content/cache --exclude=./wp-content/litespeed --exclude=./wp-content/upgrade -C "$WP_PATH" .
+          # 12-dic: con la web viva, uploads cambia mientras se copia (fotos nuevas). tar sale con 1 («file changed as we read it»):
+          # se acepta 1 (copia hecha, algún archivo cambió durante la lectura) y se para con 2 o más (error real).
+          set +e
+          tar -czf "$dir/public_html.tgz" --warning=no-file-changed --exclude=./wp-content/cache --exclude=./wp-content/litespeed --exclude=./wp-content/upgrade -C "$WP_PATH" .
+          tar_rc=$?
+          set -e
+          echo "tar public_html rc=$tar_rc"
+          test "$tar_rc" -le 1
           tar -tzf "$dir/public_html.tgz" >/dev/null
           wp plugin get "$PLUGIN_SLUG" --field=version > "$dir/version-antes.txt"
           test "$(stat -c %s "$dir/db.sql.gz")" -gt 1000000

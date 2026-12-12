@@ -318,3 +318,22 @@ body,.pl-shell{background:var(--surface-sunken)}
 .pl-mh-probar{align-self:center;border:0;background:transparent;color:#6b6b66;font:inherit;font-size:14px;font-weight:700;padding:4px 10px;min-height:32px}
 .pl-mh-btns > :only-child{grid-column:1 / -1}
 .pl-mh .pl-toast,.pl-fm .pl-toast{z-index:950}
+
+/* 3.14.198 · pulido del mensajero (12-dic) */
+.pl-mh-cash{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:#FFF6D6;color:#121212;text-decoration:none;min-height:56px}
+.pl-mh-cash span{display:flex;flex-direction:column;font-weight:800;font-size:16px}
+.pl-mh-cash small{font-weight:600;color:#6b6b66;font-size:13px}
+.pl-mh-cash b{font-size:18px;font-weight:800;white-space:nowrap}
+.pl-fm-step{font-size:22px;line-height:28px;font-weight:800;letter-spacing:-.02em;margin-top:-2px}
+.pl-fm-eta{font-size:16px;line-height:22px;font-weight:700;color:var(--ink-muted);letter-spacing:0}
+body:has(.pl-fm) .pl-toast{top:calc(70px + env(safe-area-inset-top))}
+body:has(.pl-practica) .pl-fm{top:92px}
+.pl-practica{position:relative;z-index:960}
+.pl-sim-banner{white-space:nowrap}
+.pl-zonas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pl-zona{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border:1.5px solid #E2DFD8;border-radius:14px;background:#fff;font-size:15px;line-height:19px;font-weight:600}
+.pl-zona input{width:22px;height:22px;flex:none;accent-color:#121212}
+.pl-zona:has(input:checked){border-color:#121212;background:#FFF6D6}
+.pl-mh-pill{min-height:48px}
+.pl-mh-probar{min-height:44px}
+body:has(.pl-practica):has(.pl-fm) .pl-toast{top:164px}
