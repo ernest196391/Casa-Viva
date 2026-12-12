@@ -292,6 +292,7 @@
 				stopNotYet(id); stopPending(id);
 				if (d.carrera) { putCarrera(d.carrera); }
 				showToast(wasPending ? '¡#' + number + ' es tuya!' : (d.message || '¡#' + number + ' es tuya!'));
+				state.result = { kind: 'won', text: '🎉 ¡#' + number + ' es tuya!', at: Date.now() };
 				if (d.carrera) { go('#carrera/' + d.carrera.id); } else { load(); render(); }
 				return;
 			}
@@ -325,7 +326,9 @@
 			stopNotYet(id); stopPending(id);
 			var who = String(d.messenger || '').trim().split(' ')[0];
 			state.hoy.ofertas = ((state.hoy && state.hoy.ofertas) || []).filter(function (o) { return String(o.id) !== String(id); });
-			showToast(who ? '#' + number + ': ya la cogió ' + who + '.' : '#' + number + ': la cogió otro mensajero.');
+			var lostTxt = who ? 'Ya la cogió ' + who : 'La cogió otro mensajero';
+			state.result = { kind: 'taken', text: lostTxt + ' · quedas de reserva', at: Date.now() };
+			showToast('#' + number + ': ' + lostTxt.charAt(0).toLowerCase() + lostTxt.slice(1) + '.');
 			load(); // refresca «Libres»
 		}).catch(function () {
 			// Sin red no se pone en cola: otro mensajero puede cogerla antes.
@@ -714,40 +717,163 @@
 		if (iosSafari() && !installed()) { return ''; }
 		return '<div class="pl-note pl-push-offer"><div>🔔 <b>Avisos de carreras nuevas</b><br><small class="pl-muted">Suena aunque tengas Pa\'llá cerrada o en segundo plano.</small><div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="pl-btn pl-btn--primary" data-act="push-on">Activar avisos</button><button type="button" class="pl-btn pl-btn--link" data-act="push-no">Ahora no</button></div></div></div>';
 	}
-	function screenCarreras() {
-		var h = state.hoy, yo = h.yo || {};
-		// 3.14.69.16 (Ernesto 27-oct): minimalista. Sin tarjetas de explicación, sin «Ver mi carrera» (toda la tarjeta se
-		// toca), «Cobras 44 USD» en vez de frases, y «Por llevar» arriba si debe dinero a la tienda.
+	// ------------------------------------------------------------ 3.14.197: inicio del mensajero con mapa (como la app del Chofer)
+	// Mapa a pantalla completa con tu ubicación, arriba lo ganado hoy y Disponible, abajo la hoja: esperando, o la carrera
+	// nueva con «Aceptar» (= «La cojo», el mismo claim de siempre) y «Rechazar» (solo la esconde en este teléfono).
+	var hmap = { box: null, watch: null, me: null, on: false };
+	function homeOffers() {
+		var list = (state.hoy && state.hoy.ofertas) || [], skip = state.skip || {};
+		var pend = state.pending || state.notYet;
+		return list.filter(function (o) { return !skip[o.id] || (pend && String(pend.id) === String(o.id)); });
+	}
+	function storePoint() { return C.storeGeo && C.storeGeo.length === 2 ? C.storeGeo : [23.1143, -82.39774]; }
+	function earnedPill() {
+		var d = (state.hoy && state.hoy.dinero) || {};
+		return '<a class="pl-mh-pill pl-mh-earn" href="#dinero" aria-label="Mi dinero de hoy"><small>Hoy</small><b>' + esc(d.earnedText || '0') + '</b><small>CUP</small></a>';
+	}
+	function dispPill() {
+		var dp = state.hoy && state.hoy.disp;
+		if (!dp) { return ''; }
+		return '<button type="button" class="pl-mh-pill pl-mh-disp' + (dp.on ? ' is-on' : '') + (state.busy === 'disp' ? ' is-busy' : '') + '" data-act="' + (dp.on ? 'disp-off' : 'disp-on') + '" aria-pressed="' + (dp.on ? 'true' : 'false') + '"><i aria-hidden="true"></i>' + (dp.on ? 'Disponible' : 'No disponible') + '</button>';
+	}
+	function offerCard(o) {
+		var busy = state.busy === 'cojo-' + o.id;
+		var p = state.pending && String(state.pending.id) === String(o.id) ? state.pending : null;
+		var ny = state.notYet && String(state.notYet.id) === String(o.id);
+		var items = o.items && o.items.length ? (o.items.length > 1 ? o.items[0] + ' y ' + (o.items.length - 1) + ' más' : o.items[0]) : '';
+		var label = p ? pendingText(p) : (ny ? 'Sale en unos segundos…' : (busy ? 'Cogiéndola…' : 'Aceptar'));
+		var estado = p ? '<div class="pl-mh-state" aria-live="polite">⏳ ' + esc(pendingText(p)) + '</div>' : (ny ? '<div class="pl-mh-state" aria-live="polite">⏳ Sale en unos segundos…</div>' : '');
+		var h = '<div class="pl-mh-offer" data-oferta="' + o.id + '">'
+			+ '<div class="pl-mh-row"><div><div class="pl-mh-kicker">🛵 Carrera nueva #' + esc(o.number) + '</div><div class="pl-mh-fee">' + esc(o.feeText) + '<small> ganas</small></div></div>'
+			+ '<span class="pl-mh-count" aria-label="Ventana de 10 segundos"><b>10</b><small>s</small></span></div>'
+			+ '<div class="pl-mh-od"><span class="pl-mh-dot"></span><b>Recoges en ' + esc(o.from || 'Casa Viva') + '</b>'
+			+ '<span class="pl-mh-dot pl-mh-dot--d"></span><b>Entregas en ' + esc(o.zone || '') + '</b><small>' + esc(o.when || 'lo antes posible') + (items ? ' · ' + esc(items) : '') + '</small></div>'
+			+ '<div class="pl-mh-meta">Cobras <b>' + esc(o.collect) + '</b>' + (o.change ? ' · vuelto ' + esc(o.change) : '') + (o.assembly ? ' · 🔧 armar' : '') + '</div>'
+			+ estado
+			+ '<div class="pl-mh-btns"><button type="button" class="pl-mh-no" data-act="rechazar" data-id="' + o.id + '"' + (p || ny ? ' disabled' : '') + '>Rechazar</button>'
+			+ '<button type="button" class="pl-mh-si' + (busy || p || ny ? ' is-wait' : '') + '" data-act="cojo" data-id="' + o.id + '"' + (p ? ' disabled aria-live="polite"' : '') + '>' + esc(label) + '</button></div></div>';
+		return h;
+	}
+	function screenMapa() {
+		var h = state.hoy, dp = h.disp || {};
+		var sheet = '', extra = '';
+		if (state.sim) { return simScreen(); }
+		var offers = homeOffers();
+		var res = state.result && Date.now() - state.result.at < 12000 ? state.result : null;
+		if (res) { sheet += '<div class="pl-mh-result' + (res.kind === 'won' ? ' is-won' : '') + '" role="status">' + esc(res.text) + '</div>'; }
+		if (!dp.on && h.disp) {
+			sheet += '<div class="pl-mh-idle"><div class="pl-mh-title">Estás desconectado</div><div class="pl-muted">No te llegan carreras.</div></div>'
+				+ '<button type="button" class="pl-btn pl-btn--primary pl-btn--block pl-mh-big" data-act="disp-on">Conectarme</button>';
+		} else if (offers.length) {
+			sheet += offerCard(offers[0]);
+			if (offers.length > 1) { sheet += '<div class="pl-mh-more-n">+' + (offers.length - 1) + ' más libre' + (offers.length > 2 ? 's' : '') + '</div>'; }
+		} else {
+			sheet += '<div class="pl-mh-idle"><div class="pl-mh-title"><span class="pl-mh-live" aria-hidden="true"></span>Esperando carreras</div><div class="pl-muted">Te avisamos con un sonido cuando salga una.</div></div>';
+			if (!NATIVE) { sheet += soundCard(); }
+		}
+		extra += iosHint() + pushHomeCard();
 		var d = h.dinero || {};
-		var html = '<header class="pl-top"><div><div class="pl-brand">Pa\'llá</div><div class="pl-sub">' + esc('Hola, ' + (yo.first || 'mensajero')) + '</div></div>' + refreshBtn() + '</header>' + offlineBar();
-		html += '<main class="pl-main">' + iosHint() + dispCard() + soundCard() + pushHomeCard();
-		// 3.14.117: Triciclub (D129–D130) — solo si este mensajero puede llevar viajes de triciclo.
-		if (h.triciclub && h.triciclub.url) { html += '<a class="pl-card pl-card--tap pl-row" style="text-decoration:none;color:inherit;align-items:center" href="' + esc(h.triciclub.url) + '"><span>🛺 Pa\'llá · viajes en triciclo y mis precios</span>' + (h.triciclub.estado === 'aprobado' ? '' : badge('warning', h.triciclub.estado === 'pendiente' ? 'En revisión' : 'Apúntate')) + '</a>'; }
-		if (d.pendingText) { html += '<a class="pl-card pl-card--tap pl-card--brand pl-row" style="text-decoration:none;color:inherit;align-items:center" href="#dinero"><span>💵 Efectivo para la tienda<br><small class="pl-muted">Lo que cobraste a los clientes. Llévalo ' + deadlinePlain(d.deadline) + '</small></span><span class="pl-strong pl-num">' + esc(d.pendingText) + '</span></a>'; }
+		if (d.pendingText) { extra += '<a class="pl-card pl-card--tap pl-card--brand pl-row" style="text-decoration:none;color:inherit;align-items:center" href="#dinero"><span>💵 Efectivo para la tienda<br><small class="pl-muted">Lo que cobraste a los clientes. Llévalo ' + deadlinePlain(d.deadline) + '</small></span><span class="pl-strong pl-num">' + esc(d.pendingText) + '</span></a>'; }
 		(h.pases || []).forEach(function (x) {
-			html += '<article class="pl-card pl-card--brand"><div class="pl-row" style="align-items:center"><span class="pl-strong">🔁 ' + esc(x.from) + ' te pasa #' + esc(x.number) + '</span>' + (x.picked ? badge('info', 'Recogida') : '') + '</div>'
+			extra += '<article class="pl-card pl-card--brand"><div class="pl-row" style="align-items:center"><span class="pl-strong">🔁 ' + esc(x.from) + ' te pasa #' + esc(x.number) + '</span></div>'
 				+ '<div class="pl-muted">' + esc([x.zone, x.when, x.feeText].filter(Boolean).join(' · ')) + '</div>'
 				+ '<div class="pl-grid2"><button type="button" class="pl-btn pl-btn--primary" data-act="pase-si" data-id="' + x.id + '">La acepto</button><button type="button" class="pl-btn pl-btn--secondary" data-act="pase-no" data-id="' + x.id + '">No puedo</button></div></article>';
 		});
 		if (h.carreras.length) {
-			html += '<h2 class="pl-h2">Mis carreras</h2>';
+			extra += '<div class="pl-mh-kicker">Mis carreras</div>';
 			h.carreras.forEach(function (c) {
-				html += '<a class="pl-card pl-card--tap" style="text-decoration:none;color:inherit" href="#carrera/' + c.id + '"><div class="pl-row" style="align-items:center"><span class="pl-strong">#' + esc(c.number) + ' · ' + esc(c.customer.zone) + '</span>' + stageBadge(c) + '</div>'
-					+ (c.eta ? '<div class="pl-muted">🕒 ' + esc(c.eta) + '</div>' : '') + '</a>';
+				extra += '<a class="pl-card pl-card--tap" style="text-decoration:none;color:inherit" href="#carrera/' + c.id + '"><div class="pl-row" style="align-items:center"><span class="pl-strong">#' + esc(c.number) + ' · ' + esc(c.customer.zone) + '</span>' + stageBadge(c) + '</div></a>';
 			});
 		}
-		html += '<div class="pl-row"><h1 class="pl-h1">Libres</h1><span class="pl-muted">' + h.ofertas.length + '</span></div>';
-		if (!h.ofertas.length) { html += '<p class="pl-empty">No hay carreras libres.</p>'; }
-		h.ofertas.forEach(function (o, i) {
-			var busy = state.busy === 'cojo-' + o.id;
-			var items = o.items.length > 1 ? o.items[0] + ' y ' + (o.items.length - 1) + ' más' : (o.items[0] || '');
-			var mine = h.disp && o.muni && (h.disp.zonas || []).indexOf(o.muni) !== -1; // 3.14.83
-			html += '<article class="pl-card"><div class="pl-row" style="align-items:center"><span class="pl-strong">#' + esc(o.number) + ' · ' + esc(o.zone) + '</span>' + (mine ? badge('success', 'Tu zona') : '') + '<span class="pl-num" style="font-weight:800;white-space:nowrap">' + esc(o.feeText) + '</span></div>'
-				+ '<div class="pl-muted">' + esc(o.when || 'lo antes posible') + ' · ' + esc(items) + '</div>'
-				+ '<div class="pl-muted">Cobras <span class="pl-strong">' + esc(o.collect) + '</span>' + (o.change ? ' · vuelto ' + esc(o.change) : '') + (o.assembly ? ' · 🔧 armar' : '') + (o.supplier ? ' · bajo pedido' : '') + '</div>'
-				+ cojoButton(o, i, busy) + '</article>';
-		});
-		return html + '</main>' + nav('carreras');
+		if (h.triciclub && h.triciclub.url && h.triciclub.estado === 'aprobado') { extra += '<a class="pl-btn pl-btn--secondary pl-btn--block" style="text-decoration:none" href="/palla/chofer/?modo=chofer">🛺 Viajes en triciclo y mis precios</a>'; }
+		extra += '<div class="pl-grid2"><a class="pl-btn pl-btn--secondary" style="text-decoration:none" href="#dinero">Mi dinero</a><a class="pl-btn pl-btn--secondary" style="text-decoration:none" href="#ajustes">Ajustes</a></div>';
+		var nav3 = '<nav class="pl-mh-nav" aria-label="Menú"><a href="#carreras" aria-current="page">Carreras</a><a href="#dinero">Mi dinero' + (d.pendingText ? ' •' : '') + '</a><a href="#ayuda">Ayuda</a></nav>';
+		return '<div class="pl-fm pl-mh"><div class="pl-fm-map" data-mapa-inicio></div>'
+			+ '<div class="pl-mh-top">' + earnedPill() + dispPill() + '</div>'
+			+ (P ? '' : '')
+			+ '<section class="pl-fm-sheet pl-mh-sheet' + (state.hojaInicio ? ' is-open' : '') + '">'
+			+ '<button type="button" class="pl-fm-center" data-act="centrar-inicio" aria-label="Centrar en mí">🎯</button>'
+			+ '<button type="button" class="pl-fm-handle" data-act="hoja-inicio" aria-label="Más opciones"></button>'
+			+ offlineBar() + sheet
+			+ (h.tester || P ? '<button type="button" class="pl-mh-probar" data-act="sim-start">🧪 Probar una carrera</button>' : '')
+			+ '<div class="pl-fm-more pl-mh-extra">' + extra + '</div>' + nav3 + '</section></div>';
+	}
+	function mountHomeMap() {
+		var ph = app.querySelector('[data-mapa-inicio]');
+		if (!ph) { hmap.on = false; if (hmap.watch !== null && navigator.geolocation && !hmap.keep) { navigator.geolocation.clearWatch(hmap.watch); hmap.watch = null; } return; }
+		hmap.on = true;
+		if (!hmap.box) { hmap.box = document.createElement('div'); hmap.box.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; }
+		ph.appendChild(hmap.box);
+		if (P && !hmap.me) { hmap.me = [23.1085, -82.4045]; } // práctica: ubicación de ejemplo, sin pedir GPS
+		if (hmap.watch === null && navigator.geolocation && !P) {
+			hmap.watch = navigator.geolocation.watchPosition(function (p) { hmap.me = [p.coords.latitude, p.coords.longitude]; drawHomeMap(); }, function () {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+		}
+		drawHomeMap();
+	}
+	function drawHomeMap() {
+		if (!hmap.on || !hmap.box) { return; }
+		var offers = state.hoy && !state.sim ? homeOffers() : (state.sim && state.sim.step !== 'idle' ? [1] : []);
+		var to = offers.length ? storePoint() : null; // con carrera nueva: se ve la tienda donde se recoge
+		mapaJs().then(function () { return window.PallaMapa.mensajero(hmap.box, hmap.me, to, 'tienda'); }).catch(function () {});
+	}
+
+	// ---------- 3.14.197: «Probar una carrera» (solo testers). Todo en este teléfono: no llama al servidor, no crea
+	// pedidos, no publica en el grupo, no manda avisos, no toca dinero ni puntuación y no guarda nada.
+	var SIM_OFFER = { number: 'PRUEBA', from: 'Casa Viva · Nuevo Vedado', zone: 'Siboney, Playa', feeText: '2.300 CUP', collect: '44 USD', items: '4× Cojín decorativo', when: 'hoy · por la tarde' };
+	function simSet(step, extra) { state.sim = Object.assign({ step: step, t0: Date.now() }, extra || {}); render(); }
+	function simClearTimers() { var s = state.sim; if (s) { clearTimeout(s.timer); clearInterval(s.tick); } }
+	function simStart() { simClearTimers(); state.sim = { step: 'offer', t0: Date.now(), lose: false }; var so = state.sim; so.tick = setInterval(function () { if (state.sim === so && so.step === 'offer') { render(); } else { clearInterval(so.tick); } }, 500); try { honk(); } catch (e) {} try { if (navigator.vibrate) { navigator.vibrate([600, 150, 600]); } } catch (e2) {} render(); }
+	function simAccept(lose) {
+		simClearTimers();
+		var s = state.sim = { step: 'pending', t0: Date.now(), endsAt: Date.now() + 10000, lose: !!lose };
+		s.tick = setInterval(function () { if (state.sim === s && s.step === 'pending') { render(); } }, 500);
+		s.timer = setTimeout(function () {
+			clearInterval(s.tick);
+			if (state.sim !== s) { return; }
+			simSet(s.lose ? 'lost' : 'won');
+		}, 10000);
+		render();
+	}
+	function simLeft(s) { return Math.max(0, Math.ceil((s.endsAt - Date.now()) / 1000)); }
+	function simScreen() {
+		var s = state.sim, o = SIM_OFFER, body = '', banner = '<div class="pl-sim-banner">🧪 PRUEBA · nada es real</div>';
+		var head = '<div class="pl-mh-row"><div><div class="pl-mh-kicker">🛵 Carrera nueva #' + o.number + '</div><div class="pl-mh-fee">' + o.feeText + '<small> ganas</small></div></div>';
+		var od = '<div class="pl-mh-od"><span class="pl-mh-dot"></span><b>Recoges en ' + o.from + '</b><span class="pl-mh-dot pl-mh-dot--d"></span><b>Entregas en ' + o.zone + '</b><small>' + o.when + ' · ' + o.items + '</small></div>'
+			+ '<div class="pl-mh-meta">Cobras <b>' + o.collect + '</b></div>';
+		if (s.step === 'offer') {
+			var left = Math.max(0, 10 - Math.floor((Date.now() - s.t0) / 1000));
+			body = head + '<span class="pl-mh-count"><b>' + left + '</b><small>s</small></span></div>' + od
+				+ '<div class="pl-mh-btns"><button type="button" class="pl-mh-no" data-act="sim-end">Rechazar</button><button type="button" class="pl-mh-si" data-act="sim-accept">Aceptar</button></div>'
+				+ '<button type="button" class="pl-btn pl-btn--link pl-btn--block" data-act="sim-lose">Ver si la coge otro</button>';
+		} else if (s.step === 'pending') {
+			var l = simLeft(s);
+			body = head + '<span class="pl-mh-count is-live"><b>' + l + '</b><small>s</small></span></div>' + od
+				+ '<div class="pl-mh-state" aria-live="polite">⏳ ' + (l > 0 ? 'Anotado, se decide en ' + l + ' s' : 'Anotado, decidiendo…') + '</div>'
+				+ '<div class="pl-mh-btns"><button type="button" class="pl-mh-si is-wait" disabled>' + esc(l > 0 ? 'Anotado, se decide en ' + l + ' s' : 'Anotado, decidiendo…') + '</button></div>';
+		} else if (s.step === 'won') {
+			body = '<div class="pl-mh-result is-won">🎉 ¡Es tuya!</div>'
+				+ '<div class="pl-sim-vale"><div class="pl-mh-kicker">Vale #' + o.number + ' · vista previa</div><b>' + o.items + '</b><div>🏠 Cliente de prueba · Calle 15 e/ 180 y 182, Siboney</div><div>💵 Cobras ' + o.collect + ' · tu mensajería ' + o.feeText + '</div><div class="pl-muted">Así te llega el vale por WhatsApp.</div></div>'
+				+ '<button type="button" class="pl-btn pl-btn--primary pl-btn--block pl-mh-big" data-act="sim-pickup">Ir a recoger a la tienda</button>';
+		} else if (s.step === 'pickup') {
+			body = '<div class="pl-mh-kicker">Ve a recoger</div><div class="pl-mh-title">🏪 ' + o.from + '</div>' + od.replace(/^<div class="pl-mh-od"><span class="pl-mh-dot"><\/span><b>[^<]*<\/b>/, '<div class="pl-mh-od">')
+				+ '<button type="button" class="pl-btn pl-btn--primary pl-btn--block pl-mh-big" data-act="sim-route">Recogí ' + o.number + '</button>';
+		} else if (s.step === 'route') {
+			body = '<div class="pl-mh-kicker">Lleva al cliente</div><div class="pl-mh-title">🏠 ' + o.zone + '</div><div class="pl-mh-meta">Cobras <b>' + o.collect + '</b></div>'
+				+ '<button type="button" class="pl-btn pl-btn--primary pl-btn--block pl-mh-big" data-act="sim-done">Entregado</button>';
+		} else if (s.step === 'done') {
+			body = '<div class="pl-mh-result is-won">✅ Entregado #' + o.number + '</div><div class="pl-muted">Ganaste ' + o.feeText + ' (de prueba). Lleva el efectivo a la tienda antes de las 4:00 p. m.</div>'
+				+ '<div class="pl-mh-btns"><button type="button" class="pl-mh-no" data-act="sim-end">Salir</button><button type="button" class="pl-mh-si" data-act="sim-start">Repetir</button></div>';
+		} else if (s.step === 'lost') {
+			body = '<div class="pl-mh-result">Ya la cogió Pedri</div><div class="pl-muted">Quedas de reserva por si Pedri no puede. No tienes que hacer nada.</div>'
+				+ '<div class="pl-mh-btns"><button type="button" class="pl-mh-no" data-act="sim-end">Salir</button><button type="button" class="pl-mh-si" data-act="sim-start">Repetir</button></div>';
+		}
+		return '<div class="pl-fm pl-mh"><div class="pl-fm-map" data-mapa-inicio></div>' + banner
+			+ '<div class="pl-mh-top">' + earnedPill() + '<button type="button" class="pl-mh-pill" data-act="sim-end">Salir de la prueba</button></div>'
+			+ '<section class="pl-fm-sheet pl-mh-sheet is-open">' + body + '</section></div>';
+	}
+
+	function screenCarreras() {
+		return screenMapa();
 	}
 
 	function wordFor(c) {
@@ -1139,6 +1265,7 @@
 		window.scrollTo(0, scroll);
 		lastView = view;
 		mountCarreraMap();
+		mountHomeMap(); // 3.14.197
 	}
 
 	// ------------------------------------------------------------ Eventos (un solo oyente para toda la app)
@@ -1179,6 +1306,17 @@
 		if (a === 'hist-retry') { state.hist = null; render(); return; }
 		if (a === 'ios-hint-cerrar') { store.set(PFX + 'ios-hint', String(Date.now())); render(); return; }
 		if (a === 'cojo') { claim(el.getAttribute('data-id')); return; }
+		// 3.14.197
+		if (a === 'rechazar') { state.skip = state.skip || {}; state.skip[el.getAttribute('data-id')] = 1; render(); return; } // solo en este teléfono
+		if (a === 'hoja-inicio') { state.hojaInicio = !state.hojaInicio; render(); return; }
+		if (a === 'centrar-inicio') { if (window.PallaMapa && hmap.box) { window.PallaMapa.centrar(hmap.box, hmap.me); } if (!hmap.me) { showToast('Buscando tu ubicación…'); } return; }
+		if (a === 'sim-start') { if (state.hoy && (state.hoy.tester || P)) { simStart(); } return; }
+		if (a === 'sim-accept') { if (state.sim) { simAccept(false); } return; }
+		if (a === 'sim-lose') { if (state.sim) { simAccept(true); } return; }
+		if (a === 'sim-pickup') { if (state.sim) { simSet('pickup'); } return; }
+		if (a === 'sim-route') { if (state.sim) { simSet('route'); } return; }
+		if (a === 'sim-done') { if (state.sim) { simSet('done'); } return; }
+		if (a === 'sim-end') { simClearTimers(); state.sim = null; render(); return; }
 		if (a === 'disp-on') { dispSave({ on: true }, function () { showToast('Disponible: te sonarán las carreras.'); }); return; } // 3.14.83
 		if (a === 'disp-off') { dispSave({ on: false }, function () { showToast('Desconectado: no te llegan carreras.'); }); return; }
 		if (a === 'ajustes-guardar') {

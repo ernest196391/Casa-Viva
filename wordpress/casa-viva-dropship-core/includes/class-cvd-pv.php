@@ -131,7 +131,7 @@ final class CVD_Pv {
 		nocache_headers();
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'Referrer-Policy: no-referrer' );
-		$titulo = $chofer ? 'Pa\'llá · Chofer' : 'Pa\'llá';
+		$titulo = 'Pa\'llá'; // 3.14.197: una sola marca
 		// Tema: «auto» = oscuro de 19:00 a 7:00 o si el teléfono está en oscuro (decidido en el diseño v2).
 		$tema = "(function(){var t;try{t=localStorage.getItem('pv.tema')}catch(e){}t=t||'auto';if(t==='auto'){var h=new Date().getHours(),d=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;t=(d||h>=19||h<7)?'oscuro':'claro'}document.documentElement.dataset.tema=t;var m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='oscuro'?'#0F0F10':'#FFFFFF'})()";
 		$logo = '<svg viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#161616"/><path class="pc-p" fill="#FFC21A" fill-rule="evenodd" d="M25 20h27a20 20 0 0 1 0 40h-9v16H25zM43 34v12h7a6 6 0 0 0 0-12z"/><path class="pc-ruta" d="M43 76c10 0 24-2 34-12" fill="none" stroke="#FFC21A" stroke-width="5" stroke-linecap="round" opacity=".9"/><circle class="pc-punto" cx="78" cy="63" r="5" fill="#fff"/></svg>';
