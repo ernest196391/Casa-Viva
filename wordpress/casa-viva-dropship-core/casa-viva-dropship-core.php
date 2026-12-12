@@ -119,6 +119,7 @@ require_once CVD_DIR . 'includes/class-cvd-pv-cargar.php'; // 3.14.144: Pa'llá 
 require_once CVD_DIR . 'includes/class-cvd-order-seq.php'; // 3.14.69.11: Nº propio del pedido que nunca salta (Lennys #581).
 require_once CVD_DIR . 'includes/class-cvd-ficha-contesta.php'; // 3.14.65: «Ficha que contesta» — datos de la tienda y preguntas atadas al producto (D107, mejora 7 del diagnóstico)
 require_once CVD_DIR . 'includes/class-cvd-catalogo-auto.php'; // 3.14.84: catálogo al estándar (D124): fichas del bot, candado de bajo pedido, fotos reales y revisión ✓/✗ de Lennys
+require_once CVD_DIR . 'includes/class-cvd-variations-stock-fix.php'; // 10-dic-2026 (Ernesto t106u): desplegables de variaciones sin colores agotados
 
 register_activation_hook( __FILE__, array( 'CVD_Plugin', 'activate' ) );
 
