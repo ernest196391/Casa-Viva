@@ -276,7 +276,7 @@
 		libre: true,
 		html: function () {
 			return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center">'
-				+ '<h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Entra con tu móvil. Te mandamos un código.') + '</p>'
+				+ '<h1 class="p-titulo">Pa\'llá</h1><p class="p-2">' + esc(S.msg || 'Entra con tu móvil. Te mandamos un código.') + '</p>'
 				// 3.14.178 (auditoría 3-dic): entrar con móvil + código aquí mismo; WhatsApp queda de respaldo.
 				+ '<div style="width:100%;max-width:320px;text-align:left"><label class="pa-etq" for="ent-tel">Tu móvil</label><div class="pa-tel"><span class="pref">+53</span><label class="p-campo"><input id="ent-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx"></label></div></div>'
 				+ '<div id="ent-cod-l" style="width:100%;max-width:320px;text-align:left" hidden><label class="pa-etq" for="ent-cod">Código de 4 números</label><label class="p-campo"><input id="ent-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4"></label></div>'
@@ -284,7 +284,8 @@
 				+ '<button type="button" id="ent-btn" class="p-btn p-btn--marca">Mandarme el código</button>'
 				+ '<button type="button" id="ent-sms" class="pa-enlace" style="display:none">¿No llega? Mándamelo por SMS</button>'
 				+ (C.telefono ? '<a class="pa-enlace" href="' + waLink(C.telefono, 'Hola, necesito mi enlace de chofer de Pa\'llá.') + '">' + ico('whatsapp', 'p-ico--20') + 'O pide tu enlace por WhatsApp</a>' : '')
-				+ '<a class="pa-enlace" href="' + esc(C.alta) + '">¿Todavía no eres chofer? Date de alta</a></div></div>';
+				+ '<a class="pa-enlace" href="/palla/" style="font-weight:700">¿Eres mensajero? Entra aquí</a>' // 3.14.199: una sola Pa'llá
+				+ '<a class="pa-enlace" href="' + esc(C.alta) + '">¿Quieres llevar viajes en triciclo o taxi? Date de alta</a></div></div>';
 		},
 		init: function (r) {
 			var base = String(C.api || '').replace(/pv\/$/, 'palla/'), paso = 'tel';
@@ -314,7 +315,7 @@
 	};
 	SCR['ch-cerrado'] = {
 		libre: true,
-		html: function () { return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><div class="pa-pend__ico">' + ico('reloj') + '</div><h1 class="p-titulo">Pa\'llá · Chofer</h1><p class="p-2">' + esc(S.msg || 'Pa\'llá todavía no está abierto.') + '</p></div>'
+		html: function () { return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><div class="pa-pend__ico">' + ico('reloj') + '</div><h1 class="p-titulo">Pa\'llá</h1><p class="p-2">' + esc(S.msg || 'Pa\'llá todavía no está abierto.') + '</p></div>'
 			+ '<div class="pa-pie">' + U.ayuda('Hola, soy chofer de Pa\'llá y la app me dice: ' + (S.msg || 'no está abierto') + '.') + '<a class="p-btn p-btn--texto p-btn--ancho" href="/palla/inicio/?elegir=1">Cambiar de app</a></div></div>'; }
 	};
 	// 3.14.184 (top 8 · 6): antes, si chofer/hoy fallaba la 1.ª vez, se quedaba en «Pa'llá» cargando para siempre. Ahora: qué pasa, Reintentar y Ayuda.
@@ -1044,7 +1045,7 @@
 		marco.classList.toggle('sin-mapa', !cfg);
 		if (cfg) { var hoja = $('.pa-hoja', pant); PMapa.escena(cfg, hoja ? hoja.offsetHeight : 0); }
 		if (s.init) { s.init(pant); }
-		document.title = (id === 'ch-conectar' ? '' : ((pant.querySelector('h1') || {}).textContent || '') + ' · ') + 'Pa\'llá · Chofer';
+		document.title = (id === 'ch-conectar' ? '' : ((pant.querySelector('h1') || {}).textContent || '') + ' · ') + 'Pa\'llá';
 		if (!mismo) { pant.scrollTop = 0; }
 	}
 
