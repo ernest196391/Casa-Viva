@@ -1,3 +1,11 @@
+# CURRENT — CV-ALT-CURRU: alts de fotos protegidos en la API REST + alt de Curru (2026-12-12)
+
+- Los alts de 15 productos 8xxx (Kevin) que CV-02 puso el 12-dic a las 00:53 (Cuba) los pisó el retoque posterior a la publicación de Kevin: VPS /root/kevin-agotados-1212/retoque.mjs (lanzado por fin.sh, terminó 01:00), con PUT /wc/v3/products/<id> images[].alt = nombre / «nombre – foto N». No está programado: ejecución única ya terminada. Ese script no está en git.
+- Nuevo CVD_Alt_Protegido: en peticiones REST, un alt de foto no vacío no se sustituye por otro distinto; si está vacío se rellena. Fuera de REST no cambia nada. Foto de Curru (botón Ayuda y cabecera del asistente) con alt «Curru, asistente de Casa Viva».
+- Pruebas: tests/alt-protegido.test.php. NO fusionado, NO desplegado: necesita aprobación de Ernesto. Ver docs/CV_ALT_CURRU_1212.md.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-SEO-TEC: arreglos SEO técnicos pedidos por CV-02 (2026-12-11)
 
 - Base main ad6f0c08 (Core 3.14.196, sin subir versión para no chocar con #369). Nuevo CVD_SEO_Tecnico: canonical en tienda/categorías sin parámetros, H1 de ficha con _cvd_seo_h1, /llms.txt, robots.txt con bots de IA y rutas privadas, sitemap sin páginas privadas (+noindex) y /sitemap-imagenes.xml, Product con brand/model/mpn/gtin y sin AggregateRating sin reseñas, portada Organization+Store+WebSite (datos del negocio en la opción cvd_seo_negocio, vacíos omitidos), categorías con texto largo/CollectionPage/título y vacías ocultas, blog con un H1/meta/Article, migas visibles. Alt de las fotos de portada. Ver docs/CV_SEO_TEC_1211.md.
