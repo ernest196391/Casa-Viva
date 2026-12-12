@@ -224,7 +224,16 @@
 			map._pl.pidiendo = true;
 			rutaJs().then(function (R) { return R ? R.get(from, to) : null; }).catch(function () { return null; }).then(function (res) {
 				map._pl.pidiendo = false;
-				if (!res) { return; } // sin ruta: sigue la recta (ruta.js no repite un fallo antes de 30 s)
+				if (!res) {
+					// sin ruta: sigue la recta (ruta.js no repite un fallo antes de 30 s). 12-dic: con el teléfono quieto el GPS no vuelve a
+					// avisar y la recta se quedaba para siempre; ahora se vuelve a pedir a los 35 s (hasta 6 veces, mientras el mapa esté abierto).
+					var st = map._pl; st.fallos = (st.fallos || 0) + 1;
+					if (!st.reintento && st.fallos <= 6) {
+						st.reintento = setTimeout(function () { st.reintento = null; if (st.paint && map.getContainer && document.body.contains(map.getContainer())) { st.paint(); } }, 35000);
+					}
+					return;
+				}
+				map._pl.fallos = 0;
 				map._pl.camino = { key: key, from: from, res: res };
 				if (map._pl.paint) { map._pl.paint(); }
 			});
@@ -442,7 +451,7 @@
 			var a = dist(me, to);
 			var km = a < 950 ? Math.round(a / 10) * 10 + ' m' : (a / 1000).toFixed(1).replace('.', ',') + ' km';
 			var min = Math.max(1, Math.round(a * 1.35 / 300)); // en moto: ~300 m/min y las calles alargan la recta un 35 %
-			return min + ' min · ' + km; // 3.14.103: corto (el destino va debajo)
+			return '≈ ' + min + ' min · ' + km + ' (en línea recta)'; // 12-dic: sin ruta por calles, se dice que es aproximado
 		});
 	}
 

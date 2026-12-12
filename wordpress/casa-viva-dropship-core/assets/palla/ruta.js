@@ -20,7 +20,9 @@
 		if (!p || p.length < 2) { return null; }
 		var lat = +p[0], lon = +p[1];
 		if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { return null; }
-		return [lat, lon];
+		// 12-dic (Pedri, iPhone): el GPS manda ~15 decimales y el motor (Caddy) solo acepta URLs con hasta 17; aun así,
+		// 6 decimales (~11 cm) bastan, hacen la URL corta y la caché de abajo acierta más.
+		return [Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6];
 	}
 
 	// Polyline con 6 decimales (lo que manda OSRM con geometries=polyline6) → [[lat, lon]...]
