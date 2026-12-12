@@ -292,7 +292,6 @@
 				stopNotYet(id); stopPending(id);
 				if (d.carrera) { putCarrera(d.carrera); }
 				showToast(wasPending ? '¡#' + number + ' es tuya!' : (d.message || '¡#' + number + ' es tuya!'));
-				state.result = { kind: 'won', text: '🎉 ¡#' + number + ' es tuya!', at: Date.now() };
 				if (d.carrera) { go('#carrera/' + d.carrera.id); } else { load(); render(); }
 				return;
 			}
@@ -659,10 +658,10 @@
 	function screenAjustes() {
 		var dp = (state.hoy && state.hoy.disp) || { zonas: [], todas: [], solo: false, hasta: '' };
 		var horas = ['', '12:00', '14:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
-		var html = '<header class="pl-top"><a href="#carreras" class="pl-btn pl-btn--link">‹ Carreras</a><h1 class="pl-h1">Ajustes</h1></header><main class="pl-main">';
+		var html = '<header class="pl-top"><a href="#carreras" class="pl-btn pl-btn--link">‹ Volver</a><h1 class="pl-h1">Mis zonas</h1></header><main class="pl-main"><p class="pl-muted" style="margin:0">Marca dónde te gusta repartir. Si no marcas ninguna, te suenan todas.</p>';
 		// Fichas pequeñas en dos columnas (15 tarjetas grandes eran demasiado largas).
-		html += '<h2 class="pl-h2">Mis zonas</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + (dp.todas || []).map(function (z) {
-			return '<label style="display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #D0D0D0;border-radius:12px;background:#fff;font-size:15px;line-height:20px"><input type="checkbox" data-zona value="' + esc(z) + '"' + ((dp.zonas || []).indexOf(z) !== -1 ? ' checked' : '') + '> ' + esc(z) + '</label>';
+		html += '<div class="pl-zonas">' + (dp.todas || []).map(function (z) {
+			return '<label class="pl-zona"><input type="checkbox" data-zona value="' + esc(z) + '"' + ((dp.zonas || []).indexOf(z) !== -1 ? ' checked' : '') + '> ' + esc(z) + '</label>';
 		}).join('') + '</div>';
 		html += '<label class="pl-opt"><span><input type="checkbox" id="pl-solo"' + (dp.solo ? ' checked' : '') + '> Solo carreras de mis zonas</span></label>';
 		html += '<h2 class="pl-h2">Me desconecto solo a las</h2><select id="pl-hasta" class="pl-field">' + horas.map(function (h) {
@@ -734,7 +733,7 @@
 	function dispPill() {
 		var dp = state.hoy && state.hoy.disp;
 		if (!dp) { return ''; }
-		return '<button type="button" class="pl-mh-pill pl-mh-disp' + (dp.on ? ' is-on' : '') + (state.busy === 'disp' ? ' is-busy' : '') + '" data-act="' + (dp.on ? 'disp-off' : 'disp-on') + '" aria-pressed="' + (dp.on ? 'true' : 'false') + '"><i aria-hidden="true"></i>' + (dp.on ? 'Disponible' : 'No disponible') + '</button>';
+		return '<button type="button" class="pl-mh-pill pl-mh-disp' + (dp.on ? ' is-on' : '') + (state.busy === 'disp' ? ' is-busy' : '') + '" data-act="' + (dp.on ? 'hoja-inicio' : 'disp-on') + '" aria-pressed="' + (dp.on ? 'true' : 'false') + '"><i aria-hidden="true"></i>' + (dp.on ? 'Disponible' : 'No disponible') + '</button>';
 	}
 	function offerCard(o) {
 		var busy = state.busy === 'cojo-' + o.id;
@@ -745,7 +744,7 @@
 		var estado = p ? '<div class="pl-mh-state" aria-live="polite">⏳ ' + esc(pendingText(p)) + '</div>' : (ny ? '<div class="pl-mh-state" aria-live="polite">⏳ Sale en unos segundos…</div>' : '');
 		var h = '<div class="pl-mh-offer" data-oferta="' + o.id + '">'
 			+ '<div class="pl-mh-row"><div><div class="pl-mh-kicker">🛵 Carrera nueva #' + esc(o.number) + '</div><div class="pl-mh-fee">' + esc(o.feeText) + '<small> ganas</small></div></div>'
-			+ '<span class="pl-mh-count" aria-label="Ventana de 10 segundos"><b>10</b><small>s</small></span></div>'
+			+ (p ? '<span class="pl-mh-count is-live" aria-hidden="true"><b>' + pendingLeft(p) + '</b><small>s</small></span>' : '') + '</div>'
 			+ '<div class="pl-mh-od"><span class="pl-mh-dot"></span><b>Recoges en ' + esc(o.from || 'Casa Viva') + '</b>'
 			+ '<span class="pl-mh-dot pl-mh-dot--d"></span><b>Entregas en ' + esc(o.zone || '') + '</b><small>' + esc(o.when || 'lo antes posible') + (items ? ' · ' + esc(items) : '') + '</small></div>'
 			+ '<div class="pl-mh-meta">Cobras <b>' + esc(o.collect) + '</b>' + (o.change ? ' · vuelto ' + esc(o.change) : '') + (o.assembly ? ' · 🔧 armar' : '') + '</div>'
@@ -771,9 +770,10 @@
 			sheet += '<div class="pl-mh-idle"><div class="pl-mh-title"><span class="pl-mh-live" aria-hidden="true"></span>Esperando carreras</div><div class="pl-muted">Te avisamos con un sonido cuando salga una.</div></div>';
 			if (!NATIVE) { sheet += soundCard(); }
 		}
-		extra += iosHint() + pushHomeCard();
 		var d = h.dinero || {};
-		if (d.pendingText) { extra += '<a class="pl-card pl-card--tap pl-card--brand pl-row" style="text-decoration:none;color:inherit;align-items:center" href="#dinero"><span>💵 Efectivo para la tienda<br><small class="pl-muted">Lo que cobraste a los clientes. Llévalo ' + deadlinePlain(d.deadline) + '</small></span><span class="pl-strong pl-num">' + esc(d.pendingText) + '</span></a>'; }
+		// 3.14.198: lo que no se puede olvidar va a la vista (sin abrir la hoja): el efectivo para la tienda y los avisos.
+		if (d.pendingText) { sheet = '<a class="pl-mh-cash" href="#dinero"><span>💵 Efectivo para la tienda<small>Llévalo ' + deadlinePlain(d.deadline) + '</small></span><b>' + esc(d.pendingText) + '</b></a>' + sheet; }
+		if (!offers.length) { sheet += iosHint() + pushHomeCard(); }
 		(h.pases || []).forEach(function (x) {
 			extra += '<article class="pl-card pl-card--brand"><div class="pl-row" style="align-items:center"><span class="pl-strong">🔁 ' + esc(x.from) + ' te pasa #' + esc(x.number) + '</span></div>'
 				+ '<div class="pl-muted">' + esc([x.zone, x.when, x.feeText].filter(Boolean).join(' · ')) + '</div>'
@@ -786,7 +786,8 @@
 			});
 		}
 		if (h.triciclub && h.triciclub.url && h.triciclub.estado === 'aprobado') { extra += '<a class="pl-btn pl-btn--secondary pl-btn--block" style="text-decoration:none" href="/palla/chofer/?modo=chofer">🛺 Viajes en triciclo y mis precios</a>'; }
-		extra += '<div class="pl-grid2"><a class="pl-btn pl-btn--secondary" style="text-decoration:none" href="#dinero">Mi dinero</a><a class="pl-btn pl-btn--secondary" style="text-decoration:none" href="#ajustes">Ajustes</a></div>';
+		extra += '<a class="pl-btn pl-btn--secondary pl-btn--block" style="text-decoration:none" href="#ajustes">Mis zonas y horario</a>';
+		if (dp.on) { extra += '<button type="button" class="pl-btn pl-btn--secondary pl-btn--block' + (state.busy === 'disp' ? ' pl-btn--busy' : '') + '" data-act="disp-off">Desconectarme</button>'; }
 		var nav3 = '<nav class="pl-mh-nav" aria-label="Menú"><a href="#carreras" aria-current="page">Carreras</a><a href="#dinero">Mi dinero' + (d.pendingText ? ' •' : '') + '</a><a href="#ayuda">Ayuda</a></nav>';
 		return '<div class="pl-fm pl-mh"><div class="pl-fm-map" data-mapa-inicio></div>'
 			+ '<div class="pl-mh-top">' + earnedPill() + dispPill() + '</div>'
@@ -1005,6 +1006,7 @@
 			+ '<button type="button" class="pl-fm-center" data-act="centrar" aria-label="Centrar en mí">🎯</button>'
 			+ '<button type="button" class="pl-fm-handle" data-act="hoja" aria-label="' + (state.hoja ? 'Ver menos' : 'Ver más') + '"></button>'
 			+ offlineBar('Sin señal: tu carrera sigue guardada.')
+			+ '<div class="pl-fm-step">' + (pickup ? 'Paso 1 · Recoge en la tienda' : 'Paso 2 · Lleva el paquete') + '</div>'
 			+ '<div class="pl-fm-who"><div style="min-width:0"><div class="pl-fm-eta" data-mapa-texto>' + esc(cmap.text || 'Buscando tu ubicación…') + '</div><div class="pl-fm-where">' + esc(dest) + '</div></div>'
 			+ '<div class="pl-fm-icons">' + llegue + (!pickup && cu.phone ? '<a class="pl-fm-round" href="tel:+' + esc(cu.phone) + '" aria-label="Llamar al cliente">' + icon('tel', 20) + '</a>' : '') + '</div></div>'
 			+ info + acts
@@ -1187,7 +1189,6 @@
 		var n = c ? c.number : (o ? o.number : '');
 		var html = '<header class="pl-top"><h1 class="pl-h1">Ayuda</h1></header>' + offlineBar();
 		html += '<main class="pl-main">';
-		html += '<a class="pl-card" href="/palla/inicio/?elegir=1" style="display:block;text-decoration:none;color:inherit"><div class="pl-strong">Cambiar de app</div><div>Viajar o pedir · Chofer · Mensajero</div></a>'; // 3.14.181: una sola Pa'llá
 		// 29-oct (Ernesto: «no se entiende»): «Sin señal» solo cuando de verdad no hay señal.
 		if (state.offline) { html += '<section class="pl-card"><div class="pl-strong">Sin señal</div><div>Lo que ya cogiste sigue aquí, y lo que toques se manda solo al volver la señal.</div></section>'; }
 		if (state.queue.length) { html += '<div class="pl-note">' + icon('sincronizar', 20) + '<div>' + state.queue.length + (state.queue.length === 1 ? ' acción guardada' : ' acciones guardadas') + ', esperando la señal.</div></div>'; }
@@ -1204,7 +1205,8 @@
 		var ps = pushState();
 		if (NATIVE) { html += '<p class="pl-muted">🔔 Avisos de la app: ' + esc(nativeStatus() || 'activos') + '</p>'; }
 		else if (ps === 'on') { html += '<p class="pl-muted">🔔 Avisos activados · <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="push-off">Quitar</button></p>'; }
-		html += '<a class="pl-btn pl-btn--secondary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp || '') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'WhatsApp de Casa Viva</a></main>';
+		html += '<a class="pl-btn pl-btn--secondary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp || '') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Escribir a la tienda por WhatsApp</a>'
+			+ '<a class="pl-btn pl-btn--link pl-btn--block" href="/palla/chofer/?modo=chofer">¿Llevas viajes en triciclo o taxi? Ábrelos aquí</a></main>'; // 3.14.198: una sola Pa'llá
 		return html + nav('ayuda');
 	}
 
