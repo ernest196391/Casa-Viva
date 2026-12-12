@@ -65,6 +65,24 @@
 	var mk = /(?:^#|&)k=([0-9A-Za-z._-]+)/.exec(location.hash || '') || /[?&]k=([0-9A-Za-z._-]+)/.exec(location.search || ''); // 3.14.179: ?k= = viene de Chrome («Abrir en la app»)
 	if (mk) { lsSet('palla.k', mk[1]); if (history.replaceState) { history.replaceState(null, '', location.pathname); } }
 	var K = lsGet('palla.k') || '';
+	// 3.14.197: una sola app de trabajo «Pa'llá». Si esta cuenta es mensajero aprobado, la app del Chofer abre el modo
+	// mensajero (/palla/, inicio con mapa). «?modo=chofer» deja ver los viajes en triciclo/taxi como siempre; si tiene un
+	// viaje de chofer en curso, no se le cambia de pantalla. Sin sesión o sin señal: sigue como antes.
+	try {
+		var mq = new URLSearchParams(location.search), ss = window.sessionStorage;
+		if (mq.get('modo') === 'chofer') { ss.setItem('palla.modo', 'chofer'); }
+		if (mq.get('modo') === 'mensajero') { ss.removeItem('palla.modo'); }
+		if (K && ss.getItem('palla.modo') !== 'chofer') {
+			var mh = { 'X-Palla-Token': K, 'Accept': 'application/json' };
+			fetch('/wp-json/casa-viva/v1/palla/hoy', { headers: mh, cache: 'no-store', credentials: 'omit' }).then(function (r) {
+				if (r.status !== 200 && r.status !== 304) { return; }
+				return fetch('/wp-json/casa-viva/v1/pv/chofer/hoy', { headers: mh, cache: 'no-store', credentials: 'omit' }).then(function (c) { return c.json().catch(function () { return null; }); }).catch(function () { return null; }).then(function (d) {
+					if (d && d.activo) { return; }
+					location.replace('/palla/');
+				});
+			}).catch(function () { });
+		}
+	} catch (em) { }
 	// 3.14.179 (Ernesto 3-dic): si entró en Chrome y tiene la app Pa'llá Chofer, un toque pasa la sesión a la app (intent de Android).
 	if (K && /Android/i.test(navigator.userAgent) && !/PallaApp/.test(navigator.userAgent) && !(window.PallaApp && window.PallaApp.twa) && !lsGet('ch.sinapp')) {
 		var abrirApp = function () {
