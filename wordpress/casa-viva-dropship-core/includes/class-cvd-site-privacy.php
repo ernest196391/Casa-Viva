@@ -9,6 +9,8 @@ defined( 'ABSPATH' ) || exit;
  * - En el checkout se aclara que la mensajería se paga en CUP al mensajero.
  */
 final class CVD_Site_Privacy {
+	/** Dirección de la tienda (schema Store); la usa también CVD_SEO_Tecnico en la portada. */
+	public const ADDRESS = array( '@type' => 'PostalAddress', 'streetAddress' => 'Calle Conill A esquina 45 #864', 'addressLocality' => 'Nuevo Vedado, La Habana', 'addressRegion' => 'La Habana', 'addressCountry' => 'CU' );
 	private const INTERNAL = array( 'centro-operaciones', 'inventario', 'ventas', 'contabilidad', 'mensajeria', 'contabilidad-mensajeros', 'interpretar-vale', 'ruta-cv', 'casa-viva-app', 'ayuda' );
 
 	public static function register(): void {
@@ -32,31 +34,39 @@ final class CVD_Site_Privacy {
 	 */
 	public static function schema_extra(): void {
 		$data = null;
+		if ( is_front_page() && class_exists( 'CVD_SEO_Tecnico' ) ) {
+			return; // CV-SEO-TEC: la portada lleva Organization + Store + WebSite desde CVD_SEO_Tecnico::json_ld().
+		}
 		if ( is_front_page() || is_page( array( 'como-llegar', 'como-comprar' ) ) ) {
 			$geo = array_map( 'floatval', array_slice( explode( ',', (string) get_option( 'cvd_palla_tienda_geo', '23.1143,-82.39774' ) ), 0, 2 ) );
 			$data = array(
 				'@context' => 'https://schema.org', '@type' => 'Store', 'name' => 'Casa Viva', 'url' => home_url( '/' ),
 				'description' => 'Tienda de artículos para el hogar en La Habana: recogida en Nuevo Vedado y mensajería a toda la ciudad.',
-				'address' => array( '@type' => 'PostalAddress', 'streetAddress' => 'Calle Conill A esquina 45 #864', 'addressLocality' => 'Nuevo Vedado, La Habana', 'addressRegion' => 'La Habana', 'addressCountry' => 'CU' ),
+				'address' => self::ADDRESS,
 				'currenciesAccepted' => 'USD, CUP',
 			);
 			if ( 2 === count( $geo ) && $geo[0] && $geo[1] ) { $data['geo'] = array( '@type' => 'GeoCoordinates', 'latitude' => $geo[0], 'longitude' => $geo[1] ); }
 			$logo = get_site_icon_url( 512 );
 			if ( $logo ) { $data['image'] = $logo; }
 		} elseif ( function_exists( 'is_product' ) && is_product() ) {
-			$id = get_queried_object_id();
-			$items = array( array( 'Inicio', home_url( '/' ) ) );
-			foreach ( wp_get_post_terms( $id, 'product_cat' ) as $term ) {
-				if ( 'bajo-pedido' === $term->slug || 'sin-categorizar' === $term->slug ) { continue; }
-				$link = get_term_link( $term );
-				if ( ! is_wp_error( $link ) ) { $items[] = array( $term->name, $link ); break; }
-			}
-			$items[] = array( get_the_title( $id ), get_permalink( $id ) );
+			$items = self::product_trail( get_queried_object_id() );
 			$list = array();
 			foreach ( $items as $n => $it ) { $list[] = array( '@type' => 'ListItem', 'position' => $n + 1, 'name' => wp_strip_all_tags( html_entity_decode( $it[0], ENT_QUOTES, 'UTF-8' ) ), 'item' => $it[1] ); }
 			$data = array( '@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $list );
 		}
 		if ( $data ) { echo '<script type="application/ld+json">' . wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . '</script>' . "\n"; }
+	}
+
+	/** Migas de la ficha: Inicio › categoría principal › producto (JSON-LD aquí y visibles en CVD_SEO_Tecnico). */
+	public static function product_trail( int $id ): array {
+		$items = array( array( 'Inicio', home_url( '/' ) ) );
+		foreach ( wp_get_post_terms( $id, 'product_cat' ) as $term ) {
+			if ( 'bajo-pedido' === $term->slug || 'sin-categorizar' === $term->slug ) { continue; }
+			$link = get_term_link( $term );
+			if ( ! is_wp_error( $link ) ) { $items[] = array( $term->name, $link ); break; }
+		}
+		$items[] = array( get_the_title( $id ), get_permalink( $id ) );
+		return $items;
 	}
 
 	/** 3.14.98: el producto repetido (oculto, _cvd_duplicado_de) le dice a Google que el bueno es el otro. */

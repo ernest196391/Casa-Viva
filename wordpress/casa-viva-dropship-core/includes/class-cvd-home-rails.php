@@ -357,7 +357,10 @@ final class CVD_Home_Rails {
 		$src = wp_get_attachment_image_src( (int) $product->get_image_id(), 'woocommerce_thumbnail' );
 		$url = $src ? (string) $src[0] : wc_placeholder_img_src( 'woocommerce_thumbnail' );
 		$load = $eager ? 'fetchpriority="high"' : 'loading="lazy"';
-		return '<img src="' . esc_url( $url ) . '" width="300" height="300" alt="" ' . $load . ' decoding="async">';
+		// CV-SEO-TEC: alt de la foto (lo escribe CV-02) o, si falta, el nombre del producto; antes salía vacío (141 fotos).
+		$alt = trim( (string) get_post_meta( (int) $product->get_image_id(), '_wp_attachment_image_alt', true ) );
+		$alt = '' !== $alt ? $alt : wp_strip_all_tags( $product->get_name() );
+		return '<img src="' . esc_url( $url ) . '" width="300" height="300" alt="' . esc_attr( $alt ) . '" ' . $load . ' decoding="async">';
 	}
 
 	private static function card( WC_Product $product, string $list, bool $eager ): string {

@@ -26,6 +26,11 @@ jobs:
           extensions: gd
           coverage: none
 
+      - name: Validar SEO técnico (CV-SEO-TEC)
+        run: |
+          for f in class-cvd-seo-tecnico class-cvd-seo-tecnico-math class-cvd-site-privacy class-cvd-home-rails; do php -l wordpress/casa-viva-dropship-core/includes/$f.php; done
+          php wordpress/casa-viva-dropship-core/tests/seo-tecnico.test.php
+
       - name: Validar autorización aislada de recuperación Caja
         run: |
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-caja-bridge.php
