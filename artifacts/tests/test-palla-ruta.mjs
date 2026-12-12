@@ -40,6 +40,14 @@ const check = (name, ok) => checks.push([name, !!ok]);
   await R.get([23.11431, -82.39771], CLIENTE); // ~4 m: misma ruta
   check('caché en memoria', calls.length === 1);
 }
+{ // 12-dic (Pedri, iPhone): el GPS manda ~15 decimales; se pide con 6 (el motor/Caddy rechazaba URLs largas con 400)
+  const { R, calls } = load(() => reply(okBody));
+  await R.get([23.129811234567891, -82.412256789012345], [23.100329123456789, -82.399202987654321]);
+  const u = calls[0] || '';
+  const nums = (u.match(/-?\d+\.\d+/g) || []);
+  check('GPS largo: máx. 6 decimales en la URL', nums.length === 4 && nums.every((n) => n.split('.')[1].length <= 6));
+  check('GPS largo: URL correcta', /\/driving\/-82\.412257,23\.129811;-82\.399203,23\.100329\?/.test(u));
+}
 { // fallos → null, nunca error
   const { R } = load(() => Promise.reject(new Error('sin red')));
   check('sin red → null', (await R.get(TIENDA, CLIENTE)) === null);

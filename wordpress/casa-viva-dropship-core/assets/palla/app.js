@@ -770,6 +770,8 @@
 			sheet += '<div class="pl-mh-idle"><div class="pl-mh-title"><span class="pl-mh-live" aria-hidden="true"></span>Esperando carreras</div><div class="pl-muted">Te avisamos con un sonido cuando salga una.</div></div>';
 			if (!NATIVE) { sheet += soundCard(); }
 		}
+		// 12-dic (Pedri no veía sus carreras hasta tocar «Disponible»): con la hoja cerrada, una línea a la vista.
+		if (h.carreras.length && !state.hojaInicio) { sheet += '<button type="button" class="pl-btn pl-btn--secondary pl-btn--block" data-act="hoja-inicio">🛵 Mis carreras (' + h.carreras.length + ') · Ver</button>'; }
 		var d = h.dinero || {};
 		// 3.14.198: lo que no se puede olvidar va a la vista (sin abrir la hoja): el efectivo para la tienda y los avisos.
 		if (d.pendingText) { sheet = '<a class="pl-mh-cash" href="#dinero"><span>💵 Efectivo para la tienda<small>Llévalo ' + deadlinePlain(d.deadline) + '</small></span><b>' + esc(d.pendingText) + '</b></a>' + sheet; }
@@ -807,7 +809,10 @@
 		ph.appendChild(hmap.box);
 		if (P && !hmap.me) { hmap.me = [23.1085, -82.4045]; } // práctica: ubicación de ejemplo, sin pedir GPS
 		if (hmap.watch === null && navigator.geolocation && !P) {
-			hmap.watch = navigator.geolocation.watchPosition(function (p) { hmap.me = [p.coords.latitude, p.coords.longitude]; drawHomeMap(); }, function () {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+			hmap.watch = navigator.geolocation.watchPosition(function (p) { hmap.me = [p.coords.latitude, p.coords.longitude]; drawHomeMap(); }, function (err) {
+				// 12-dic (Pedri: «me sale buscando ubicación pero no me la muestra»): antes no decía nada.
+				if (!hmap.me && !hmap.warned) { hmap.warned = true; showToast(err && err.code === 1 ? 'Pa\'llá no ve tu ubicación. Actívala en los ajustes del teléfono (Ubicación → Mientras uso la app).' : 'Todavía no hay señal de GPS. Sal a cielo abierto un momento.'); }
+			}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 		}
 		drawHomeMap();
 	}
@@ -900,7 +905,13 @@
 		if (!cmap.box || cmap.id !== c.id) { cmap.box = document.createElement('div'); cmap.box.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; cmap.id = c.id; cmap.text = ''; state.hoja = false; }
 		ph.appendChild(cmap.box);
 		if (cmap.watch === null && navigator.geolocation && !P) {
-			cmap.watch = navigator.geolocation.watchPosition(function (p) { cmap.me = [p.coords.latitude, p.coords.longitude]; drawCarreraMap(); }, function () {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+			cmap.watch = navigator.geolocation.watchPosition(function (p) { cmap.denied = false; cmap.me = [p.coords.latitude, p.coords.longitude]; drawCarreraMap(); }, function (err) {
+				// 12-dic (Pedri): «Buscando tu ubicación…» para siempre cuando el teléfono no la daba; ahora dice por qué.
+				if (cmap.me) { return; }
+				cmap.denied = !!(err && err.code === 1);
+				var el = app.querySelector('[data-mapa-texto]');
+				if (el) { el.textContent = cmap.denied ? 'Activa la ubicación para Pa\'llá en los ajustes del teléfono' : 'Sin señal de GPS todavía. Sal a cielo abierto o usa «Navegar».'; }
+			}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 		}
 		drawCarreraMap();
 	}
