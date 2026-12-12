@@ -120,7 +120,7 @@
 		});
 		var d = new Date(), days = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 		return {
-			ok: true, now: d.toISOString(), practica: true,
+			ok: true, now: d.toISOString(), practica: true, tester: true,
 			yo: { id: W.me, name: 'Mensajero de práctica', first: (window.PALLA_PRACTICA_NOMBRE || 'tú'), vehicle: 'Moto', available: true },
 			ofertas: W.orders.filter(function (o) { return o.stage === 'offered' && !o.owner; }).map(offer),
 			pases: pasesParaMi(), companeros: COMPAS,

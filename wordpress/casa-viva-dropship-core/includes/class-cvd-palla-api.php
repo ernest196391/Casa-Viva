@@ -95,6 +95,7 @@ final class CVD_Palla_Api {
 			'disp'     => CVD_Palla_Disponible::view( $me->ID ), // 3.14.83: 🟢 Disponible / ⚪ No disponible
 			'token'    => CVD_Palla::renewed_token( trim( (string) $request->get_header( 'x_palla_token' ) ) ), // PROPUESTA 2-dic: enlace que se renueva solo
 			'triciclub' => class_exists( 'CVD_Triciclub' ) ? CVD_Triciclub::palla_flag( $me ) : null, // 3.14.117: botón «Triciclub» si puede llevar viajes
+			'tester'   => class_exists( 'CVD_Triciclub' ) && in_array( (int) $me->ID, CVD_Triciclub::testers(), true ), // 3.14.197: botón «Probar una carrera» solo para cvd_tc_testers
 		);
 		// 11-dic (datos móviles): si la app manda ?h=<huella de lo último que recibió> y nada cambió, se contesta 304 sin cuerpo.
 		$firma = $data;
