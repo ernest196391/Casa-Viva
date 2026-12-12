@@ -26,6 +26,12 @@ jobs:
           extensions: gd
           coverage: none
 
+      - name: Validar alt protegido y Curru (CV-ALT-CURRU)
+        run: |
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-alt-protegido.php
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-contextual-assistant.php
+          php wordpress/casa-viva-dropship-core/tests/alt-protegido.test.php
+
       - name: Validar SEO técnico (CV-SEO-TEC)
         run: |
           for f in class-cvd-seo-tecnico class-cvd-seo-tecnico-math class-cvd-site-privacy class-cvd-home-rails; do php -l wordpress/casa-viva-dropship-core/includes/$f.php; done
