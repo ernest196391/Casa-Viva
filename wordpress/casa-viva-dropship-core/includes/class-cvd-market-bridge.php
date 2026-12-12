@@ -21,7 +21,7 @@ final class CVD_Market_Bridge {
 	private const NS = 'casa-viva/v1';
 	public const SKU_PREFIX = 'MK-';
 	public const CATEGORY = 'Encargo 24 h'; // 3.14.105 (Ernesto 1-nov): antes «Bajo pedido»; el slug sigue siendo bajo-pedido
-	public const NOTICE = 'Encargo 24 h: no está en la tienda, está en otro almacén. Te confirmamos en menos de 1 hora (de 9:00 a 17:00) antes de cobrar; casi siempre llega el mismo día y como máximo en 24 h.'; // 3.14.63 (maratón 24-oct)
+	public const NOTICE = 'Encargo 24 h: Lo encargamos para ti. Te confirmamos en menos de 1 hora (9:00–17:00), antes de cobrar, y lo tienes en 24 h.'; // 3.14.63 (maratón 24-oct)
 	/** 3.13.72: en la Tienda, primero lo que hay en la tienda (menu_order 0) y después lo bajo pedido. */
 	public const MENU_ORDER = 10;
 

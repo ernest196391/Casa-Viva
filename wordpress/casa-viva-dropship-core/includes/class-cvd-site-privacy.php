@@ -75,6 +75,7 @@ final class CVD_Site_Privacy {
 	 * el nombre. Si queda corto, se completa con cómo se compra.
 	 */
 	public static function product_text( WC_Product $p ): string {
+		if ( class_exists( 'CVD_SEO_Auto' ) ) { $tpl = CVD_SEO_Auto::render( $p, '_cvd_seo_meta_desc' ); if ( '' !== $tpl ) { return $tpl; } } // 3.14.191: plantilla con precio del día
 		$own = trim( (string) $p->get_meta( '_cvd_meta_description' ) );
 		if ( '' !== $own ) { return $own; }
 		$short = self::plain( $p->get_short_description() );
@@ -83,7 +84,7 @@ final class CVD_Site_Privacy {
 		elseif ( mb_strlen( $text ) < 40 && false === mb_stripos( $text, $p->get_name() ) ) { $text = $p->get_name() . '. ' . $text; }
 		if ( mb_strlen( $text ) <= 100 ) {
 			$market = class_exists( 'CVD_Market_Bridge' ) && CVD_Market_Bridge::is_market_sku( (string) $p->get_sku() );
-			$text = preg_replace( '/[\s.…]+$/u', '', $text ) . '. ' . ( $market ? 'Encargo 24 h en Casa Viva: confirmamos en menos de 1 hora y casi siempre llega el mismo día. Entrega en La Habana.' : 'En Casa Viva, La Habana: entrega a domicilio o recogida en Nuevo Vedado.' );
+			$text = preg_replace( '/[\s.…]+$/u', '', $text ) . '. ' . ( $market ? 'Encargo 24 h en Casa Viva: lo pedimos para ti, te confirmamos en menos de 1 hora y lo tienes en 24 h. Entrega en La Habana.' : 'En Casa Viva, La Habana: entrega a domicilio o recogida en Nuevo Vedado.' );
 		}
 		return $text;
 	}
@@ -112,12 +113,16 @@ final class CVD_Site_Privacy {
 		$product = wc_get_product( get_queried_object_id() );
 		if ( ! $product ) { return; }
 		$image = wp_get_attachment_image_url( $product->get_image_id(), 'large' );
-		$description = wp_html_excerpt( self::product_text( $product ), 200, '…' );
+		$og_desc = class_exists( 'CVD_SEO_Auto' ) ? CVD_SEO_Auto::render( $product, '_cvd_og_desc' ) : ''; // 3.14.191
+		$description = '' !== $og_desc ? $og_desc : wp_html_excerpt( self::product_text( $product ), 200, '…' );
+		$og_title = trim( (string) $product->get_meta( '_cvd_og_title' ) );
 		echo '<meta property="og:type" content="product">' . "\n";
-		echo '<meta property="og:title" content="' . esc_attr( $product->get_name() ) . '">' . "\n";
+		echo '<meta property="og:title" content="' . esc_attr( '' !== $og_title ? $og_title : $product->get_name() ) . '">' . "\n";
 		echo '<meta property="og:url" content="' . esc_url( get_permalink( $product->get_id() ) ) . '">' . "\n";
 		if ( $description ) { echo '<meta property="og:description" content="' . esc_attr( $description ) . '">' . "\n"; }
-		if ( $image ) { echo '<meta property="og:image" content="' . esc_url( $image ) . '">' . "\n"; }
+		if ( $image ) { echo '<meta property="og:image" content="' . esc_url( $image ) . '">' . "\n"; $alt = (string) get_post_meta( $product->get_image_id(), '_wp_attachment_image_alt', true ); if ( '' !== $alt ) { echo '<meta property="og:image:alt" content="' . esc_attr( $alt ) . '">' . "\n"; } }
+		$amount = (float) ( $product->is_type( 'variable' ) ? $product->get_variation_price( 'min' ) : $product->get_price() ); // 3.14.191: precio en la vista previa
+		if ( $amount > 0 ) { echo '<meta property="product:price:amount" content="' . esc_attr( wc_format_decimal( $amount, 2 ) ) . '">' . "\n" . '<meta property="product:price:currency" content="USD">' . "\n"; }
 		echo '<meta name="twitter:card" content="summary_large_image">' . "\n";
 	}
 

@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * y solo se rehace si cambia un producto o una foto.
  */
 final class CVD_Gestora_Fotos {
-	private const CACHE = 'cvd_fotos_catalog_v3'; // 3.14.63: + 'market' (bajo pedido); 3.14.74: + diseño de cada foto ('v', 'a')
+	private const CACHE = 'cvd_fotos_catalog_v4'; // 3.14.63: + 'market' (bajo pedido); 3.14.74: + diseño de cada foto ('v', 'a')
 	private const DIR = 'cvd-fotos';
 	private const MAX_IMAGES = 6;
 
@@ -86,6 +86,7 @@ final class CVD_Gestora_Fotos {
 				'cats'  => $terms,
 				'qty'   => null === $qty ? null : (int) $qty,
 				'market' => class_exists( 'CVD_Datos_A_Mano' ) && CVD_Datos_A_Mano::is_bajo_pedido( $product ), // 3.14.63
+				'new'   => $product->get_date_created() && $product->get_date_created()->getTimestamp() > time() - 14 * DAY_IN_SECONDS, // 12-dic: «nuevos» primero en Encargo 24 h
 				'line'  => self::selling_line( $product ),
 				'imgs'  => array_map( static fn( int $id ): array => self::image_entry( $id, $designs[ $id ] ?? array() ), $images ),
 				'sig'   => $product->get_date_modified() ? $product->get_date_modified()->getTimestamp() : 0,
@@ -177,10 +178,11 @@ final class CVD_Gestora_Fotos {
 			if ( null !== $earn && $earn > 0 ) { $stock .= ' · ' . CVD_Gestora_Stock::earn_label( $earn ); }
 			// Manual de marca: 1.ª línea con sensación, 2.ª con datos, 3.ª con cómo comprar; un emoji como mucho.
 			$text = '*' . $item['name'] . '*' . ( $item['line'] ? "\n" . $item['line'] : '' ) . "\n" . $usd . ( $cup ? ' · ' . $cup : '' )
-				. ( $market ? "\n📦 *" . CVD_Datos_A_Mano::BAJO_PEDIDO . '* (lo pedimos al proveedor al reservarlo)' : '' ) // 3.14.63
+				. ( $market ? "\n📦 *" . CVD_Datos_A_Mano::BAJO_PEDIDO . ':* lo pedimos para ti y lo tienes en 24 h.' : '' ) // 3.14.63
 				. "\nPídelo aquí y te lo llevamos 🛵 " . $link;
+			if ( class_exists( 'CVD_SEO_Auto' ) ) { $own = CVD_SEO_Auto::render( $product, '_cvd_texto_whatsapp', $price, $link ); if ( '' !== $own ) { $text = $own; } } // 3.14.191: texto del bot de SEO con SU precio y SU enlace
 			$out[] = array(
-				'id' => $item['id'], 'n' => $item['name'], 'c' => $item['cats'], 'p' => $usd, 'cup' => $cup, 's' => $stock,
+				'id' => $item['id'], 'n' => $item['name'], 'c' => $item['cats'], 'p' => $usd, 'cup' => $cup, 's' => $stock, 'm' => $market ? 1 : 0, 'nw' => ! empty( $item['new'] ) ? 1 : 0,
 				// 3.14.74: cada foto = [foto, JPG] o, si es de un diseño, [foto, JPG, «Verde», atributos para el enlace].
 				't' => $text, 'i' => array_map( static fn( array $img ): array => self::image_row( $img, $item['name'] ), $item['imgs'] ),
 			);
@@ -223,10 +225,11 @@ final class CVD_Gestora_Fotos {
 		ob_start();
 		?>
 		<section class="cvga-view cvgf" data-view="fotos" id="cvga-fotos" data-cvgf>
-			<div class="cvga-head"><h1>Fotos para publicar</h1><p>Todo lo que hay en existencia, con tu precio y tu enlace. Descarga la foto, copia el texto y publícalo.</p></div>
+			<div class="cvga-head"><h1>Fotos para publicar</h1><p>Lo que hay en la tienda y lo que pedimos por encargo (📦 Encargo 24 h), con tu precio y tu enlace. Toca <b>Compartir</b> y listo.</p></div>
 			<div class="cvga-card cvgf-bar">
 				<label class="cvgf-search" for="cvgf-q"><svg class="cvga-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="cvgf-q" type="search" placeholder="Buscar: mochila, cortina, faja…" autocomplete="off" enterkeyhint="search" data-cvgf-q aria-label="Buscar producto"></label>
-				<small class="cvga-note" data-cvgf-count><?php echo esc_html( $total . ' productos en existencia' ); ?></small>
+				<small class="cvga-note" data-cvgf-count><?php echo esc_html( $total . ' productos' ); ?></small>
+				<div class="cvgf-chips" role="group" aria-label="Disponibilidad" data-cvgf-chips><button type="button" class="cvgf-chip is-on" data-av="">Todo</button><button type="button" class="cvgf-chip" data-av="tienda">🏪 En tienda</button><button type="button" class="cvgf-chip" data-av="pedido">📦 Encargo 24 h</button></div>
 			</div>
 			<div class="cvgf-results" data-cvgf-results hidden></div>
 			<div class="cvgf-cats" data-cvgf-cats>
