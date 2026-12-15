@@ -432,3 +432,8 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f scripts/ops/sql/opencode-result-receipts.fixture.sql
           psql -X -v ON_ERROR_STOP=1 -f scripts/ops/sql/owner-bot-error-review.fixture.sql
+
+      - name: Validar acuse antes del aviso a la gestora
+        run: |
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-bot-bridge.php
+          php artifacts/tests/test-gestora-finished-ack.php

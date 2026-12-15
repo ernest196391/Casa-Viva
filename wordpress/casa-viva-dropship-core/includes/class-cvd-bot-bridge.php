@@ -316,7 +316,9 @@ final class CVD_Bot_Bridge {
 			return 'completed' === $order->get_status() || 'delivered' === sanitize_key( (string) $order->get_meta( '_cvd_operation_status', true ) ) ? 'pickup' : '';
 		}
 		$delivery = class_exists( 'CVD_Delivery' ) ? CVD_Delivery::status( $order ) : sanitize_key( (string) $order->get_meta( '_cvd_delivery_status', true ) );
-		return in_array( $delivery, array( 'delivered', 'cash_returned', 'closed' ), true ) || 'completed' === $order->get_status() ? 'delivery' : '';
+		// WooCommerce puede marcar un pedido como completed antes de que la carrera tenga acuse de entrega.
+		// Para mensajería, solo el estado logístico terminal autoriza el aviso y la comisión.
+		return in_array( $delivery, array( 'delivered', 'cash_returned', 'closed' ), true ) ? 'delivery' : '';
 	}
 
 	private static function finished_at( WC_Order $order, string $kind ): string {
