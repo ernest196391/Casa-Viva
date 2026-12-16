@@ -280,7 +280,7 @@
 	}
 	function claim(id, auto) {
 		var offer = findOffer(id);
-		if (!auto && (state.offline || navigator.onLine === false)) { state.offline = true; showToast('Sin señal. «La cojo» espera a que vuelva.'); render(); return; }
+		if (!auto && (state.offline || navigator.onLine === false)) { state.offline = true; showToast('Sin señal. «Sí» espera a que vuelva.'); render(); return; }
 		if (!auto && state.busy) { return; }
 		if (!auto && state.pending && String(state.pending.id) === String(id)) { return; } // ya apuntado: espera la decisión
 		if (!auto) { stopNotYet(); }
@@ -326,7 +326,7 @@
 				// Se queda en «Libres» con «Sale en unos segundos…» y se reintenta sola (acotado).
 				var w = state.notYet;
 				if (!w || String(w.id) !== String(id)) { stopNotYet(); w = state.notYet = { id: id, offer: kept, since: Date.now(), timer: 0 }; }
-				if (Date.now() - w.since >= NOT_YET_MAX) { stopNotYet(id); showToast('#' + number + ' todavía no salió. Toca «La cojo» en un momento.'); render(); return; }
+				if (Date.now() - w.since >= NOT_YET_MAX) { stopNotYet(id); showToast('#' + number + ' todavía no salió. Toca «Sí» en un momento.'); render(); return; }
 				clearTimeout(w.timer);
 				w.timer = setTimeout(function () { claim(id, true); }, NOT_YET_EVERY);
 				if (!auto) { showToast('#' + number + ' sale en unos segundos.'); }
@@ -348,7 +348,7 @@
 				p.net++; clearTimeout(p.timer); p.timer = setTimeout(function () { claim(id, true); }, 3000); render(); return;
 			}
 			stopPending(id); stopNotYet(id);
-			showToast('Sin señal. «La cojo» necesita conexión.');
+			showToast('Sin señal. «Sí» necesita conexión.');
 			render();
 		});
 	}
@@ -1256,7 +1256,7 @@
 		if (b.code === 'palla_nolink' || b.code === 'palla_token') {
 			return '<main class="cv-ent cv-ent--palla"><div class="cv-ent-cielo"></div><div class="cv-ent-hoja">' + ENT_ICO
 				+ (b.code === 'palla_token' && b.message ? '<p class="cv-ent-msg cv-ent-msg--arriba" role="alert">' + esc(b.message) + '</p>' : '')
-				+ '<label class="cv-ent-tit" for="pl-tel">Tu teléfono</label><div class="cv-ent-tel"><span class="pref">+53</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567" value="' + esc(state.entrarTel || '') + '"></div>'
+				+ '<label class="cv-ent-tit" for="pl-tel">Tu móvil</label><div class="cv-ent-tel"><span class="pref">+53</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567" value="' + esc(state.entrarTel || '') + '"></div>'
 				+ (state.entrarAdmin ? '<p class="cv-ent-msg" role="alert"><b>Pide el código al administrador.</b> ' + esc(state.entrarAdmin) + '</p>' : '')
 				+ (state.entrarPaso === 'codigo' ? '<div class="cv-ent-cod"><label for="pl-cod">Código de 4 números</label><input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></div><button type="button" class="cv-ent-btn" data-act="entrar">Entrar</button><p class="cv-ent-msg">¿No llega? ' + (state.entrarSms ? '<button type="button" class="cv-ent-en" data-act="codigo-sms">Mándamelo por SMS</button> o ' : '') + 'Pídeselo al administrador: te lo da en persona.</p>'
 					: '<button type="button" class="cv-ent-btn" data-act="codigo">Mandarme el código</button>')
@@ -1267,8 +1267,8 @@
 		var paste = NATIVE && (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<label class="pl-field" style="width:100%">Pega tu enlace de Pa\'llá<input id="pl-enlace" type="url" inputmode="url" autocomplete="off" placeholder="https://casaviva.company/palla/#k=…"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="enlace">Entrar</button>' : '';
 		// 3.14.116 (3-nov, Lázaro: «la descargué pero me dice de un enlace»): un toque abre WhatsApp con «Pa'llá» escrito y el bot contesta con el enlace.
 		// 3.14.178 (auditoría 3-dic): entrar con el móvil y un código, sin escribir al bot ni esperar un enlace.
-		var login = (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<p>Escribe tu teléfono y te mandamos un código de 4 números.</p>'
-			+ '<label class="pl-field" style="width:100%">Tu teléfono<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx" value="' + esc(state.entrarTel || '') + '"></label>'
+		var login = (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<p>Escribe tu móvil y te mandamos un código de 4 números.</p>'
+			+ '<label class="pl-field" style="width:100%">Tu móvil<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx" value="' + esc(state.entrarTel || '') + '"></label>'
 			+ (state.entrarAdmin ? '<p class="pl-muted" role="alert"><b>Pide el código al administrador.</b> ' + esc(state.entrarAdmin) + '</p>' : '')
 			+ (state.entrarPaso === 'codigo' ? '<label class="pl-field" style="width:100%">Código<input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="entrar">Entrar</button><p class="pl-muted">¿No llega? ' + (state.entrarSms ? '<button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-sms">Mándamelo por SMS</button> o ' : '') + 'Pídeselo al administrador: te lo da en persona.</p>'
 				: '<button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="codigo">Mandarme el código</button>') : '';
@@ -1405,7 +1405,7 @@
 		if (a === 'refresh' || a === 'retry') { state.blocked = null; state.loading = true; render(); start(); return; }
 		if (a === 'codigo' || a === 'codigo-sms') {
 			var tel = ((document.getElementById('pl-tel') || {}).value || '').replace(/\D+/g, '');
-			if (tel.length < 8) { showToast('Escribe tu teléfono: 8 números.'); return; }
+			if (tel.length < 8) { showToast('Escribe tu móvil: 8 números.'); return; }
 			state.entrarTel = tel;
 			entrarPost('entrar/codigo', { telefono: tel, canal: a === 'codigo-sms' ? 'sms' : 'whatsapp' }).then(function (d) {
 				if (!d.ok) { if (d.code === 'admin' || d.code === 'sin_sms') { state.entrarAdmin = d.message; state.entrarPaso = 'codigo'; render(); return; } showToast(d.message || 'No se pudo mandar el código.'); return; }
@@ -1750,7 +1750,7 @@
 			state.token = token;
 			nativeToken(token); // 3.14.69.18: la app de Android se conecta a los avisos con este enlace
 			if (!token) {
-				if (!state.blocked) { state.blocked = { code: 'palla_nolink', message: 'Entra con tu teléfono y un código.' }; }
+				if (!state.blocked) { state.blocked = { code: 'palla_nolink', message: 'Entra con tu móvil y un código.' }; }
 				state.loading = false; render(); return;
 			}
 			return Q.all().then(function (l) { state.queue = l || []; return flush(); }).then(load);

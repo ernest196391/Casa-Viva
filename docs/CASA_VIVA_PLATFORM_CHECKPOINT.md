@@ -1,7 +1,7 @@
 # CURRENT — CV-PALLA-KIT-1612: rediseño de la app del mensajero (2026-12-16)
 
 - Base `respaldo/core-3.14.203-hosting` (d995fe7), Core 3.14.203. Una sola app del mensajero en `/palla/`, manifest «Pa'llá», REV `kit1612`. Chofer y pasajero siguen en el código y se ven solo si `cvd_pv` es `prueba` o `si`. Con `no`, `/palla/mensajero`, `/palla/inicio`, `/palla/chofer`, `/palla/ir` y `/palla/triciclub` redirigen a `/palla/`.
-- Textos en `assets/palla/textos.js` (versión final del Entrenador, 16-dic). Dudas 14 y 15: «Ahora no» y «teléfono». Horario de recogida por defecto «de 10:00 a. m. a 5:00 p. m., todos los días» (`cvd_tarjeta_recogida_horas` y `cvd_palla_horario_dias`). Pase a un compañero: `cvd_palla_pase_min` (5). Efectivo: `cvd_palla_efectivo_hora`. San Miguel del Padrón: `cvd_palla_por_confirmar`.
+- Textos en `assets/palla/textos.js`. Ernesto (16-dic, noche): se dice «móvil» y, en la carrera nueva, los botones son «Sí» y «No» (la misma lógica de coger o no). Horario de recogida por defecto «de 10:00 a. m. a 5:00 p. m., todos los días» (`cvd_tarjeta_recogida_horas` y `cvd_palla_horario_dias`). Pase a un compañero: `cvd_palla_pase_min` (5). Efectivo: `cvd_palla_efectivo_hora`. San Miguel del Padrón: `cvd_palla_por_confirmar`.
 - No desplegado. No se tocó NexoFirma ni secretos. Siguiente: revisión y, si Ernesto aprueba, despliegue con copia previa.
 
 # PREVIOUS — historial de checkpoint
