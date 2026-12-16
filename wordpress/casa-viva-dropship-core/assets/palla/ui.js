@@ -5,33 +5,38 @@
 	function tx(k, vars) { var t = T(); var s = t[k] != null ? t[k] : k; return t.rellenar ? t.rellenar(s, vars) : s; }
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 	var PATH = {
-		atras: '<path d="M15 6L9 12l6 6"/>',
-		bici: '<circle cx="6.5" cy="16.5" r="3.5"/><circle cx="17.5" cy="16.5" r="3.5"/><path d="M6.5 16.5L10 8h4l2 5h4M12 8l-2 8"/>',
-		billetera: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 13h2"/>',
-		lista: '<path d="M8 7h11M8 12h11M8 17h11"/><path d="M4 7h.01M4 12h.01M4 17h.01"/>',
-		ayuda: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7V14"/><path d="M12 17h.01"/>',
-		pin: '<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2"/>',
+		atras: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+		bici: '<circle cx="6" cy="17" r="3"/><circle cx="17" cy="17" r="3"/><path d="M6 17l4-7h3l2 3h3M11 10l1 4M9 7h3"/>',
+		billetera: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16" cy="14" r="1"/>',
+		lista: '<path d="M7 3h10v18H7z"/><path d="M10 8h4M10 12h4M10 16h3"/>',
+		ayuda: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.2 2.4c-.6.3-.7.8-.7 1.4V14"/><path d="M12 17h.01"/>',
+		pin: '<path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z"/><circle cx="12" cy="11" r="1.6"/>',
 		caja: '<path d="M3 8l9-4 9 4-9 4-9-4z"/><path d="M3 8v8l9 4 9-4V8M12 12v8"/>',
-		billete: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
-		reloj: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
-		pedido: '<path d="M7 4h10v16H7z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
-		navegar: '<path d="M12 3l8 18-8-4-8 4 8-18z"/>',
-		campana: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16"/><path d="M10 18a2 2 0 0 0 4 0"/>',
-		gente: '<circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5S14 16 14.5 19M14 14.5c1.6-.3 3.2.2 4.2 1.5.6 1 .9 2 .9 3"/>',
-		monedas: '<ellipse cx="9" cy="8" rx="5" ry="2.5"/><path d="M4 8v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V8"/><ellipse cx="15" cy="12" rx="5" ry="2.5"/><path d="M10 12.2c.5 1.2 2.5 2.3 5 2.3s4.5-1 5-2.3V16c0 1.4-2.2 2.5-5 2.5s-5-1.1-5-2.5v-3.8"/>',
-		play: '<circle cx="12" cy="12" r="9"/><path d="M10 9l6 3-6 3V9z"/>',
-		power: '<path d="M12 3v8"/><path d="M7 6.5A7 7 0 1 0 17 6.5"/>',
-		chat: '<path d="M5 6h14v9H8l-3 3V6z"/>',
-		lupa: '<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>',
+		billete: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.2"/>',
+		reloj: '<circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/>',
+		pedido: '<path d="M7 3h10v18H7z"/><path d="M10 8h4M10 12h4M10 16h3"/>',
+		navegar: '<path d="M4 12l16-7-7 16-2-7-7-2z"/>',
+		campana: '<path d="M6 9a6 6 0 0 1 12 0c0 7 2 7 2 7H4s2 0 2-7"/><path d="M10 18a2 2 0 0 0 4 0"/>',
+		gente: '<circle cx="9" cy="8" r="2.4"/><circle cx="16" cy="9" r="2"/><path d="M4.5 19c.4-2.6 2.2-4 4.5-4s4.1 1.4 4.5 4M14 15.2c1.3-.4 2.6 0 3.5 1.2.5.8.7 1.6.7 2.6"/>',
+		monedas: '<ellipse cx="9" cy="7" rx="4.5" ry="2"/><path d="M4.5 7v3.5c0 1.1 2 2 4.5 2s4.5-.9 4.5-2V7"/><ellipse cx="15" cy="12" rx="4.5" ry="2"/><path d="M10.5 12.4c.4 1 2.2 1.8 4.5 1.8s4.1-.8 4.5-1.8V16c0 1.1-2 2-4.5 2s-4.5-.9-4.5-2v-3.6"/>',
+		play: '<circle cx="12" cy="12" r="8"/><path d="M10.5 9.5l5 2.5-5 2.5z"/>',
+		power: '<path d="M12 3v7"/><path d="M7.2 6.2a7 7 0 1 0 9.6 0"/>',
+		chat: '<path d="M5 6h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H9l-4 3V7a1 1 0 0 1 1-1z"/>',
+		lupa: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2"/>',
 		x: '<path d="M7 7l10 10M17 7L7 17"/>',
-		check: '<path d="M5 12l5 5L19 7"/>',
-		wifi: '<path d="M4 9a12 12 0 0 1 16 0M7 13a7 7 0 0 1 10 0"/><path d="M10.5 16.5a2.5 2.5 0 0 1 3 0"/><path d="M4 4l16 16"/>',
+		check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
+		wifi: '<path d="M2 9a14 14 0 0 1 20 0"/><path d="M6 13a8 8 0 0 1 12 0"/><path d="M10 17a3 3 0 0 1 4 0"/><path d="M3 3l18 18"/>',
 		flecha: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-		borrar: '<path d="M8 7h11v10H8L4 12l4-5z"/><path d="M11 10l5 5M16 10l-5 5"/>',
-		punto: ''
+		borrar: '<path d="M9 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5-6 5-6z"/><path d="M12 10l4 4M16 10l-4 4"/>',
+		aviso: '<path d="M12 4l8 15H4L12 4z"/><path d="M12 10v4M12 16.5h.01"/>',
+		mano: '<path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11"/><path d="M11 10V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 10.5V7.5a1.5 1.5 0 0 1 3 0V14c0 3-2 5-5 5h-1c-2.5 0-4-1.2-5-3l-2-3.2a1.4 1.4 0 0 1 2.2-1.6L8 13"/>',
+		persona: '<circle cx="12" cy="8" r="3"/><path d="M6 19c.8-3 3-4.5 6-4.5s5.2 1.5 6 4.5"/>',
+		telefono: '<path d="M8 3h3l1 4-2 1a12 12 0 0 0 6 6l1-2 4 1v3a2 2 0 0 1-2 2A16 16 0 0 1 6 5a2 2 0 0 1 2-2z"/>',
+		pasar: '<circle cx="8" cy="8" r="2.3"/><path d="M4.5 18c.5-2.4 1.8-3.6 3.5-3.6S11 15.6 11.5 18"/><path d="M14 8h6M17 5l3 3-3 3"/>'
 	};
 	function ico(n) { return '<svg class="cvx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (PATH[n] || '') + '</svg>'; }
 	var MARCA = '<svg viewBox="0 0 1000 1000" aria-hidden="true"><rect width="1000" height="1000" rx="220" fill="#FFC21A"/><path fill="#1A1714" fill-rule="evenodd" d="M600 240A160 160 0 0 1 760 400A160 160 0 0 1 600 560L390 560L390 732A28 28 0 0 1 362 760L268 760A28 28 0 0 1 240 732L240 268A28 28 0 0 1 268 240Z M615.67 386.42A14 14 0 0 1 615.67 413.58L407.4 465.65A14 14 0 0 1 390 452.07L390 347.93A14 14 0 0 1 407.4 334.35Z"/></svg>';
+	var MAPA = '<svg class="cvx-mapa-dibujo" viewBox="0 0 342 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="342" height="240" fill="#e6dfd3"/><path fill="#b9ced8" d="M0 0h342v72H0z"/><path fill="#e7e0d4" d="M0 58c36 16 78-10 128 4s86 22 128-2 86 10 86 10v170H0z"/><g fill="none" stroke="#d3cbbd" stroke-width="2.4"><path d="M0 96h342M0 124h342M0 152h342M0 180h342M0 208h342M36 70v170M84 70v170M132 70v170M180 70v170M228 70v170M276 70v170M324 70v170"/></g><rect x="196" y="132" width="46" height="32" rx="3" fill="#d7e0d0"/><path d="M40 48c30 8 50 2 80 12" fill="none" stroke="#c5d6df" stroke-width="7"/></svg>';
 	function marca() { return '<span class="cvx-marca">' + MARCA + '</span>'; }
 	function insignia() { return '<span class="cvx-insignia">' + MARCA + '</span>'; }
 
@@ -129,10 +134,15 @@
 		return !mny.transfer;
 	}
 
+	function cargaBase() {
+		var link = document.querySelector('link[href*="palla/redesign.css"], link[href*="palla/tokens.css"], link[href*="redesign.css"]');
+		return link ? link.href.replace(/[^/]*(\?.*)?$/, 'carga/') : '';
+	}
 	function pantallaCarga() {
+		var b = cargaBase();
+		var img = function (c, f) { return b ? '<img class="cv-luz-' + c + '" src="' + b + f + '" alt="" draggable="false">' : ''; };
 		return '<main class="cvx-carga" role="status" aria-label="' + esc(tx('marca')) + '"><div class="cv-luz"><div class="cv-luz-esc">'
-			+ '<div class="cv-luz-halo" style="position:absolute;inset:18%;border-radius:50%;background:radial-gradient(circle,#FFD863 0%,rgba(255,216,99,0) 70%);opacity:.65"></div>'
-			+ '<div style="position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:120px;height:120px">' + MARCA.replace('width="1000"', '') + '</div>'
+			+ img('fondo', 'fondo.webp') + img('halo', 'halo.webp') + img('icono', 'icono.webp')
 			+ '<p class="cvx-luz-nombre">' + esc(tx('marca')) + '</p></div></div></main>';
 	}
 	function pantallaEntrar(m) {
@@ -140,7 +150,7 @@
 			+ '<label class="cvx-h" for="pl-tel" style="font:500 22px/28px var(--cv-fuente);color:var(--cv-gris)">' + esc(tx('tuMovil')) + '</label>'
 			+ '<div class="cvx-tel"><span>' + esc(tx('prefijo')) + '</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567" value="' + esc(m.entrarTel || '') + '" aria-label="' + esc(tx('tuMovil')) + '"></div>'
 			+ btn(tx('mandarmeCodigo'), 'codigo')
-			+ '<p><a class="cvx-enlace" data-act="pedir-enlace" href="' + esc(m.enlaceTienda || '#') + '">' + esc(tx('pideEnlace')) + '</a></p>'
+			+ '<p class="cvx-pie-link"><a data-act="pedir-enlace" href="' + esc(m.enlaceTienda || '#') + '">' + esc(tx('pideEnlace')) + '</a></p>'
 			+ '</section></main>';
 	}
 	function pantallaCodigo(m) {
@@ -163,20 +173,20 @@
 			+ '<div class="cvx-puntos" aria-hidden="true">' + puntos + '</div>'
 			+ '<input id="pl-cod" class="cvx-sr" inputmode="none" autocomplete="one-time-code" value="' + esc(digs) + '" aria-label="' + esc(tx('escribeCodigo')) + '">'
 			+ (mal ? '<p class="cvx-err" role="alert">' + esc(tx('codigoMal')) + '</p>' : '')
-			+ '<p class="cvx-sub" style="text-align:center;margin-top:12px">' + esc(tx('noTeLlega')) + ' <button type="button" class="cvx-enlace" data-act="codigo-sms" style="border:0;background:none;padding:0">' + esc(tx('mandameloSms')) + '</button></p>'
-			+ '<p class="cvx-sub" style="text-align:center">' + esc(tx('pideloEnTienda')) + '</p></main>'
-			+ acciones(btn(tx('entrar'), 'entrar', { disabled: digs.length !== 4 }))
+			+ '<p class="cvx-sub" style="margin-top:20px">' + esc(tx('noTeLlega')) + ' <button type="button" class="cvx-enlace" data-act="codigo-sms">' + esc(tx('mandameloSms')) + '</button></p>'
+			+ '<p class="cvx-sub">' + esc(tx('pideloEnTienda')) + '</p></main>'
+			+ acciones(btn(tx('entrar'), 'entrar'))
 			+ '<div class="cvx-teclas">' + keys + '</div></div>';
 	}
 	function pantallaPermisos(m) {
-		var fila = function (k, label, on) {
-			return '<div class="cvx-linea"><span>' + esc(label) + '</span><button type="button" class="cvx-switch" data-act="permiso" data-k="' + k + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label) + '"><i></i></button></div>';
+		var fila = function (k, ic, label, on) {
+			return '<div class="cvx-linea"><span class="cvx-linea__izq">' + ico(ic) + esc(label) + '</span><button type="button" class="cvx-switch" data-act="permiso" data-k="' + k + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label) + '"><i></i></button></div>';
 		};
 		var p = m.permisos || {};
-		return shell(m, top('') + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('preparaTelefono')) + '</h1>'
-			+ fila('sonido', tx('sonido'), p.sonido !== false)
-			+ fila('ubicacion', tx('ubicacion'), p.ubicacion !== false)
-			+ fila('despierto', tx('noSeDuerma'), p.despierto !== false)
+		return shell(m, top(atras('')) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('preparaTelefono')) + '</h1>'
+			+ fila('sonido', 'campana', tx('sonido'), p.sonido !== false)
+			+ fila('ubicacion', 'pin', tx('ubicacion'), p.ubicacion !== false)
+			+ fila('despierto', 'reloj', tx('noSeDuerma'), p.despierto !== false)
 			+ '</main>', acciones(btn(tx('seguir'), 'permisos-seguir') + textBtn(tx('ahoraNo'), 'permisos-no')));
 	}
 	function pantallaInicio(m) {
@@ -185,10 +195,10 @@
 		var n = (m.carreras && m.carreras.length) || 0;
 		var curso = n === 1 ? tx('carreraEnCurso', { n: 1 }) : (n > 1 ? tx('carrerasEnCurso', { n: n }) : '');
 		return shell(m, top('') + '<main class="cvx-main">'
-			+ '<div class="cvx-linea"><span style="display:flex;align-items:center;gap:8px"><i style="width:10px;height:10px;border-radius:50%;background:' + (disp.on ? 'var(--cv-amarillo)' : 'var(--cv-separador)') + '"></i><b>' + esc(disp.on ? tx('disponible') : tx('desconectado')) + '</b></span>'
+			+ '<div class="cvx-linea"><span class="cvx-disp"><i class="cvx-punto-mini' + (disp.on ? ' is-on' : '') + '"></i>' + esc(disp.on ? tx('disponible') : tx('desconectado')) + '</span>'
 			+ '<button type="button" class="cvx-switch" data-act="' + (disp.on ? 'disp-off' : 'disp-on') + '" role="switch" aria-pressed="' + (disp.on ? 'true' : 'false') + '" aria-label="' + esc(tx('disponible')) + '"><i></i></button></div>'
 			+ '<div class="cvx-linea"><span class="cvx-label">' + esc(tx('hoy')) + '</span><b>' + esc(ganado) + ' ' + esc(tx('cup')) + '</b></div>'
-			+ '<div class="cvx-mapa"><div data-mapa-inicio></div><span class="cvx-punto" aria-hidden="true"></span></div>'
+			+ '<div class="cvx-mapa">' + MAPA + '<div data-mapa-inicio></div><span class="cvx-punto" aria-hidden="true"></span></div>'
 			+ (curso ? '<a class="cvx-row" href="#lista"><span class="cvx-row__txt">' + esc(curso) + '</span><span>›</span></a>' : '')
 			+ '<p class="cvx-sub" style="display:flex;gap:8px;align-items:flex-start;margin-top:16px">' + ico('campana') + '<span>' + esc(tx('avisoSonido')) + '</span></p>'
 			+ '</main>', '', 'carreras');
@@ -201,28 +211,34 @@
 			+ '<h1 class="cvx-h">' + esc(tx('carreraNueva')) + '</h1>'
 			+ '<p class="cvx-cifra">' + esc(feeDe(o) || '') + '</p>'
 			+ '<p class="cvx-label">' + esc(tx('tuMensajeria')) + '</p>'
-			+ '<div class="cvx-ruta"><div class="cvx-ruta__marcas"><i></i><b></b>' + ico('pin') + '</div><div><p class="cvx-row" style="border:0;min-height:36px">' + esc(o.from || 'Casa Viva') + '</p><p class="cvx-row" style="border:0">' + esc(o.zone || '') + '</p></div></div>'
+			+ '<div class="cvx-ruta"><div class="cvx-ruta__marcas"><i></i><b></b>' + ico('pin') + '</div><div class="cvx-ruta__txt"><p>' + esc(o.from || 'Casa Viva') + '</p><p>' + esc(o.zone || '') + '</p></div></div>'
 			+ '<div class="cvx-row">' + ico('caja') + '<span class="cvx-row__txt">' + esc(articulos(o.items, o.when)) + '</span></div>'
 			+ '<div class="cvx-row">' + ico('billete') + '<span class="cvx-row__txt">' + esc(tx('paraLaTiendaLinea', { monto: o.collect || '' })) + '</span></div>'
 			+ '</main>', acciones(btn(tx('laCojo'), 'cojo', { id: o.id, disabled: off || !!m.busy }) + textBtn(tx('rechazar'), 'rechazar', { id: o.id })));
 	}
+	function rutaCorta(desde, hasta) {
+		return '<div class="cvx-ruta"><div class="cvx-ruta__marcas"><i></i><b></b>' + ico('pin') + '</div><div class="cvx-ruta__txt"><p>' + esc(desde || '') + '</p><p>' + esc(hasta || '') + '</p></div></div>';
+	}
 	function pantallaAnotado(m) {
 		var o = (m.pending && m.pending.offer) || (m.offers && m.offers[0]) || {};
-		return shell(m, top('') + '<main class="cvx-main cvx-centro">'
-			+ '<div class="cvx-check" aria-hidden="true">' + ico('check') + '</div>'
-			+ '<h1 class="cvx-h">' + esc(tx('anotado')) + '</h1>'
-			+ '<p class="cvx-sub">' + esc(tx('anotadoDetalle')) + '</p>'
-			+ '<p class="cvx-label" style="margin-top:24px">' + esc(feeDe(o)) + ' · ' + esc(o.zone || '') + '</p>'
+		return shell(m, top('') + '<main class="cvx-main">'
+			+ '<h1 class="cvx-h cvx-h--ico"><span class="cvx-circulo">' + ico('check') + '</span>' + esc(tx('anotado')) + '</h1>'
+			+ '<p class="cvx-sub cvx-sub--ancho">' + esc(tx('anotadoDetalle')) + '</p>'
+			+ '<p class="cvx-cifra">' + esc(feeDe(o)) + '</p>'
+			+ rutaCorta(o.from || 'Casa Viva', o.zone || '')
 			+ '</main>');
 	}
 	function pantallaResultado(m) {
 		var f = m.fase || {};
 		var tuya = f.tipo === 'tuya';
-		return shell(m, top('') + '<main class="cvx-main cvx-centro">'
-			+ '<div class="cvx-check" aria-hidden="true">' + ico(tuya ? 'check' : 'gente') + '</div>'
+		var marcaRes = tuya
+			? '<div class="cvx-bola">' + ico('check') + '</div>'
+			: '<div class="cvx-circulo cvx-circulo--lg">' + ico('persona') + '</div>';
+		return shell(m, top('') + '<main class="cvx-main">'
+			+ marcaRes
 			+ '<h1 class="cvx-h">' + esc(tuya ? tx('esTuya') : tx('laCogioOtro')) + '</h1>'
 			+ '<p class="cvx-sub">' + esc(tuya ? ((f.fee || '') + (f.zona ? ' · ' + f.zona : '')) : tx('quedasReserva')) + '</p>'
-			+ (tuya ? '' : '<p class="cvx-sub">' + esc(tx('volviendo')) + '</p>')
+			+ (tuya ? '' : '<div class="cvx-barra10 cvx-barra10--vuelta"><i style="width:42%"></i></div><p class="cvx-sub">' + esc(tx('volviendo')) + '</p>')
 			+ '</main>', tuya ? acciones(btn(tx('irARecoger'), 'ir-recoger', { id: f.id })) : '');
 	}
 	function pantallaRecoger(m) {
@@ -240,16 +256,22 @@
 		var c = m.carrera || {};
 		var cu = c.customer || {};
 		var mny = c.money || {};
-		var items = (c.items || []).map(function (it) { return '<div class="cvx-row"><span class="cvx-row__txt">' + esc(it) + '</span></div>'; }).join('');
+		var items = (function (list) {
+			if (!list || !list.length) { return ''; }
+			var same = list.every(function (x) { return x === list[0]; });
+			var texto = same && list.length > 1 ? (list.length + ' × ' + list[0]) : '';
+			if (texto) { return '<div class="cvx-row">' + ico('caja') + '<span class="cvx-row__txt">' + esc(texto) + '</span></div>'; }
+			return list.map(function (it) { return '<div class="cvx-row">' + ico('caja') + '<span class="cvx-row__txt">' + esc(it) + '</span></div>'; }).join('');
+		})(c.items || []);
 		var tel = cu.phone ? ('tel:+' + String(cu.phone).replace(/\D/g, '')) : '';
 		return shell(m, top(atras('#carrera/' + c.id))
 			+ '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('pedido', { pedido: c.number || '' })) + '</h1>'
-			+ '<p style="font:var(--cv-fila);margin:8px 0 0">' + esc(cu.name || '') + '</p>'
-			+ '<p class="cvx-sub">' + esc([cu.address, cu.zone].filter(Boolean).join(' · ')) + '</p>'
+			+ '<div class="cvx-row">' + ico('persona') + '<span class="cvx-row__txt">' + esc(cu.name || '') + '</span></div>'
+			+ '<div class="cvx-row">' + ico('pin') + '<span class="cvx-row__txt">' + esc([cu.address, cu.zone].filter(Boolean).join(', ')) + '</span></div>'
 			+ items
 			+ '<div class="cvx-linea"><span>' + esc(tx('paraLaTienda')) + '</span><b>' + esc(tiendaMonto(mny)) + '</b></div>'
 			+ '<div class="cvx-linea"><span>' + esc(tx('tuMensajeria')) + '</span><b>' + esc(mny.feeText || '') + '</b></div>'
-			+ '</main>', acciones(btn(tx('llamar'), '', { href: tel || '#', icono: 'campana' }) + '<a class="cvx-enlace" href="' + esc(m.llegar || '#') + '">' + esc(tx('comoLlegar')) + '</a>'));
+			+ '</main>', acciones(btn(tx('llamar'), '', { href: tel || '#', icono: 'telefono' }) + '<a class="cvx-pie-link" href="' + esc(m.llegar || '#') + '">' + esc(tx('comoLlegar')) + '</a>'));
 	}
 	function pantallaEntregar(m) {
 		var c = m.carrera || {};
@@ -281,7 +303,7 @@
 			+ '<div class="cvx-linea"><span>' + esc(tx('paraLaTienda')) + '</span><b>' + esc(tiendaMonto(mny)) + '</b></div>'
 			+ '<div class="cvx-linea"><span>' + esc(tx('tuMensajeria')) + '</span><b>' + esc(mny.feeText || '') + '</b></div>'
 			+ '<p class="cvx-label" style="margin-top:24px">' + esc(tx('comoPago')) + '</p>'
-			+ '<div class="cvx-seg" role="radiogroup" aria-label="' + esc(tx('comoPago')) + '">'
+			+ '<div class="cvx-seg cvx-seg--mini" role="radiogroup" aria-label="' + esc(tx('comoPago')) + '">'
 			+ '<button type="button" data-act="cobrar-metodo" data-v="efectivo" aria-selected="' + (como !== 'transferencia') + '">' + esc(tx('efectivo')) + '</button>'
 			+ '<button type="button" data-act="cobrar-metodo" data-v="transferencia" aria-selected="' + (como === 'transferencia') + '">' + esc(tx('transferencia')) + '</button>'
 			+ '</div></main>';
@@ -295,10 +317,10 @@
 		var hora = (m.C && m.C.efectivoHora) || '';
 		var extra = '';
 		if (efectivo && hora) {
-			extra = '<p class="cvx-sub">' + esc(tx('llevaEfectivo')) + '</p><p class="cvx-sub">' + esc(tx('hastaLas', { hora: hora })) + '</p>';
+			extra = '<p>' + esc(tx('llevaEfectivo')) + '</p><p class="cvx-sub cvx-hora-limite">' + ico('reloj') + esc(tx('hastaLas', { hora: hora })) + '</p>';
 		}
-		return shell(m, top('') + '<main class="cvx-main cvx-centro">'
-			+ '<div class="cvx-check" aria-hidden="true">' + ico('check') + '</div>'
+		return shell(m, top('') + '<main class="cvx-main">'
+			+ '<div class="cvx-bola">' + ico('check') + '</div>'
 			+ '<h1 class="cvx-h">' + esc(tx('entregado')) + '</h1>'
 			+ '<p>' + esc(tx('graciasGanaste', { monto: fee })) + '</p>' + extra + '</main>',
 			acciones(btn(tx('seguir'), 'hecho-seguir')));
@@ -306,12 +328,12 @@
 	function pantallaAlgo(m) {
 		var c = m.carrera || {};
 		var fila = function (ic, label, act) {
-			return '<button type="button" class="cvx-row" data-act="' + act + '" data-id="' + esc(c.id) + '">' + ico(ic) + '<span class="cvx-row__txt">' + esc(label) + '</span></button>';
+			return '<button type="button" class="cvx-row" data-act="' + act + '" data-id="' + esc(c.id) + '">' + ico(ic) + '<span class="cvx-row__txt">' + esc(label) + '</span><span class="cvx-chev" aria-hidden="true">›</span></button>';
 		};
 		return shell(m, top(atras('#carrera/' + c.id)) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('quePasa')) + '</h1>'
-			+ fila('caja', tx('problemaEntrega'), 'algo-problema')
-			+ fila('x', tx('noPuedo'), 'algo-no')
-			+ fila('gente', tx('pasarla'), 'algo-pasar')
+			+ fila('aviso', tx('problemaEntrega'), 'algo-problema')
+			+ fila('mano', tx('noPuedo'), 'algo-no')
+			+ fila('pasar', tx('pasarla'), 'algo-pasar')
 			+ '</main>');
 	}
 	function pantallaProblema(m) {
@@ -331,21 +353,20 @@
 		var c = m.carrera || {};
 		var q = (m.buscaCompa || '').toLowerCase();
 		var list = (m.companeros || []).filter(function (p) { return !q || String(p.name).toLowerCase().indexOf(q) !== -1; });
-		var modo = m.compaTab === 'todos' ? 'todos' : 'recientes';
-		if (modo === 'recientes') {
-			var ids = m.recientes || [];
-			var rec = list.filter(function (p) { return ids.indexOf(String(p.id)) !== -1; });
-			if (rec.length) { list = rec; }
-		}
+		var ids = m.recientes || [];
+		var rec = list.filter(function (p) { return ids.indexOf(String(p.id)) !== -1; });
+		if (!rec.length) { rec = list.slice(0, 3); }
+		var resto = list.filter(function (p) { return rec.indexOf(p) === -1; });
 		var elegido = m.form && m.form.to;
-		var rows = list.map(function (p) {
+		var filaP = function (p) {
 			var on = String(elegido) === String(p.id);
-			return '<button type="button" class="cvx-row" data-act="pasar-a" data-v="' + esc(p.id) + '" aria-pressed="' + on + '"><span class="cvx-row__txt">' + esc(p.name) + '</span>' + (on ? ico('check') : '') + '</button>';
-		}).join('') || '<p class="cvx-sub">' + esc(tx('sinCompaneros')) + '</p>';
+			return '<button type="button" class="cvx-row" data-act="pasar-a" data-v="' + esc(p.id) + '" aria-pressed="' + on + '"><span class="cvx-avatar">' + ico('persona') + '</span><span class="cvx-row__txt">' + esc(p.name) + '</span><span class="cvx-radio' + (on ? ' is-on' : '') + '"></span></button>';
+		};
+		var rows = (rec.length ? '<p class="cvx-label">' + esc(tx('recientes')) + '</p>' + rec.map(filaP).join('') : '')
+			+ (resto.length ? '<p class="cvx-label">' + esc(tx('todos')) + '</p>' + resto.map(filaP).join('') : '');
+		if (!rows) { rows = '<p class="cvx-sub">' + esc(tx('sinCompaneros')) + '</p>'; }
 		return shell(m, top(atras('#algo/' + c.id)) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('aQuien')) + '</h1>'
 			+ '<div class="cvx-buscar"><span aria-hidden="true">' + ico('lupa') + '</span><input id="pl-busca-compa" type="search" placeholder="' + esc(tx('buscarCompanero')) + '" value="' + esc(m.buscaCompa || '') + '" data-act="busca-compa" aria-label="' + esc(tx('buscarCompanero')) + '"></div>'
-			+ '<div class="cvx-seg"><button type="button" data-act="compa-tab" data-v="recientes" aria-selected="' + (modo === 'recientes') + '">' + esc(tx('recientes')) + '</button>'
-			+ '<button type="button" data-act="compa-tab" data-v="todos" aria-selected="' + (modo === 'todos') + '">' + esc(tx('todos')) + '</button></div>'
 			+ rows + (m.form && m.form.err ? '<p class="cvx-err">' + esc(m.form.err) + '</p>' : '') + '</main>',
 			acciones(btn(tx('pasarsela'), 'pasar', { id: c.id, disabled: !elegido })));
 	}
@@ -492,7 +513,7 @@
 			+ fila('play', tx('probarCarrera'), '', 'probar')
 			+ fila('power', tx('desconectarme'), '', 'disp-off')
 			+ '<button type="button" class="cvx-row" data-act="sesion-preguntar">' + ico('power') + '<span class="cvx-row__txt">' + esc(tx('cerrarSesion')) + '</span></button>'
-			+ '</main>', acciones(btn(tx('escribirTienda'), '', { href: m.escribir || '#', icono: 'chat' }) + '<p class="cvx-sub">' + esc(tx('pideEnlace')) + '</p>'), 'ayuda');
+			+ '</main>', acciones(btn(tx('escribirTienda'), '', { href: m.escribir || '#', icono: 'chat' }) + '<p class="cvx-pie-link">' + esc(tx('pideEnlace')) + '</p>'), 'ayuda');
 	}
 	function pantallaZonas(m) {
 		var elegidas = m.zonas || [];
