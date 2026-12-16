@@ -441,3 +441,53 @@ html[data-tema="oscuro"] .pa-vf img{filter:drop-shadow(0 0 1px rgba(255,255,255,
 .pa-total .p-precio{display:inline-flex;align-items:baseline;gap:8px;font-size:44px;line-height:52px;letter-spacing:-.02em}
 .pa-total .p-precio small{margin-left:0;font-size:16px;font-weight:500;letter-spacing:.04em}
 .pa-total .p-mini{margin-bottom:6px}
+/* 3.14.203 (palla-luz-entrar-1512): carga «Luz», elegida por Ernesto el 15-dic. Capas WebP en assets/palla/carga/ (lienzo 390×844).
+   Solo respira el halo amarillo (×1,18 y opacidad .645→1 = ×1,55, 1,5 s); icono y palabra quietos. Movimiento reducido: halo quieto. */
+.cv-luz{position:absolute;inset:0;overflow:hidden;background:#F7F0E1;container-type:size}
+.cv-luz-esc{position:absolute;left:50%;top:50%;width:max(100vw,calc(100vh * 390 / 844));width:max(100cqw,calc(100cqh * 390 / 844));aspect-ratio:390/844;transform:translate(-50%,-50%)}
+.cv-luz img{position:absolute;display:block;max-width:none;pointer-events:none;-webkit-user-drag:none;user-select:none}
+.cv-luz-fondo,.cv-luz-halo{left:0;top:0;width:100%;height:100%}
+.cv-luz-icono{left:30.769%;top:41.114%;width:38.376%;height:17.733%}
+.cv-luz-palabra{left:35.556%;top:62.006%;width:28.889%;height:4.305%}
+.cv-luz-halo{opacity:.645;transform-origin:49.97% 49.98%;will-change:transform,opacity;animation:cv-respirar 1.5s cubic-bezier(.37,0,.63,1) infinite}
+@keyframes cv-respirar{0%,100%{transform:scale(1);opacity:.645}50%{transform:scale(1.18);opacity:1}}
+@media (prefers-reduced-motion:reduce){.cv-luz-halo{animation:none;transform:none;opacity:.645}}
+.pa-carga.pa-carga2{background:#F7F0E1;gap:0}
+#pl-tapa-carga{position:fixed;inset:0;z-index:99999;background:#F6F1E6}
+html:has(.pa-carga2),body:has(.pa-carga2),#marco:has(.pa-carga2){background:#F6F1E6}
+@font-face{font-family:Figtree;src:url("../palla/fonts/Figtree-var-latin.woff2") format("woff2");font-weight:300 900;font-display:swap}
+/* 3.14.203 (palla-luz-entrar-1512): Entrar nueva, elegida por Ernesto (v3 · variante 2, icono insignia sobre la hoja, sin endoso). Figtree. */
+.cv-ent{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;background:#F5EEE2;font-family:Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;color:#1A1714;text-align:center;font-weight:400}
+.cv-ent--chofer{position:absolute;pointer-events:auto}
+.cv-ent [hidden]{display:none!important}
+.cv-ent-cielo{flex:1 0 96px}
+.cv-ent-hoja{position:relative;flex:none;display:flex;flex-direction:column;align-items:stretch;background:#fff;border-radius:44px 44px 0 0;box-shadow:0 -12px 36px rgba(70,48,16,.10),0 -1px 0 rgba(70,48,16,.04);padding:89px 30px calc(85px + env(safe-area-inset-bottom))}
+.cv-ent-ico{position:absolute;left:50%;top:-52px;width:94px;height:94px;margin-left:-47px;border-radius:24px;background:#FFC21A;display:grid;place-items:center;box-shadow:0 0 70px 26px rgba(255,194,26,.20),0 16px 28px rgba(110,74,10,.22)}
+.cv-ent-ico svg{width:94px;height:94px;display:block}
+.cv-ent-tit{display:block;margin:0;font:600 25px/32px Figtree,system-ui,sans-serif;letter-spacing:-.01em;color:#6B5F56}
+.cv-ent-tel{display:flex;align-items:baseline;justify-content:center;gap:26px;margin:27px 20px 0;padding-bottom:12px;border-bottom:1px solid #D2CCC6;transition:border-color .2s}
+.cv-ent-tel:focus-within{border-bottom-color:#1A1714}
+.cv-ent-tel .pref{flex:none;font:400 36px/44px Figtree,system-ui,sans-serif;color:#8A8178;letter-spacing:-.01em}
+.cv-ent-tel input,.cv-ent-cod input,.cv-ent-pega{-webkit-appearance:none;appearance:none;border:0;outline:0;background:transparent;border-radius:0;padding:0;margin:0;color:#1A1714;caret-color:#FFC21A;min-width:0}
+.cv-ent-tel input{width:166px;font:400 36px/44px Figtree,system-ui,sans-serif;letter-spacing:-.01em}
+.cv-ent input::placeholder{color:#1A1714;opacity:.3}
+.cv-ent-cod{margin:22px 20px 0;display:flex;flex-direction:column;align-items:center;gap:6px;padding-bottom:10px;border-bottom:1px solid #D2CCC6}
+.cv-ent-cod:focus-within{border-bottom-color:#1A1714}
+.cv-ent-cod label{font:400 15px/20px Figtree,system-ui,sans-serif;color:#8A8178}
+.cv-ent-cod input{width:100%;text-align:center;font:400 32px/40px Figtree,system-ui,sans-serif;letter-spacing:.35em;text-indent:.35em}
+.cv-ent-btn{display:block;width:100%;height:50px;margin-top:53px;border:0;border-radius:999px;background:#FFC21A;color:#1A1714;font:450 20px/50px Figtree,system-ui,sans-serif;letter-spacing:-.005em;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s,filter .12s}
+.cv-ent-btn:active{transform:scale(.985);filter:brightness(.96)}
+.cv-ent-btn:focus-visible,.cv-ent-link:focus-visible,.cv-ent-mas a:focus-visible{outline:2px solid #0D3B45;outline-offset:3px}
+.cv-ent-cod:not([hidden]) ~ .cv-ent-btn{margin-top:30px}
+.cv-ent-hoja:has(.cv-ent-mas){padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+.cv-ent-link{display:block;margin:28px auto 0;padding:0;border:0;background:none;font:400 17px/22px Figtree,system-ui,sans-serif;color:#776B62;text-decoration:none;cursor:pointer}
+.cv-ent-link + .cv-ent-link{margin-top:14px}
+.cv-ent-msg{margin:16px 0 0;font:400 15px/21px Figtree,system-ui,sans-serif;color:#6B5F56}
+.cv-ent-msg--arriba{margin:0 0 14px}
+.cv-ent-en{padding:0;border:0;background:none;font:inherit;color:#0D3B45;text-decoration:underline;cursor:pointer}
+.cv-ent-mas{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:18px;font:400 14px/20px Figtree,system-ui,sans-serif;color:#8A8178}
+.cv-ent-mas a{color:#8A8178;text-decoration:none}
+.cv-ent-mas summary{cursor:pointer;list-style:none}
+.cv-ent-mas summary::-webkit-details-marker{display:none}
+.cv-ent-pega{width:100%;margin-top:10px;padding:10px 0;border-bottom:1px solid #D2CCC6;font:400 15px/20px Figtree,system-ui,sans-serif;text-align:center}
+.cv-ent-btn--2{margin-top:14px;background:#F6F1E6}

@@ -21,7 +21,7 @@
 
 ## Datos útiles
 - Dirección: Calle Conill A esquina 45 #864, Nuevo Vedado, La Habana, Cuba
-- Dos tipos de disponibilidad: «En tienda» (se recoge o se lleva) y «Encargo 24 h» (se encarga, se confirma en menos de 1 hora de 9:00 a 17:00, antes de cobrar, y llega en 24 h)
+- Dos tipos de disponibilidad: «En tienda» (se recoge o se lleva) y «Encargo 24 h» (se encarga, se confirma en el horario del proveedor, antes de cobrar, y llega en 24 h)
 - Moneda: USD y CUP
 - Los precios y la disponibilidad cambian: consulta siempre la ficha del producto
 

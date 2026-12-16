@@ -21,6 +21,8 @@ defined( 'ABSPATH' ) || exit;
  *   «guardar enlaces permanentes» al subir.
  */
 final class CVD_Palla {
+	/** franja-textos-1512: revisión de los archivos de Pa'llá (suma al ?v= y a la caché del service worker). */
+	const REV = 'f1512b'; // 3.14.201: la versión sube en CVD_VERSION
 	/** 3.14.178: huella SHA-256 (pública) del certificado de la firma nueva de las APK (3-dic-2026). */
 	public const HUELLA_NUEVA = 'CD:DB:B4:0C:52:41:80:3C:55:21:77:9E:9E:6C:53:23:1B:5B:3E:24:61:4C:51:9C:19:82:AC:D2:90:B8:BC:2D';
 	public const OPTION = 'cvd_palla';
@@ -240,7 +242,7 @@ final class CVD_Palla {
 	}
 
 	public static function asset( string $file ): string {
-		return CVD_URL . 'assets/palla/' . $file . '?v=' . rawurlencode( CVD_VERSION );
+		return CVD_URL . 'assets/palla/' . $file . '?v=' . rawurlencode( CVD_VERSION . '.' . self::REV ); // franja-textos-1512: REV sube el ?v= de app.js sin tocar la versión de Core
 	}
 
 	/** 3.14.178: el número del bot/WhatsApp de Casa Viva (8 últimas cifras): a ese móvil el bot no puede escribirse a sí mismo. */
@@ -268,8 +270,14 @@ final class CVD_Palla {
 			'scope'    => home_url( '/palla/' ),
 			'icon192'  => self::asset( 'icon-192.png' ),
 			'version'  => CVD_VERSION,
+			'cargaLuz' => self::carga_luz(), // 3.14.203: carga «Luz» (app.js la usa al recargar y al tapar)
 			'mode'     => self::mode(),
 			'whatsapp' => self::whatsapp(),
+			// franja-defecto-1512 (Ernesto t270u/t271u): botón «elegir hora» en la carrera. APAGADO por defecto: wp option update cvd_palla_boton_franja si
+			// La etiqueta y las franjas son borrador provisional hasta que el Entrenador las redacte y Ernesto las apruebe (opción cvd_palla_franjas = lista de textos).
+			'botonFranja' => 'si' === get_option( 'cvd_palla_boton_franja', 'no' ),
+			'franjaLabel' => (string) get_option( 'cvd_palla_franja_label', 'Elegir hora' ),
+			'franjas'     => array_values( array_filter( array_map( 'strval', (array) get_option( 'cvd_palla_franjas', array( 'por la mañana, desde las 11:00 a. m.', 'por la tarde, de 2:00 a 5:00 p. m.', 'por la tarde, después de las 5:00 p. m.' ) ) ) ) ),
 			// 29-oct (Ernesto): buscar «Conill esquina 45» en Google llevaba a otro sitio a 3,9 km. Ahora el punto exacto.
 			'storeMap' => (string) get_option( 'cvd_palla_tienda_mapa', 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( (string) get_option( 'cvd_palla_tienda_geo', '23.1143,-82.39774' ) ) ),
 			// 3.14.99: el mapa de la carrera en la app (dónde está la tienda y la pieza del mapa).
@@ -278,6 +286,20 @@ final class CVD_Palla {
 			// 3.14.108: ruta por calles y minutos reales (assets/palla/ruta.js → nuestro OSRM del VPS). Se carga cuando haga falta.
 			'rutaUrl'  => CVD_URL . 'assets/palla/ruta.js?v=' . CVD_VERSION,
 		);
+	}
+
+	/**
+	 * 3.14.203 (palla-luz-entrar-1512, elegida por Ernesto el 15-dic): pantalla de carga «Luz». Capas WebP del Diseñador
+	 * (assets/palla/carga/): fondo crema, halo amarillo (lo único que se mueve: respira ×1,18 y ×1,55 de intensidad en 1,5 s),
+	 * icono P-flecha y palabra «Pa'llá» quietos. La usan /palla/ (aquí y app.js) y /palla/chofer/ (CVD_Pv y chofer.js).
+	 */
+	public static function carga_luz(): string {
+		$b = CVD_URL . 'assets/palla/carga/';
+		$v = '?v=' . rawurlencode( CVD_VERSION );
+		$img = static function ( string $clase, string $file ) use ( $b, $v ): string {
+			return '<img class="cv-luz-' . $clase . '" src="' . esc_url( $b . $file . $v ) . '" alt="" draggable="false">';
+		};
+		return '<div class="cv-luz"><div class="cv-luz-esc">' . $img( 'fondo', 'fondo.webp' ) . $img( 'halo', 'halo.webp' ) . $img( 'icono', 'icono.webp' ) . $img( 'palabra', 'palabra.webp' ) . '</div></div>';
 	}
 
 	private static function page(): void {
@@ -290,7 +312,7 @@ final class CVD_Palla {
 		$closed = 'no' === self::mode() && ! $practice;
 		$body = $closed
 			? '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Todavía no está abierta</h1><p>' . esc_html( self::closed_text( 'closed' ) ) . '</p></main>'
-			: '<div id="app" aria-live="polite"><main class="pl-closed pl-loading" role="status"><div class="pl-logo" aria-hidden="true">P</div><div class="pl-bar" aria-hidden="true"></div><p class="pl-dots">Cargando Pa\'llá</p></main></div>' // 3.14.69.15: logo animado
+			: '<div id="app" aria-live="polite"><main class="pl-closed pl-loading" role="status" aria-label="Pa’llá">' . self::carga_luz() . '</main></div>' // 3.14.203: carga «Luz» (halo amarillo que respira; antes 3.14.201 «La P respira»)
 				. '<noscript><main class="pl-closed"><h1>Activa JavaScript</h1><p>Pa\'llá necesita JavaScript para funcionar.</p></main></noscript>'
 				. '<script>window.PALLA=' . wp_json_encode( self::config() ) . ';</script>'
 				. ( $practice ? '<script src="' . esc_url( self::asset( 'practica.js' ) ) . '" defer></script>' : '' )
@@ -512,9 +534,9 @@ final class CVD_Palla {
 		header( 'Cache-Control: no-cache, no-store, must-revalidate' );
 		$shell = wp_json_encode( home_url( '/palla/' ) );
 		$mensajero = wp_json_encode( home_url( '/palla/mensajero/' ) );
-		$files = wp_json_encode( array_map( array( __CLASS__, 'asset' ), array( 'app.js', 'practica.js', 'app.css', 'icon.svg', 'fonts/Archivo-400.woff2', 'fonts/Archivo-600.woff2', 'fonts/Archivo-700.woff2', 'fonts/Archivo-800.woff2' ) ), JSON_UNESCAPED_SLASHES );
+		$files = wp_json_encode( array_map( array( __CLASS__, 'asset' ), array( 'app.js', 'practica.js', 'app.css', 'icon.svg', 'fonts/Archivo-400.woff2', 'fonts/Archivo-600.woff2', 'fonts/Archivo-700.woff2', 'fonts/Archivo-800.woff2', 'fonts/Figtree-var-latin.woff2', 'carga/fondo.webp', 'carga/halo.webp', 'carga/icono.webp', 'carga/palabra.webp' ) ), JSON_UNESCAPED_SLASHES );
 		$hoy = wp_json_encode( rest_url( self::NS . '/palla/hoy' ), JSON_UNESCAPED_SLASHES );
-		echo "const CACHE='palla-" . esc_js( CVD_VERSION ) . "',DATA='palla-datos',SHELL={$shell},FILES={$files},HOY={$hoy};\n";
+		echo "const CACHE='palla-" . esc_js( CVD_VERSION . '.' . self::REV ) . "',DATA='palla-datos',SHELL={$shell},FILES={$files},HOY={$hoy};\n";
 		// 3.14.69.5: instalar nunca falla ni tarda más de 10 s (con mala señal un archivo fallaba, el SW nuevo no entraba y el
 		// teléfono seguía con uno viejo sin avisos). Lo que no se guarde ahora se guarda la primera vez que se pida.
 		echo "self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>Promise.race([Promise.all([SHELL].concat(FILES).map(u=>c.add(u).catch(()=>null))),new Promise(ok=>setTimeout(ok,10000))])).catch(()=>null))});\n";

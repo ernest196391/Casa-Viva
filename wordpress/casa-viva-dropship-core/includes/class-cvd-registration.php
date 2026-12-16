@@ -183,6 +183,7 @@ final class CVD_Registration {
 	}
 
 	private static function create_account( string $type, ?WP_User $current_user = null ) {
+		$linked_guest = false; // 14-dic-2026: mensajero/gestor sin sesión que añade el otro programa con su WhatsApp.
 		$name = sanitize_text_field( wp_unslash( $_POST['cvd_name'] ?? '' ) );
 		$email = sanitize_email( wp_unslash( $_POST['cvd_email'] ?? '' ) );
 		$phone = preg_replace( '/\D+/', '', wp_unslash( $_POST['cvd_phone'] ?? '' ) );
@@ -228,25 +229,35 @@ final class CVD_Registration {
 				// El número ya es de una cuenta del otro programa: que entre con ella y añada este (cuenta doble).
 				$owner = get_userdata( (int) $same_phone[0] );
 				$owner_programs = $owner ? self::programs( $owner ) : array();
-				if ( $owner_programs && ! in_array( $type, $owner_programs, true ) ) {
+				if ( $owner_programs && ! in_array( $type, $owner_programs, true ) && ! array_intersect( array( 'administrator', 'shop_manager' ), (array) $owner->roles ) ) {
+					// 14-dic-2026 (caso Ale, mensajero que quiso ser gestor): antes se le pedía «entra primero y vuelve»,
+					// y sin sesión el registro se rechazaba. Ahora la solicitud añade el otro programa a su MISMA cuenta,
+					// igual que si hubiera entrado: queda pendiente de aprobación y no se toca su contraseña ni se abre sesión.
+					$current_user = $owner;
+					$add_second   = true;
+					$linked_guest = true;
+				} elseif ( $owner_programs && ! in_array( $type, $owner_programs, true ) ) {
 					return new WP_Error(
 						'phone_other_program',
 						'gestora' === $owner_programs[0]
 							? 'Ya tienes cuenta de gestor/a con este WhatsApp: entra primero y vuelve a esta página para añadir mensajería.'
 							: 'Ya tienes cuenta de mensajero con este WhatsApp: entra primero y vuelve a esta página para añadir la venta como gestor/a.'
 					);
-				}
+				} else {
 				return new WP_Error( 'phone_exists', 'Ya hay una cuenta con este WhatsApp. Entra en Mi cuenta → Gestores → «Entrar con WhatsApp» y te mandamos tu enlace.' );
+				}
 			}
+			if ( ! $linked_guest ) {
 			// Sin correo ni contraseña: correo interno (no recibe mensajes) y contraseña aleatoria; se entra con el enlace de WhatsApp.
 			if ( '' === $email ) { $email = 'g' . $phone . '@gestoras.casaviva.company'; }
 			if ( '' === $password ) { $password = wp_generate_password( 24 ); }
+			}
 		}
 		if ( $current_user ) {
 			$user_id = $current_user->ID;
 			$login = $current_user->user_login;
 			$user = $current_user;
-			if ( ! hash_equals( strtolower( $current_user->user_email ), strtolower( $email ) ) ) {
+			if ( ! $linked_guest && ! hash_equals( strtolower( $current_user->user_email ), strtolower( $email ) ) ) {
 				return new WP_Error( 'email_mismatch', 'El correo debe coincidir con la cuenta que tiene abierta.' );
 			}
 			if ( $add_second ) {
@@ -274,7 +285,8 @@ final class CVD_Registration {
 			$user = new WP_User( $user_id );
 			$user->set_role( 'mensajero' === $type ? 'cvd_messenger' : 'cvd_gestora' );
 		}
-		wp_update_user( array( 'ID' => $user_id, 'display_name' => $name, 'first_name' => $name ) );
+		// Sin sesión no se cambia el nombre de la cuenta existente.
+		if ( ! $linked_guest ) { wp_update_user( array( 'ID' => $user_id, 'display_name' => $name, 'first_name' => $name ) ); }
 		update_user_meta( $user_id, '_cvd_whatsapp', $phone );
 		if ( $add_second ) {
 			// Cuenta doble: la zona y el transporte del mensajero no se pisan al añadir la venta como gestora.

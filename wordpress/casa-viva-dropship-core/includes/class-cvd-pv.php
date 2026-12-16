@@ -123,6 +123,7 @@ final class CVD_Pv {
 			'ayudante'   => CVD_Pv_Tarifa::ayudante(),    // v3 Carga: precio fijo del ayudante
 			'comidaTope' => CVD_Pv_Tarifa::comida_tope(), // v3 Comida: lo más que adelanta el mensajero
 			'pesos'      => CVD_Pv_Tarifa::PESOS,
+			'cargaLuz'   => $chofer ? CVD_Palla::carga_luz() : '', // 3.14.203: carga «Luz» (chofer.js la repinta)
 			'ayuda'      => CVD_Palla::whatsapp(), // 3.14.184 (top 8 · 6): «Ayuda por WhatsApp» en pantallas de espera/error
 		);
 	}
@@ -138,7 +139,7 @@ final class CVD_Pv {
 		if ( 'no' === self::mode() ) {
 			$body = '<main class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center"><div class="pa-carga" style="position:static">' . $logo . '<b>Pa\'llá</b></div><h1 class="p-titulo">Muy pronto</h1><p class="p-2">' . esc_html( self::texto_cerrado( 'closed' ) ) . '</p></div></main>';
 		} else {
-			$body = '<div id="marco"><div id="mapa" aria-hidden="true"></div><main id="pant" aria-live="polite"><div class="pa-carga" role="img" aria-label="Pa\'llá">' . $logo . '<b>Pa\'llá</b></div></main></div>'
+			$body = '<div id="marco"><div id="mapa" aria-hidden="true"></div><main id="pant" aria-live="polite">' . ( $chofer ? '<div class="pa-carga pa-carga2" role="img" aria-label="Pa’llá">' . CVD_Palla::carga_luz() . '</div>' : '<div class="pa-carga" role="img" aria-label="Pa\'llá">' . $logo . '<b>Pa\'llá</b></div>' ) . '</main></div>'
 				. '<noscript><p style="padding:24px">Pa\'llá necesita JavaScript.</p></noscript>'
 				. '<script>window.PV=' . wp_json_encode( self::config( $chofer ) ) . ';</script>'
 				. '<script src="' . esc_url( self::asset( 'mapa.js' ) ) . '" defer></script>'
@@ -146,8 +147,9 @@ final class CVD_Pv {
 				. '<script src="' . esc_url( self::asset( $chofer ? 'chofer.js' : 'cliente.js' ) ) . '" defer></script>';
 		}
 		echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-			. '<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#FFFFFF"><title>' . esc_html( $titulo ) . '</title>'
+			. '<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="' . ( $chofer ? '#F6F1E6' : '#FFFFFF' ) . '"><title>' . esc_html( $titulo ) . '</title>'
 			. '<script>' . $tema . '</script>'
+			. ( $chofer ? '<style>html,body{background:#F6F1E6}</style><script>(function(){var m=document.querySelector("meta[name=theme-color]");if(m)m.content="#F6F1E6"})()</script>' : '' ) // 3.14.202: arranque de Chofer en crema
 			. ( $chofer ? '' : '<link rel="manifest" href="' . esc_url( home_url( '/palla/ir/manifest.webmanifest' ) ) . '">' )
 			. '<link rel="icon" href="' . esc_url( self::asset( 'logo/a-icono-oscuro.svg' ) ) . '" type="image/svg+xml">'
 			. '<link rel="apple-touch-icon" href="' . esc_url( self::asset( 'icon-192.png' ) ) . '">'

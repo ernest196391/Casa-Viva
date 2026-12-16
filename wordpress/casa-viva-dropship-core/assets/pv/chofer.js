@@ -68,21 +68,28 @@
 	// 3.14.197: una sola app de trabajo «Pa'llá». Si esta cuenta es mensajero aprobado, la app del Chofer abre el modo
 	// mensajero (/palla/, inicio con mapa). «?modo=chofer» deja ver los viajes en triciclo/taxi como siempre; si tiene un
 	// viaje de chofer en curso, no se le cambia de pantalla. Sin sesión o sin señal: sigue como antes.
+	// 3.14.201: mientras se mira si esta cuenta es de mensajero, no se pinta la pantalla guardada del chofer (salía un instante
+	// «Hazte chofer de Pa'llá» antes de pasar a /palla/). Se sigue viendo la carga.
+	var ESPERA_MSG = false;
+	function seguirChofer() { if (!ESPERA_MSG) { return; } ESPERA_MSG = false; try { if (pant) { mostrar(); } } catch (e) { } }
 	try {
 		var mq = new URLSearchParams(location.search), ss = window.sessionStorage;
 		if (mq.get('modo') === 'chofer') { ss.setItem('palla.modo', 'chofer'); }
 		if (mq.get('modo') === 'mensajero') { ss.removeItem('palla.modo'); }
 		if (K && ss.getItem('palla.modo') !== 'chofer') {
+			ESPERA_MSG = true; // 3.14.201
 			var mh = { 'X-Palla-Token': K, 'Accept': 'application/json' };
 			fetch('/wp-json/casa-viva/v1/palla/hoy', { headers: mh, cache: 'no-store', credentials: 'omit' }).then(function (r) {
-				if (r.status !== 200 && r.status !== 304) { return; }
+				if (r.status !== 200 && r.status !== 304) { seguirChofer(); return; }
 				return fetch('/wp-json/casa-viva/v1/pv/chofer/hoy', { headers: mh, cache: 'no-store', credentials: 'omit' }).then(function (c) { return c.json().catch(function () { return null; }); }).catch(function () { return null; }).then(function (d) {
-					if (d && d.activo) { return; }
+					if (d && d.activo) { seguirChofer(); return; }
 					location.replace('/palla/');
+					setTimeout(seguirChofer, 4000); // si la navegación no ocurre, no se queda en carga
 				});
-			}).catch(function () { });
+			}).catch(function () { seguirChofer(); });
+			setTimeout(seguirChofer, 8000); // tope: sin señal se sigue como antes
 		}
-	} catch (em) { }
+	} catch (em) { ESPERA_MSG = false; }
 	// 3.14.179 (Ernesto 3-dic): si entró en Chrome y tiene la app Pa'llá Chofer, un toque pasa la sesión a la app (intent de Android).
 	if (K && /Android/i.test(navigator.userAgent) && !/PallaApp/.test(navigator.userAgent) && !(window.PallaApp && window.PallaApp.twa) && !lsGet('ch.sinapp')) {
 		var abrirApp = function () {
@@ -274,18 +281,17 @@
 
 	SCR['ch-sin'] = {
 		libre: true,
+		// 3.14.203 (palla-luz-entrar-1512): pantalla Entrar nueva, elegida por Ernesto (v3 · variante 2, icono insignia sobre la hoja). Mismos ids: init no cambia.
 		html: function () {
-			return '<div class="pa-llena"><div class="pa-cuerpo" style="padding-top:96px;align-items:center;text-align:center">'
-				+ '<h1 class="p-titulo">Pa\'llá</h1><p class="p-2">' + esc(S.msg || 'Entra con tu móvil. Te mandamos un código.') + '</p>'
-				// 3.14.178 (auditoría 3-dic): entrar con móvil + código aquí mismo; WhatsApp queda de respaldo.
-				+ '<div style="width:100%;max-width:320px;text-align:left"><label class="pa-etq" for="ent-tel">Tu móvil</label><div class="pa-tel"><span class="pref">+53</span><label class="p-campo"><input id="ent-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx"></label></div></div>'
-				+ '<div id="ent-cod-l" style="width:100%;max-width:320px;text-align:left" hidden><label class="pa-etq" for="ent-cod">Código de 4 números</label><label class="p-campo"><input id="ent-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4"></label></div>'
-				+ '<p id="ent-adm" class="p-2" role="alert" style="display:none;max-width:320px"></p>'
-				+ '<button type="button" id="ent-btn" class="p-btn p-btn--marca">Mandarme el código</button>'
-				+ '<button type="button" id="ent-sms" class="pa-enlace" style="display:none">¿No llega? Mándamelo por SMS</button>'
-				+ (C.telefono ? '<a class="pa-enlace" href="' + waLink(C.telefono, 'Hola, necesito mi enlace de chofer de Pa\'llá.') + '">' + ico('whatsapp', 'p-ico--20') + 'O pide tu enlace por WhatsApp</a>' : '')
-				+ '<a class="pa-enlace" href="/palla/" style="font-weight:700">¿Eres mensajero? Entra aquí</a>' // 3.14.199: una sola Pa'llá
-				+ '<a class="pa-enlace" href="' + esc(C.alta) + '">¿Quieres llevar viajes en triciclo o taxi? Date de alta</a></div></div>';
+			return '<div class="cv-ent cv-ent--chofer"><div class="cv-ent-cielo"></div><div class="cv-ent-hoja"><span class="cv-ent-ico" aria-hidden="true"><svg viewBox="0 0 1000 1000"><path fill="#1A1714" fill-rule="evenodd" d="M600 240A160 160 0 0 1 760 400A160 160 0 0 1 600 560L390 560L390 732A28 28 0 0 1 362 760L268 760A28 28 0 0 1 240 732L240 268A28 28 0 0 1 268 240Z M615.67 386.42A14 14 0 0 1 615.67 413.58L407.4 465.65A14 14 0 0 1 390 452.07L390 347.93A14 14 0 0 1 407.4 334.35Z"/></svg></span>'
+				+ (S.msg ? '<p class="cv-ent-msg cv-ent-msg--arriba" role="alert">' + esc(S.msg) + '</p>' : '')
+				+ '<label class="cv-ent-tit" for="ent-tel">Tu móvil</label><div class="cv-ent-tel"><span class="pref">+53</span><input id="ent-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567"></div>'
+				+ '<div id="ent-cod-l" class="cv-ent-cod" hidden><label for="ent-cod">Código de 4 números</label><input id="ent-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></div>'
+				+ '<p id="ent-adm" class="cv-ent-msg" role="alert" style="display:none"></p>'
+				+ '<button type="button" id="ent-btn" class="cv-ent-btn">Mandarme el código</button>'
+				+ '<button type="button" id="ent-sms" class="cv-ent-link" style="display:none">¿No llega? Mándamelo por SMS</button>'
+				+ (C.telefono ? '<a class="cv-ent-link" href="' + waLink(C.telefono, 'Hola, necesito mi enlace de chofer de Pa\'llá.') + '">O pide tu enlace a la tienda</a>' : '')
+				+ '<div class="cv-ent-mas"><a href="/palla/">¿Eres mensajero? Entra aquí</a><a href="' + esc(C.alta) + '">¿Llevas viajes en triciclo o taxi? Date de alta</a></div></div></div>';
 		},
 		init: function (r) {
 			var base = String(C.api || '').replace(/pv\/$/, 'palla/'), paso = 'tel';
@@ -1030,8 +1036,12 @@
 		var id = decodeURIComponent(location.hash.slice(1)) || pantallaDe();
 		if (!SCR[id]) { id = pantallaDe(); }
 		if (!K && !SCR[id].libre) { id = 'ch-sin'; }
+		if (ESPERA_MSG && K) { // 3.14.201: aún no se sabe si pasa a la app del mensajero: se deja la carga
+			pant.innerHTML = '<div class="pa-carga pa-carga2" role="img" aria-label="Pa’llá">' + (C.cargaLuz || '') + '</div>'; marco.classList.add('sin-mapa'); actual = null;
+			return;
+		}
 		if (K && !H && !SCR[id].libre) { // primera vez sin datos: espera a chofer/hoy
-			pant.innerHTML = '<div class="pa-carga" role="img" aria-label="Pa\'llá"><b>Pa\'llá</b></div>'; marco.classList.add('sin-mapa'); actual = null;
+			pant.innerHTML = '<div class="pa-carga pa-carga2" role="img" aria-label="Pa’llá">' + (C.cargaLuz || '') + '</div>'; marco.classList.add('sin-mapa'); actual = null;
 			clearTimeout(S.cargaT); S.cargaT = setTimeout(function () { if (!H && actual === null) { S.err = { status: 0, lento: true }; ir('ch-error'); } }, 15000); // nunca carga infinita
 			return;
 		}

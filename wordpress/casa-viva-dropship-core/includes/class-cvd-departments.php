@@ -307,7 +307,7 @@ final class CVD_Departments {
 			}
 		}
 		if ( $market && true !== self::$last_market ) {
-			echo '<li class="cvd-dept-sub" role="presentation"><span>Encargo 24 h</span> Los pedimos para ti: te confirmamos en menos de 1 hora y los tienes en 24 h.</li>';
+			echo '<li class="cvd-dept-sub" role="presentation"><span>Encargo 24 h</span> Los pedimos para ti: te confirmamos en el horario del proveedor y los tienes en 24 h.</li>';
 		}
 		self::$last_market = $market;
 	}

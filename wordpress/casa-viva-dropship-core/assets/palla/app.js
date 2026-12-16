@@ -6,6 +6,8 @@
  * mismo cid (el servidor no las repite). «La cojo» sin red NO va a la cola: se enseña la pantalla 5. */
 (function () {
 	'use strict';
+	var CARGA_HTML = '<main class="pl-closed pl-loading" role="status" aria-label="Pa’llá">' + ((window.PALLA && window.PALLA.cargaLuz) || '') + '</main>'; // 3.14.203: carga «Luz» (HTML desde PHP: CVD_Palla::carga_luz)
+	var ENT_ICO = '<span class="cv-ent-ico" aria-hidden="true"><svg viewBox="0 0 1000 1000"><path fill="#1A1714" fill-rule="evenodd" d="M600 240A160 160 0 0 1 760 400A160 160 0 0 1 600 560L390 560L390 732A28 28 0 0 1 362 760L268 760A28 28 0 0 1 240 732L240 268A28 28 0 0 1 268 240Z M615.67 386.42A14 14 0 0 1 615.67 413.58L407.4 465.65A14 14 0 0 1 390 452.07L390 347.93A14 14 0 0 1 407.4 334.35Z"/></svg></span>'; // 3.14.203: icono P-flecha de Entrar
 	try { localStorage.setItem('palla.rol', 'mensajero'); } catch (e0) { /* 3.14.184: la última app usada es la que abre /palla/inicio/ */ }
 	// 2.0 (3-dic, TWA): la app de Android abre esta web en Chrome (Trusted Web Activity) con ?twa=<paquete>. Ahí no hay
 	// window.PallaApp nativo: este puente hace lo mismo llamando a la app con intent://puente (PuenteActivity). Chrome solo
@@ -981,6 +983,8 @@
 			acts += '<div class="pl-swipe' + b('entregado') + '" data-swipe data-id="' + c.id + '" role="button" aria-label="Desliza para entregar"><span class="pl-swipe-label">Desliza para entregar' + (m.chargeShort && !m.unknown && !m.prepaid ? ' · ' + esc(m.chargeShort) : '') + '</span><span class="pl-swipe-knob">' + icon('bien', 22) + '</span></div>';
 		}
 		else if (c.stage === 'delivered') { acts += '<a class="pl-btn pl-btn--secondary pl-btn--lg pl-btn--block" href="#dinero">💵 Mi dinero</a>'; }
+		// franja-defecto-1512 (Ernesto t270u/t271u): botón para elegir la franja de entrega con un toque. APAGADO por defecto (opción cvd_palla_boton_franja = no).
+		if (C.botonFranja && ['pickup', 'route'].indexOf(c.stage) !== -1 && !c.eta && !c.queued) { acts += '<div style="display:flex;justify-content:center"><button type="button" class="pl-btn pl-btn--pill" data-act="franja-abrir" data-id="' + c.id + '">' + esc(C.franjaLabel || '🕒 Elegir hora') + '</button></div>'; }
 		if (['pickup', 'route', 'delivered'].indexOf(c.stage) !== -1) { links.push('<a href="#problema/' + c.id + '">Problema</a>'); }
 		if (c.stage === 'pickup') { links.push('<a href="#suelto/' + c.id + '">No puedo</a>'); }
 		if (['pickup', 'route'].indexOf(c.stage) !== -1 && !c.pase && !c.queued) { links.push('<a href="#pasar/' + c.id + '">Pasar</a>'); }
@@ -1127,6 +1131,18 @@
 		return html + '<button type="button" class="pl-btn pl-btn--primary pl-btn--lg pl-btn--block' + (state.busy === 'hora-' + c.id ? ' pl-btn--busy' : '') + '" data-act="hora" data-id="' + c.id + '">🕒 Guardar la hora</button>';
 	}
 
+	// franja-defecto-1512: cada opción es UN toque. Guarda lo mismo que la hora por WhatsApp (POST palla/hora → _cvd_bot_eta + _cvd_bot_eta_at + _cvd_palla_bot).
+	// Los textos de las franjas vienen de la opción cvd_palla_franjas (borrador pendiente del Entrenador en franja-textos-borrador.md).
+	function sheetFranja(c) {
+		var fr = (C.franjas && C.franjas.length) ? C.franjas : [];
+		var html = '<div class="pl-sheet-head"><h1 class="pl-h1" id="pl-sheet-t">' + esc(C.franjaLabel || 'Elegir hora') + '</h1><a class="pl-x" href="#carrera/' + c.id + '" aria-label="Cerrar">' + icon('cerrar') + '</a></div>'
+			+ '<div class="pl-muted" style="font-size:16px;line-height:24px">#' + esc(c.number) + ' · ' + esc((c.customer || {}).zone) + (c.when ? ' · pidió ' + esc(c.when) : '') + '</div><div class="pl-fs">';
+		fr.forEach(function (t) {
+			html += '<button type="button" class="pl-btn pl-btn--secondary pl-btn--lg pl-btn--block' + (state.busy === 'hora-' + c.id ? ' pl-btn--busy' : '') + '" data-act="franja" data-id="' + c.id + '" data-v="' + esc(t) + '">' + esc(t.charAt(0).toUpperCase() + t.slice(1)) + '</button>';
+		});
+		return html + '</div>';
+	}
+
 	function sheetPasar(c) {
 		var list = (state.hoy && state.hoy.companeros) || [], f = state.form;
 		var html = '<div class="pl-sheet-head"><h1 class="pl-h1" id="pl-sheet-t">¿A quién se la pasas?</h1><a class="pl-x" href="#carrera/' + c.id + '" aria-label="Cerrar">' + icon('cerrar') + '</a></div>'
@@ -1225,6 +1241,19 @@
 		var b = state.blocked || {};
 		var title = { palla_token: 'Entra otra vez', palla_closed: 'Todavía no está abierta', palla_not_tester: 'Pa\'llá está en prueba', palla_not_messenger: 'Solo para mensajeros', palla_nolink: 'Entra en Pa\'llá' }[b.code] || 'No puedes entrar ahora';
 		// 3.14.69.18: en la app de Android, si se abrió sin el enlace, se puede pegar aquí.
+		// 3.14.203 (palla-luz-entrar-1512): pantalla Entrar nueva, elegida por Ernesto (v3 · variante 2, icono insignia sobre la hoja).
+		// Mismos ids y data-act que antes (pl-tel, pl-cod, pl-enlace, codigo, codigo-sms, entrar, enlace): la lógica no cambia.
+		if (b.code === 'palla_nolink' || b.code === 'palla_token') {
+			return '<main class="cv-ent cv-ent--palla"><div class="cv-ent-cielo"></div><div class="cv-ent-hoja">' + ENT_ICO
+				+ (b.code === 'palla_token' && b.message ? '<p class="cv-ent-msg cv-ent-msg--arriba" role="alert">' + esc(b.message) + '</p>' : '')
+				+ '<label class="cv-ent-tit" for="pl-tel">Tu móvil</label><div class="cv-ent-tel"><span class="pref">+53</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567" value="' + esc(state.entrarTel || '') + '"></div>'
+				+ (state.entrarAdmin ? '<p class="cv-ent-msg" role="alert"><b>Pide el código al administrador.</b> ' + esc(state.entrarAdmin) + '</p>' : '')
+				+ (state.entrarPaso === 'codigo' ? '<div class="cv-ent-cod"><label for="pl-cod">Código de 4 números</label><input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></div><button type="button" class="cv-ent-btn" data-act="entrar">Entrar</button><p class="cv-ent-msg">¿No llega? ' + (state.entrarSms ? '<button type="button" class="cv-ent-en" data-act="codigo-sms">Mándamelo por SMS</button> o ' : '') + 'Pídeselo al administrador: te lo da en persona.</p>'
+					: '<button type="button" class="cv-ent-btn" data-act="codigo">Mandarme el código</button>')
+				+ (C.whatsapp ? '<a class="cv-ent-link" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Pa\'llá') + '" target="_blank" rel="noopener noreferrer">O pide tu enlace a la tienda</a>' : '')
+				+ (NATIVE ? '<details class="cv-ent-mas"><summary>¿Ya tienes el enlace? Pégalo aquí</summary><input id="pl-enlace" class="cv-ent-pega" type="url" inputmode="url" autocomplete="off" placeholder="https://casaviva.company/palla/#k=…"><button type="button" class="cv-ent-btn cv-ent-btn--2" data-act="enlace">Entrar</button></details>' : '')
+				+ '</div></main>';
+		}
 		var paste = NATIVE && (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<label class="pl-field" style="width:100%">Pega tu enlace de Pa\'llá<input id="pl-enlace" type="url" inputmode="url" autocomplete="off" placeholder="https://casaviva.company/palla/#k=…"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="enlace">Entrar</button>' : '';
 		// 3.14.116 (3-nov, Lázaro: «la descargué pero me dice de un enlace»): un toque abre WhatsApp con «Pa'llá» escrito y el bot contesta con el enlace.
 		// 3.14.178 (auditoría 3-dic): entrar con el móvil y un código, sin escribir al bot ni esperar un enlace.
@@ -1251,19 +1280,20 @@
 		var r = route(), html, sheet = '';
 		if (state.blocked) { html = screenBlocked(); }
 		else if (!state.hoy) {
-			html = state.loading ? '<main class="pl-closed pl-loading" role="status"><div class="pl-logo" aria-hidden="true">P</div><div class="pl-bar" aria-hidden="true"></div><p class="pl-dots">Cargando Pa\'llá</p></main>' // 3.14.69.15: logo animado
+			html = state.loading ? CARGA_HTML // 3.14.69.15: logo animado
 				: '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Sin conexión</h1><p>La primera vez hace falta señal para bajar tus carreras.</p><button type="button" class="pl-btn pl-btn--primary" data-act="retry">Probar otra vez</button>' + (C.whatsapp ? '<a class="pl-btn pl-btn--secondary" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, la app de mensajero de Pa\'llá no me carga.') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : '') + '</main>';
 		} else {
 			var c = r.id ? findCarrera(r.id) : null;
-			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(r.view) !== -1 && !c) { r.view = 'carreras'; }
+			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar', 'franja'].indexOf(r.view) !== -1 && !c) { r.view = 'carreras'; }
 			if (r.view === 'hora' || r.view === 'entregado') { r.view = 'carrera'; } // 3.14.86: ya no hay hoja de hora ni de cobro
-			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(r.view) !== -1) {
+			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar', 'franja'].indexOf(r.view) !== -1) {
 				html = screenCarrera(c);
 				if (r.view === 'entregado' && c.stage !== 'delivered') { sheet = sheetEntregado(c); }
 				if (r.view === 'problema') { sheet = sheetProblema(c); }
 				if (r.view === 'suelto' && c.stage === 'pickup') { sheet = sheetSuelto(c); }
 				if (r.view === 'hora' && ['pickup', 'route', 'incident'].indexOf(c.stage) !== -1) { sheet = sheetHora(c); }
 				if (r.view === 'pasar' && ['pickup', 'route'].indexOf(c.stage) !== -1) { sheet = sheetPasar(c); }
+				if (r.view === 'franja' && C.botonFranja && ['pickup', 'route'].indexOf(c.stage) !== -1 && !c.eta) { sheet = sheetFranja(c); } // franja-defecto-1512
 			} else if (r.view === 'dinero') { html = screenDinero(); }
 			else if (r.view === 'ayuda') { html = screenAyuda(r.id); }
 			else if (r.view === 'ajustes') { html = screenAjustes(); } // 3.14.83
@@ -1361,6 +1391,8 @@
 				if (d.result === 'pass_accepted') { go('#carrera/' + pid); }
 			}); return;
 		}
+		if (a === 'franja-abrir' && c) { go('#franja/' + c.id); return; } // franja-defecto-1512
+		if (a === 'franja' && c) { var fv = el.getAttribute('data-v') || ''; if (fv) { act(c, 'hora', { texto: fv }, 'hora'); } return; }
 		if (a === 'hora' && c) {
 			var t = horaElegida();
 			if (!t) { state.form.err = state.form.hora === 'otra' ? 'Pon la hora.' : 'Elige a qué hora lo entregas.'; render(); return; }
@@ -1477,6 +1509,16 @@
 	}
 	window.addEventListener('hashchange', function () { var km = /(?:^#|&)k=([0-9a-f.]+)/i.exec(location.hash || ''); if (km) { store.set(PFX + 'k', km[1]); location.replace(location.pathname + location.search); return; } var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
 	window.addEventListener('online', function () { flush().then(load); });
+	// 3.14.201: al salir de la app, Chrome guarda una «foto» de la última pantalla (p. ej. «Mis zonas») y la enseña un instante
+	// al volver a abrirla, antes de cargar. Al ocultarse se tapa con la pantalla de carga nueva; al volver (o al restaurarse) se quita.
+	(function () {
+		var tapa = null;
+		function tapar() { if (tapa || !document.body) { return; } tapa = document.createElement('div'); tapa.id = 'pl-tapa-carga'; tapa.setAttribute('aria-hidden', 'true'); tapa.innerHTML = CARGA_HTML; document.body.appendChild(tapa); }
+		function destapar() { if (tapa) { tapa.remove(); tapa = null; } }
+		document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { tapar(); } else { destapar(); } });
+		window.addEventListener('pagehide', tapar);
+		window.addEventListener('pageshow', destapar);
+	})();
 	document.addEventListener('visibilitychange', function () {
 		clearTimeout(poll.timer);
 		if (document.visibilityState === 'visible' && state.token) { poll.lastTouch = Date.now(); lockScreen(); flush().then(load).then(pollSoon, pollSoon); } // al volver, se mira enseguida
