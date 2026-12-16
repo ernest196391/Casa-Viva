@@ -333,7 +333,13 @@ final class CVD_Triciclub {
 		header( 'X-Robots-Tag: noindex, nofollow' );
 		if ( 'sw' === $kind ) { self::service_worker(); }
 		if ( 'manifest' === $kind ) { self::manifest(); }
-		if ( 'chofer' === $kind ) { self::page_chofer(); }
+		if ( 'chofer' === $kind ) {
+			if ( class_exists( 'CVD_Pv' ) && 'no' === CVD_Pv::mode() ) {
+				wp_safe_redirect( home_url( '/palla/' ), 302 );
+				exit;
+			}
+			self::page_chofer();
+		}
 		if ( 'admin' === $kind ) { CVD_Triciclub_Alta::pagina_admin(); }
 		// 5-nov (D138): con Pa'llá transporte encendido, el cliente de Triciclub va a la app nueva (triciclos dentro).
 		if ( 'app' === $kind && class_exists( 'CVD_Pv' ) && 'no' !== CVD_Pv::mode() ) { wp_redirect( home_url( '/palla/ir/' ), 302 ); exit; }

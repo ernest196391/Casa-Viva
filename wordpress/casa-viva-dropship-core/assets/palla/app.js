@@ -54,6 +54,8 @@
 	var API = C.api || '/wp-json/casa-viva/v1/palla/';
 	var app = document.getElementById('app');
 	if (!app) { return; }
+	document.documentElement.classList.add('cvx-on');
+	document.body.classList.add('cvx-on');
 
 	var state = { token: '', hoy: null, offline: false, blocked: null, toast: '', form: {}, busy: '', queue: [], loading: true, done: {} };
 	var toastTimer = 0;
@@ -278,6 +280,7 @@
 	}
 	function claim(id, auto) {
 		var offer = findOffer(id);
+		if (!auto && (state.offline || navigator.onLine === false)) { state.offline = true; showToast('Sin señal. «La cojo» espera a que vuelva.'); render(); return; }
 		if (!auto && state.busy) { return; }
 		if (!auto && state.pending && String(state.pending.id) === String(id)) { return; } // ya apuntado: espera la decisión
 		if (!auto) { stopNotYet(); }
@@ -290,11 +293,18 @@
 			state.offline = false;
 			var d = res.data || {}, out = claimOutcome(d), number = d.number || (kept && kept.number) || '';
 			if (out === 'won') {
-				var wasPending = !!(state.pending && String(state.pending.id) === String(id));
 				stopNotYet(id); stopPending(id);
 				if (d.carrera) { putCarrera(d.carrera); }
-				showToast(wasPending ? '¡#' + number + ' es tuya!' : (d.message || '¡#' + number + ' es tuya!'));
-				if (d.carrera) { go('#carrera/' + d.carrera.id); } else { load(); render(); }
+				var zona = d.carrera && d.carrera.customer ? d.carrera.customer.zone : (kept && kept.zone) || '';
+				var fee = (d.carrera && d.carrera.money && d.carrera.money.feeText) || (kept && kept.feeText) || '';
+				state.fase = { tipo: 'tuya', id: d.carrera ? d.carrera.id : id, zona: zona, fee: fee, at: Date.now() };
+				try { if (navigator.vibrate) { navigator.vibrate([40, 60, 40]); } } catch (eV) {}
+				go('#resultado/' + (d.carrera ? d.carrera.id : id), true);
+				setTimeout(function () {
+					if (!state.fase || state.fase.tipo !== 'tuya') { return; }
+					var cid = state.fase.id; state.fase = null;
+					if (cid) { go('#carrera/' + cid); }
+				}, 1000);
 				return;
 			}
 			if (out === 'pending') {
@@ -325,11 +335,10 @@
 			}
 			// taken
 			stopNotYet(id); stopPending(id);
-			var who = String(d.messenger || '').trim().split(' ')[0];
 			state.hoy.ofertas = ((state.hoy && state.hoy.ofertas) || []).filter(function (o) { return String(o.id) !== String(id); });
-			var lostTxt = who ? 'Ya la cogió ' + who : 'La cogió otro mensajero';
-			state.result = { kind: 'taken', text: lostTxt + ' · quedas de reserva', at: Date.now() };
-			showToast('#' + number + ': ' + lostTxt.charAt(0).toLowerCase() + lostTxt.slice(1) + '.');
+			state.fase = { tipo: 'otro', at: Date.now() };
+			go('#resultado', true);
+			setTimeout(function () { if (state.fase && state.fase.tipo === 'otro') { state.fase = null; go('#carreras'); } }, 3000);
 			load(); // refresca «Libres»
 		}).catch(function () {
 			// Sin red no se pone en cola: otro mensajero puede cogerla antes.
@@ -339,8 +348,8 @@
 				p.net++; clearTimeout(p.timer); p.timer = setTimeout(function () { claim(id, true); }, 3000); render(); return;
 			}
 			stopPending(id); stopNotYet(id);
-			if (auto) { showToast('Sin señal. Toca «La cojo» cuando vuelva.'); render(); return; }
-			go('#ayuda/oferta-' + id);
+			showToast('Sin señal. «La cojo» necesita conexión.');
+			render();
 		});
 	}
 
@@ -384,6 +393,7 @@
 			state.form = {}; draftClear();
 			if (endsCarrera(action, d.result)) { state.done[c.id] = 1; }
 			showToast(d.message);
+			if (action === 'entregado' && (d.result === 'delivered' || d.result === 'already')) { go('#hecho/' + c.id, true); load(); return; }
 			go(d.result === 'released' ? '#carreras' : '#carrera/' + c.id, true);
 			load();
 		}).catch(function () {
@@ -394,7 +404,7 @@
 				state.form = {};
 				applyQueue();
 				showToast('Sin conexión: quedó guardado. Se manda solo cuando vuelva la señal.');
-				go(action === 'suelto' ? '#carreras' : '#carrera/' + c.id, true);
+				go(action === 'entregado' ? '#hecho/' + c.id : (action === 'suelto' ? '#carreras' : '#carrera/' + c.id), true);
 			});
 		});
 	}
@@ -1246,7 +1256,7 @@
 		if (b.code === 'palla_nolink' || b.code === 'palla_token') {
 			return '<main class="cv-ent cv-ent--palla"><div class="cv-ent-cielo"></div><div class="cv-ent-hoja">' + ENT_ICO
 				+ (b.code === 'palla_token' && b.message ? '<p class="cv-ent-msg cv-ent-msg--arriba" role="alert">' + esc(b.message) + '</p>' : '')
-				+ '<label class="cv-ent-tit" for="pl-tel">Tu móvil</label><div class="cv-ent-tel"><span class="pref">+53</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567" value="' + esc(state.entrarTel || '') + '"></div>'
+				+ '<label class="cv-ent-tit" for="pl-tel">Tu teléfono</label><div class="cv-ent-tel"><span class="pref">+53</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567" value="' + esc(state.entrarTel || '') + '"></div>'
 				+ (state.entrarAdmin ? '<p class="cv-ent-msg" role="alert"><b>Pide el código al administrador.</b> ' + esc(state.entrarAdmin) + '</p>' : '')
 				+ (state.entrarPaso === 'codigo' ? '<div class="cv-ent-cod"><label for="pl-cod">Código de 4 números</label><input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></div><button type="button" class="cv-ent-btn" data-act="entrar">Entrar</button><p class="cv-ent-msg">¿No llega? ' + (state.entrarSms ? '<button type="button" class="cv-ent-en" data-act="codigo-sms">Mándamelo por SMS</button> o ' : '') + 'Pídeselo al administrador: te lo da en persona.</p>'
 					: '<button type="button" class="cv-ent-btn" data-act="codigo">Mandarme el código</button>')
@@ -1257,8 +1267,8 @@
 		var paste = NATIVE && (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<label class="pl-field" style="width:100%">Pega tu enlace de Pa\'llá<input id="pl-enlace" type="url" inputmode="url" autocomplete="off" placeholder="https://casaviva.company/palla/#k=…"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="enlace">Entrar</button>' : '';
 		// 3.14.116 (3-nov, Lázaro: «la descargué pero me dice de un enlace»): un toque abre WhatsApp con «Pa'llá» escrito y el bot contesta con el enlace.
 		// 3.14.178 (auditoría 3-dic): entrar con el móvil y un código, sin escribir al bot ni esperar un enlace.
-		var login = (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<p>Escribe tu móvil y te mandamos un código de 4 números.</p>'
-			+ '<label class="pl-field" style="width:100%">Tu móvil<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx" value="' + esc(state.entrarTel || '') + '"></label>'
+		var login = (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<p>Escribe tu teléfono y te mandamos un código de 4 números.</p>'
+			+ '<label class="pl-field" style="width:100%">Tu teléfono<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx" value="' + esc(state.entrarTel || '') + '"></label>'
 			+ (state.entrarAdmin ? '<p class="pl-muted" role="alert"><b>Pide el código al administrador.</b> ' + esc(state.entrarAdmin) + '</p>' : '')
 			+ (state.entrarPaso === 'codigo' ? '<label class="pl-field" style="width:100%">Código<input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="entrar">Entrar</button><p class="pl-muted">¿No llega? ' + (state.entrarSms ? '<button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-sms">Mándamelo por SMS</button> o ' : '') + 'Pídeselo al administrador: te lo da en persona.</p>'
 				: '<button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="codigo">Mandarme el código</button>') : '';
@@ -1275,8 +1285,81 @@
 			+ '<button type="button" data-act="p-reset">Reiniciar</button></div>';
 	}
 
+	function kitModel(r) {
+		var offers = homeOffers();
+		var c = r.id ? (findCarrera(r.id) || (r.view === 'hecho' ? state.ultimaCarrera : null)) : null;
+		var escribir = C.whatsapp ? ('https://wa.me/' + C.whatsapp + '?text=' + encodeURIComponent("Pa'llá")) : '#';
+		return {
+			view: r.view, id: r.id, C: C, state: state,
+			blocked: state.blocked, loading: state.loading, hoy: state.hoy,
+			offline: !!(state.offline || navigator.onLine === false),
+			practica: !!P, permisosOk: store.get('palla.permisos') === '1' || !!P,
+			entrarTel: state.entrarTel || '', entrarPaso: state.entrarPaso || '',
+			codigo: state.codigo || '', codigoMal: !!state.codigoMal,
+			pending: state.pending, fase: state.fase, offers: offers,
+			verInicio: !!state.verInicio,
+			carrera: c, form: state.form || {}, busy: state.busy,
+			disp: state.hoy && state.hoy.disp, dinero: state.hoy && state.hoy.dinero,
+			dineroTab: state.dineroTab || 'hoy', hist: state.hist,
+			carreras: (state.hoy && state.hoy.carreras) || [],
+			programadas: (state.hoy && state.hoy.programadas) || [],
+			tarifas: state.tarifas || (C && C.tarifas) || [],
+			tarifaQ: state.tarifaQ || '', tarifaRecientes: state.tarifaRecientes || [],
+			muniAbierto: state.muniAbierto || '',
+			permisos: state.permisos || { sonido: true, ubicacion: true, despierto: true },
+			avisosOn: pushState() === 'on' || !!store.get(PFX + 'sonido'),
+			zonas: state.zonasDraft || ((state.hoy && state.hoy.disp && state.hoy.disp.zonas) || []),
+			solo: state.soloDraft != null ? state.soloDraft : !!(state.hoy && state.hoy.disp && state.hoy.disp.solo),
+			hasta: state.hastaDraft != null ? state.hastaDraft : ((state.hoy && state.hoy.disp && state.hoy.disp.hasta) || ''),
+			todasZonas: (state.hoy && state.hoy.disp && state.hoy.disp.todas) || (C && C.zonas) || [],
+			companeros: (state.hoy && state.hoy.companeros) || [],
+			buscaCompa: state.buscaCompa || '', compaTab: state.compaTab || 'recientes',
+			recientes: (function () { try { return JSON.parse(store.get(PFX + 'recientes') || '[]'); } catch (e) { return []; } })(),
+			confirmarSalir: !!state.confirmarSalir, cobro: state.cobro, toast: state.toast,
+			enlaceTienda: escribir, escribir: escribir,
+			llegar: c ? goUrl(c) : (C.storeMap || '#')
+		};
+	}
+	function renderKit() {
+		var r = route();
+		if (['carrera', 'pedido', 'cobrar', 'algo', 'problema', 'suelto', 'pasar', 'esperando'].indexOf(r.view) !== -1 && r.id && !findCarrera(r.id) && state.hoy) {
+			r = { view: 'carreras', id: '' };
+		}
+		var view = r.view + '/' + r.id;
+		var scroll = view === lastView ? window.scrollY : 0;
+		app.innerHTML = window.PallaUI.pintar(kitModel(r));
+		window.scrollTo(0, scroll);
+		lastView = view;
+		mountHomeMap();
+		if ((r.view === 'dinero') && state.dineroTab && state.dineroTab !== 'hoy' && !state.hist && !state.histLoading) { loadHistory(); }
+		if ((r.view === 'tarifas') && !state.tarifasLoading && !(state.tarifas || (C && C.tarifas) || []).length) { loadTarifas(); }
+		var carreraAbierta = r.id ? findCarrera(r.id) : null;
+		if (carreraAbierta && carreraAbierta.pase && carreraAbierta.pase.at && !state.paseCaducando) {
+			var stamp = Date.parse(String(carreraAbierta.pase.at).replace(' ', 'T') + 'Z');
+			if (stamp && Date.now() - stamp > ((C.paseMin || 5) * 60000)) {
+				state.paseCaducando = carreraAbierta.id;
+				passCall('pase', { order: carreraAbierta.id, decision: 'cancelar' }, 'pase-' + carreraAbierta.id, function () { state.paseCaducando = 0; });
+			}
+		}
+	}
+	function loadTarifas() {
+		if (state.tarifasLoading) { return; }
+		var cached = null;
+		try { cached = JSON.parse(store.get('palla.tarifas') || 'null'); } catch (e) {}
+		if (cached && cached.length) { state.tarifas = cached; }
+		state.tarifasLoading = true;
+		api('tarifas').then(function (res) {
+			state.tarifasLoading = false;
+			if (res.status === 200 && res.data && res.data.rows) {
+				state.tarifas = res.data.rows;
+				store.set('palla.tarifas', JSON.stringify(res.data.rows));
+				render();
+			}
+		}).catch(function () { state.tarifasLoading = false; if (state.tarifas) { render(); } });
+	}
 	var lastView = '';
 	function render() {
+		if (window.PallaUI) { renderKit(); return; }
 		var r = route(), html, sheet = '';
 		if (state.blocked) { html = screenBlocked(); }
 		else if (!state.hoy) {
@@ -1322,7 +1405,7 @@
 		if (a === 'refresh' || a === 'retry') { state.blocked = null; state.loading = true; render(); start(); return; }
 		if (a === 'codigo' || a === 'codigo-sms') {
 			var tel = ((document.getElementById('pl-tel') || {}).value || '').replace(/\D+/g, '');
-			if (tel.length < 8) { showToast('Escribe tu móvil: 8 números.'); return; }
+			if (tel.length < 8) { showToast('Escribe tu teléfono: 8 números.'); return; }
 			state.entrarTel = tel;
 			entrarPost('entrar/codigo', { telefono: tel, canal: a === 'codigo-sms' ? 'sms' : 'whatsapp' }).then(function (d) {
 				if (!d.ok) { if (d.code === 'admin' || d.code === 'sin_sms') { state.entrarAdmin = d.message; state.entrarPaso = 'codigo'; render(); return; } showToast(d.message || 'No se pudo mandar el código.'); return; }
@@ -1335,7 +1418,7 @@
 			var cod = ((document.getElementById('pl-cod') || {}).value || '').replace(/\D+/g, '');
 			if (cod.length !== 4) { showToast('El código tiene 4 números.'); return; }
 			entrarPost('entrar', { telefono: state.entrarTel, codigo: cod }).then(function (d) {
-				if (!d.ok || !d.token) { showToast(d.message || 'Código mal.'); return; }
+				if (!d.ok || !d.token) { state.codigoMal = true; state.entrarPaso = 'codigo'; render(); return; }
 				store.set(PFX + 'k', d.token); state.entrarPaso = ''; state.blocked = null; state.loading = true; render(); start();
 			});
 			return;
@@ -1345,10 +1428,82 @@
 			if (!km) { showToast('Ese no es un enlace de Pa\'llá.'); return; }
 			store.set(PFX + 'k', km[1]); state.blocked = null; state.loading = true; render(); start(); return;
 		}
-		if (a === 'dtab') { state.dineroTab = el.getAttribute('data-tab'); if (state.dineroTab === 'hist') { state.hist = null; } render(); return; }
+		if (a === 'dtab') { state.dineroTab = el.getAttribute('data-tab') === 'hist' ? 'semana' : el.getAttribute('data-tab'); render(); return; }
 		if (a === 'hist-retry') { state.hist = null; render(); return; }
 		if (a === 'ios-hint-cerrar') { store.set(PFX + 'ios-hint', String(Date.now())); render(); return; }
 		if (a === 'cojo') { claim(el.getAttribute('data-id')); return; }
+		if (a === 'tecla') {
+			var dig = String(state.codigo || '').replace(/\D/g, ''), key = el.getAttribute('data-n');
+			state.codigoMal = false;
+			state.codigo = key === 'b' ? dig.slice(0, -1) : (dig.length < 4 ? dig + key : dig);
+			render(); return;
+		}
+		if (a === 'permiso') {
+			state.permisos = state.permisos || { sonido: true, ubicacion: true, despierto: true };
+			var pk = el.getAttribute('data-k');
+			state.permisos[pk] = state.permisos[pk] === false;
+			render(); return;
+		}
+		if (a === 'permisos-seguir' || a === 'permisos-no') {
+			store.set('palla.permisos', '1');
+			if (a === 'permisos-seguir') {
+				var pr = state.permisos || {};
+				if (pr.sonido !== false) { try { audioCtx(); setTimeout(honk, 150); } catch (eS) {} }
+				if (pr.ubicacion !== false && navigator.geolocation) { navigator.geolocation.getCurrentPosition(function () {}, function () {}, { timeout: 8000 }); }
+				if (pr.despierto !== false && navigator.wakeLock && navigator.wakeLock.request) { navigator.wakeLock.request('screen').catch(function () {}); }
+			}
+			render(); return;
+		}
+		if (a === 'ir-recoger') { var fid = state.fase && state.fase.id; state.fase = null; if (fid) { go('#carrera/' + fid); } return; }
+		if (a === 'ir-algo' && c) { go('#algo/' + c.id); return; }
+		if (a === 'algo-problema' && c) { go('#problema/' + c.id); return; }
+		if (a === 'algo-pasar' && c) { go('#pasar/' + c.id); return; }
+		if (a === 'algo-no' && c) { go(c.stage === 'pickup' ? '#suelto/' + c.id : '#problema/' + c.id); return; }
+		if (a === 'motivo-fila') { state.form = state.form || {}; state.form.motivo = el.getAttribute('data-v'); state.form.err = ''; render(); return; }
+		if (a === 'cobrar-metodo') { state.form = state.form || {}; state.form.como = el.getAttribute('data-v'); render(); return; }
+		if (a === 'confirmar-cobro' && c) {
+			var mny = c.money || {}, como = (state.form && state.form.como) || (mny.transfer ? 'transferencia' : 'efectivo');
+			state.ultimaCarrera = c;
+			state.cobro = { id: c.id, efectivo: !mny.prepaid && como !== 'transferencia', fee: mny.feeText || '' };
+			var pedidoComo = mny.transfer ? 'transferencia' : 'efectivo';
+			if (!mny.prepaid && como !== pedidoComo) {
+				var prod = mny.products || {};
+				withGeo(function (g) { act(c, 'entregado', Object.assign({ otra: 1, usd: prod.USD || 0, cup: prod.CUP || 0, eur: prod.EUR || 0, como: como }, g)); });
+				return;
+			}
+			entregarYa(c); return;
+		}
+		if (a === 'hecho-seguir') { state.cobro = null; go('#carreras'); return; }
+		if (a === 'pasar-a' && el.getAttribute('data-v')) {
+			state.form = state.form || {}; state.form.to = el.getAttribute('data-v'); state.form.err = '';
+			try {
+				var rec = JSON.parse(store.get(PFX + 'recientes') || '[]');
+				rec = [String(state.form.to)].concat(rec.filter(function (x) { return String(x) !== String(state.form.to); })).slice(0, 8);
+				store.set(PFX + 'recientes', JSON.stringify(rec));
+			} catch (eR) {}
+			render(); return;
+		}
+		if (a === 'compa-tab') { state.compaTab = el.getAttribute('data-v'); render(); return; }
+		if (a === 'chip') {
+			var z = el.getAttribute('data-zona');
+			var zs = (state.zonasDraft || ((state.hoy && state.hoy.disp && state.hoy.disp.zonas) || [])).slice();
+			var iZ = zs.indexOf(z);
+			if (iZ === -1) { zs.push(z); } else { zs.splice(iZ, 1); }
+			state.zonasDraft = zs; render(); return;
+		}
+		if (a === 'solo') { state.soloDraft = !(el.getAttribute('aria-pressed') === 'true'); render(); return; }
+		if (a === 'muni') { state.muniAbierto = state.muniAbierto === el.getAttribute('data-v') ? '' : el.getAttribute('data-v'); render(); return; }
+		if (a === 'tarifa-borrar') { state.tarifaQ = ''; render(); return; }
+		if (a === 'sesion-preguntar') { state.confirmarSalir = true; render(); return; }
+		if (a === 'sesion-no') { state.confirmarSalir = false; render(); return; }
+		if (a === 'sesion-si') {
+			store.set(PFX + 'k', null); state.token = ''; state.hoy = null; state.confirmarSalir = false;
+			state.blocked = { code: 'palla_nolink', message: '' }; state.entrarPaso = ''; render(); return;
+		}
+		if (a === 'probar') { location.href = location.pathname + '?practica=1'; return; }
+		if (a === 'p-salir') { location.href = location.pathname; return; }
+		if (a === 'cuando' && c) { showToast(c.when || 'La hora la confirma la tienda.'); return; }
+		if (a === 'atras' && !el.getAttribute('href')) { if (history.length > 1) { history.back(); } else { go('#carreras'); } return; }
 		// 3.14.197
 		if (a === 'rechazar') { state.skip = state.skip || {}; state.skip[el.getAttribute('data-id')] = 1; render(); return; } // solo en este teléfono
 		if (a === 'hoja-inicio') { state.hojaInicio = !state.hojaInicio; render(); return; }
@@ -1363,8 +1518,10 @@
 		if (a === 'disp-on') { dispSave({ on: true }, function () { showToast('Disponible: te sonarán las carreras.'); }); return; } // 3.14.83
 		if (a === 'disp-off') { dispSave({ on: false }, function () { showToast('Desconectado: no te llegan carreras.'); }); return; }
 		if (a === 'ajustes-guardar') {
-			var zs = Array.prototype.map.call(app.querySelectorAll('[data-zona]:checked'), function (x) { return x.value; });
-			dispSave({ zonas: zs, solo: !!(document.getElementById('pl-solo') || {}).checked, hasta: (document.getElementById('pl-hasta') || {}).value || '' }, function () { showToast('Guardado.'); go('#carreras'); });
+			var zs = state.zonasDraft || Array.prototype.map.call(app.querySelectorAll('[data-zona]:checked'), function (x) { return x.value; });
+			var soloBtn = document.getElementById('pl-solo');
+			var solo = state.soloDraft != null ? !!state.soloDraft : !!(soloBtn && (soloBtn.checked || soloBtn.getAttribute('aria-pressed') === 'true'));
+			dispSave({ zonas: zs, solo: solo, hasta: (document.getElementById('pl-hasta') || {}).value || '' }, function () { state.zonasDraft = null; state.soloDraft = null; showToast('Guardado.'); go('#ayuda'); });
 			return;
 		}
 		if (a === 'recogi' && c) { act(c, 'recogi'); return; }
@@ -1449,7 +1606,8 @@
 	var drag = null;
 	app.addEventListener('pointerdown', function (e) {
 		var s = e.target.closest('[data-swipe]'); if (!s) { return; }
-		var k = s.querySelector('.pl-swipe-knob'); drag = { s: s, k: k, x0: e.clientX, max: s.offsetWidth - k.offsetWidth - 8 };
+		var k = s.querySelector('.cvx-swipe__bola, .pl-swipe-knob'); if (!k) { return; }
+		drag = { s: s, k: k, x0: e.clientX, max: s.offsetWidth - k.offsetWidth - 8 };
 		try { s.setPointerCapture(e.pointerId); } catch (er) {}
 	});
 	app.addEventListener('pointermove', function (e) {
@@ -1460,7 +1618,7 @@
 	function dragEnd(e) {
 		if (!drag) { return; }
 		var d = drag, dx = Math.max(0, Math.min(d.max, e.clientX - d.x0)); drag = null;
-		if (dx >= d.max * 0.85) { var c = findCarrera(d.s.getAttribute('data-id')); if (c) { entregarYa(c); return; } }
+		if (dx >= d.max * 0.85) { var c = findCarrera(d.s.getAttribute('data-id')); if (c) { go('#cobrar/' + c.id); return; } }
 		d.k.style.transform = ''; d.s.style.setProperty('--p', '0');
 	}
 	app.addEventListener('pointerup', dragEnd);
@@ -1488,6 +1646,24 @@
 		if (a === 'motivo') { state.form.motivo = el.value; state.form.err = ''; draftSave(); render(); }
 	});
 	app.addEventListener('input', function (e) {
+		var act = e.target.getAttribute('data-act');
+		if (act === 'busca-tarifa' || act === 'busca-compa') {
+			if (act === 'busca-tarifa') {
+				state.tarifaQ = e.target.value;
+				var rows = state.tarifas || (C && C.tarifas) || [];
+				var ql = String(e.target.value || '').trim().toLowerCase();
+				var hit = rows.filter(function (row) { return row.z && String(row.z).toLowerCase().indexOf(ql) !== -1; })[0];
+				if (hit && ql) {
+					state.tarifaRecientes = [hit].concat((state.tarifaRecientes || []).filter(function (r) { return r.z !== hit.z; })).slice(0, 6);
+					try { store.set('palla.tarifas.rec', JSON.stringify(state.tarifaRecientes)); } catch (eT) {}
+				}
+			} else { state.buscaCompa = e.target.value; }
+			var pos = e.target.selectionStart, id = e.target.id;
+			render();
+			var again = id && document.getElementById(id);
+			if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (eF) {} }
+			return;
+		}
 		var k = e.target.getAttribute('data-f');
 		if (!k) { return; }
 		state.form[k] = e.target.value; state.form.err = '';
@@ -1574,7 +1750,7 @@
 			state.token = token;
 			nativeToken(token); // 3.14.69.18: la app de Android se conecta a los avisos con este enlace
 			if (!token) {
-				if (!state.blocked) { state.blocked = { code: 'palla_nolink', message: 'Entra con tu móvil y un código.' }; }
+				if (!state.blocked) { state.blocked = { code: 'palla_nolink', message: 'Entra con tu teléfono y un código.' }; }
 				state.loading = false; render(); return;
 			}
 			return Q.all().then(function (l) { state.queue = l || []; return flush(); }).then(load);
@@ -1584,6 +1760,13 @@
 	if ('serviceWorker' in navigator && C.sw && location.protocol === 'https:') {
 		navigator.serviceWorker.register(C.sw, { scope: C.scope || './' }).catch(function () {});
 	}
-	render();
-	Q.open().then(start);
+	try { state.tarifaRecientes = JSON.parse(store.get('palla.tarifas.rec') || '[]'); } catch (eRec) { state.tarifaRecientes = []; }
+	try { state.tarifas = JSON.parse(store.get('palla.tarifas') || 'null') || (C.tarifas || null); } catch (eTa) { state.tarifas = C.tarifas || null; }
+	var capM = /[?&]captura=([\w-]+)/.exec(location.search || '');
+	if (capM && window.PallaUI) {
+		app.innerHTML = window.PallaUI.captura(capM[1]);
+	} else {
+		render();
+		Q.open().then(start);
+	}
 })();

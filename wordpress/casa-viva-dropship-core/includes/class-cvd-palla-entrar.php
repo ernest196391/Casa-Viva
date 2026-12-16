@@ -55,15 +55,15 @@ final class CVD_Palla_Entrar {
 	/** POST palla/entrar/codigo {telefono, canal: whatsapp|sms} */
 	public static function codigo( WP_REST_Request $request ): WP_REST_Response {
 		$tel = CVD_Triciclub::telefono( (string) $request->get_param( 'telefono' ) );
-		if ( '' === $tel ) { return self::out( array( 'ok' => false, 'code' => 'phone', 'message' => 'Escribe tu móvil: 8 números, empieza por 5.' ), 400 ); }
+		if ( '' === $tel ) { return self::out( array( 'ok' => false, 'code' => 'phone', 'message' => 'Escribe tu teléfono: 8 números, empieza por 5.' ), 400 ); }
 		// 3.14.179 (Ernesto 3-dic, app Chofer): un chofer nuevo entra igual que por WhatsApp (allí el bot le crea la cuenta);
 		// aquí la cuenta se crea solo después de comprobar el código, o sea, de probar que el móvil es suyo.
 		if ( ! self::usuario( $tel ) && ! self::es_chofer_app( $request ) ) {
-			return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta como mensajero. Date de alta en la tienda o pide acceso al administrador.' ), 404 );
+			return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese teléfono no está dado de alta como mensajero. Date de alta en la tienda o pide acceso al administrador.' ), 404 );
 		}
 		// 3.14.178: el bot no puede escribirse a su propio número: nada de esperar un código que no va a llegar.
 		if ( CVD_Palla::es_movil_del_bot( $tel ) && ! self::sms_activo() ) {
-			return self::out( array( 'ok' => false, 'code' => 'admin', 'message' => 'Este móvil es el del bot de Casa Viva: el código no le puede llegar por WhatsApp. Pídeselo al administrador (te lo da en persona).' ), 409 );
+			return self::out( array( 'ok' => false, 'code' => 'admin', 'message' => 'Este teléfono es el del bot de Casa Viva: el código no le puede llegar por mensaje. Pídeselo al administrador (te lo da en persona).' ), 409 );
 		}
 		$canal = 'sms' === sanitize_key( (string) $request->get_param( 'canal' ) ) ? 'sms' : 'whatsapp';
 		if ( 'sms' === $canal && ! self::sms_activo() ) {
@@ -80,7 +80,7 @@ final class CVD_Palla_Entrar {
 	public static function entrar( WP_REST_Request $request ): WP_REST_Response {
 		$tel = CVD_Triciclub::telefono( (string) $request->get_param( 'telefono' ) );
 		$uid = self::usuario( $tel );
-		if ( ! $uid && ! self::es_chofer_app( $request ) ) { return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta como mensajero.' ), 404 ); }
+		if ( ! $uid && ! self::es_chofer_app( $request ) ) { return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese teléfono no está dado de alta como mensajero.' ), 404 ); }
 		$err = CVD_Triciclub::comprobar_codigo( $tel, (string) $request->get_param( 'codigo' ) );
 		if ( '' !== $err ) {
 			$m = array( 'wrong' => 'Código mal. Mira otra vez el mensaje.', 'expired' => 'Ese código venció. Pide otro.', 'tries' => 'Demasiados intentos. Pide otro código.' );

@@ -1,3 +1,11 @@
+# CURRENT — CV-PALLA-KIT-1612: rediseño de la app del mensajero (2026-12-16)
+
+- Base `respaldo/core-3.14.203-hosting` (d995fe7), Core 3.14.203. Una sola app del mensajero en `/palla/`, manifest «Pa'llá», REV `kit1612`. Chofer y pasajero siguen en el código y se ven solo si `cvd_pv` es `prueba` o `si`. Con `no`, `/palla/mensajero`, `/palla/inicio`, `/palla/chofer`, `/palla/ir` y `/palla/triciclub` redirigen a `/palla/`.
+- Textos en `assets/palla/textos.js` (versión final del Entrenador, 16-dic). Dudas 14 y 15: «Ahora no» y «teléfono». Horario de recogida por defecto «de 10:00 a. m. a 5:00 p. m., todos los días» (`cvd_tarjeta_recogida_horas` y `cvd_palla_horario_dias`). Pase a un compañero: `cvd_palla_pase_min` (5). Efectivo: `cvd_palla_efectivo_hora`. San Miguel del Padrón: `cvd_palla_por_confirmar`.
+- No desplegado. No se tocó NexoFirma ni secretos. Siguiente: revisión y, si Ernesto aprueba, despliegue con copia previa.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-ALT-CURRU: alts de fotos protegidos en la API REST + alt de Curru (2026-12-12)
 
 - Los alts de 15 productos 8xxx (Kevin) que CV-02 puso el 12-dic a las 00:53 (Cuba) los pisó el retoque posterior a la publicación de Kevin: VPS /root/kevin-agotados-1212/retoque.mjs (lanzado por fin.sh, terminó 01:00), con PUT /wc/v3/products/<id> images[].alt = nombre / «nombre – foto N». No está programado: ejecución única ya terminada. Ese script no está en git.

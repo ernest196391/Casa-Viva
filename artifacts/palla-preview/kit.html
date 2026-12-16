@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es" class="cvx-on"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pa'llá · captura</title>
+<link rel="stylesheet" href="../../wordpress/casa-viva-dropship-core/assets/palla/tokens.css">
+<link rel="stylesheet" href="../../wordpress/casa-viva-dropship-core/assets/palla/redesign.css">
+</head>
+<body class="cvx-on"><div id="app"></div>
+<script src="../../wordpress/casa-viva-dropship-core/assets/palla/textos.js"></script>
+<script src="../../wordpress/casa-viva-dropship-core/assets/palla/ui.js"></script>
+<script>
+(function () {
+	var id = new URLSearchParams(location.search).get('captura') || '05-inicio';
+	function pintar() { document.getElementById('app').innerHTML = window.PallaUI.captura(id); }
+	if (id.indexOf('tarifa') === -1 && id !== '17-tarifas' && id !== '18-tarifas-todos') { pintar(); return; }
+	fetch('../../wordpress/casa-viva-dropship-core/data/shipping-rates.csv').then(function (r) { return r.text(); }).then(function (csv) {
+		var rows = [], lines = csv.split(/\n/);
+		for (var i = 1; i < lines.length; i++) {
+			var p = lines[i].split(',');
+			if (p.length < 4 || p[3] !== 'yes') { continue; }
+			var muni = p[0], zona = p[1], fee = parseInt(p[2], 10) || 0;
+			rows.push({ m: muni, z: zona, fee: fee, c: fee <= 0 || muni === 'San Miguel del Padrón' });
+		}
+		window.PALLA_TARIFAS = rows;
+		window.PALLA = Object.assign({}, window.PALLA || {}, { tarifas: rows, porConfirmar: ['San Miguel del Padrón'] });
+		pintar();
+	}).catch(pintar);
+})();
+</script>
+</body></html>
