@@ -88,7 +88,7 @@
 	function card(o) {
 		var st = stage(o);
 		return {
-			id: o.id, number: String(o.id), stage: st, test: false, when: o.when, eta: o.eta || '', arrived: o.arrived || '', dest: null, pase: o.pase && o.pase.from === W.me ? { to: o.pase.to, toName: compaName(o.pase.to) } : null,
+			id: o.id, number: String(o.id), stage: st, test: false, when: o.when, eta: o.eta || '', arrived: o.arrived || '', dest: null, pase: o.pase && o.pase.from === W.me ? { to: o.pase.to, toName: compaName(o.pase.to), at: o.pase.at || '' } : null,
 			customer: { name: o.cust.name, first: o.cust.name.split(' ')[0], address: o.cust.address, zone: o.zone, reference: o.cust.ref, note: '', phone: o.cust.phone, phoneLabel: '+53 ' + o.cust.phone.slice(2, 6) + ' ' + o.cust.phone.slice(6), alt: '', altLabel: '' },
 			map: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.cust.address + ', ' + o.zone + ', La Habana'), items: o.items, pickup: { place: STORE, zone: 'Nuevo Vedado', hours: 'de 10:00 a. m. a 5:00 p. m.', suppliers: [] }, assembly: '',
 			money: st === 'delivered' ? { after: true, prepaid: defaults(o).prepaid, bring: moneyText(bringAfter(o)) || 'Nada', sentence: sentence(o), deadline: deadline(o.atHour || hour()), fee: o.fee, feeText: money(o.fee, 'CUP') } : moneyBefore(o)
@@ -219,7 +219,7 @@
 		if (!o) { return { result: 'not_found', message: MSG.not_found() }; }
 		if (['pickup', 'route'].indexOf(stage(o)) === -1) { return { result: 'not_now', number: n, message: '#' + n + ': ahora no se puede pasar (si hay un problema avisado, la tienda decide).' }; }
 		if (!COMPAS.some(function (x) { return x.id === to; })) { return { result: 'bad_to', number: n, message: 'Elige a un compañero que use Pa\'llá.' }; }
-		o.pase = { from: W.me, to: to }; note('#' + n + ': le pides a ' + compaName(to) + ' que la acepte (el bot le escribiría con su enlace).');
+		o.pase = { from: W.me, to: to, at: new Date().toISOString().slice(0, 19).replace('T', ' ') }; note('#' + n + ': le pides a ' + compaName(to) + ' que la acepte (el bot le escribiría con su enlace).');
 		return { result: 'pass_sent', number: n, message: '🔁 #' + n + ': le pedimos a ' + compaName(to).split(' ')[0] + ' que la acepte. Sigue siendo tuya hasta que diga que sí.', carrera: card(o) };
 	}
 	function pase(b) { // CVD_Palla_Api::pass_answer

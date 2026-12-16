@@ -1,14 +1,15 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="es" class="cvx-on"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pa'llá · práctica (local)</title>
-<!-- El modo práctica de verdad (assets/palla/practica.js) sin servidor: abrir con ?practica=1 (y &sim=1 para el simulador). -->
-<link rel="stylesheet" href="../../wordpress/casa-viva-dropship-core/assets/palla/app.css?v=3"></head>
-<body><div id="app"></div>
-<script>window.PALLA = { api: '/no-hay-api/', session: '/no-hay-sesion', sw: '', scope: '', version: 'local', mode: 'no', whatsapp: '5354056173', storeMap: 'https://www.google.com/maps' };</script>
+<link rel="stylesheet" href="../../wordpress/casa-viva-dropship-core/assets/palla/tokens.css">
+<link rel="stylesheet" href="../../wordpress/casa-viva-dropship-core/assets/palla/app.css">
+<link rel="stylesheet" href="../../wordpress/casa-viva-dropship-core/assets/palla/redesign.css"></head>
+<body class="cvx-on"><div id="app"></div>
+<script>window.PALLA = { api: '/no-hay-api/', session: '/no-hay-sesion', sw: '', scope: '', version: 'local', mode: 'no', whatsapp: '5354056173', storeMap: 'https://www.google.com/maps/search/?api=1&query=23.1143,-82.39774', horario: 'de 10:00 a. m. a 5:00 p. m.', horarioDias: 'todos los días', efectivoHora: '4:00 p. m.', paseMin: 5, porConfirmar: ['San Miguel del Padrón'] };</script>
 <script>
 (function () {
 	var v = Date.now(), b = '../../wordpress/casa-viva-dropship-core/assets/palla/';
-	[b + 'practica.js', b + 'app.js', 'simulacion.js'].forEach(function (s) {
+	[b + 'textos.js', b + 'ui.js', b + 'practica.js', b + 'app.js'].forEach(function (s) {
 		document.write('<script src="' + s + '?v=' + v + '"><' + '/script>');
 	});
 })();

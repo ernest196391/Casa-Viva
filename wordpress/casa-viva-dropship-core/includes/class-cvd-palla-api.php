@@ -53,6 +53,7 @@ final class CVD_Palla_Api {
 		// 3.14.67.1: pasar la carrera a un compañero (él la acepta en su app; hasta entonces sigue siendo de quien la pasa).
 		register_rest_route( self::NS, '/palla/pasar', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'pass_request' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/palla/pase', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'pass_answer' ), 'permission_callback' => $auth ) );
+		register_rest_route( self::NS, '/palla/tarifas', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'tarifas' ), 'permission_callback' => $auth ) );
 	}
 
 	/** @return true|WP_Error */
@@ -118,6 +119,22 @@ final class CVD_Palla_Api {
 	// ------------------------------------------------------------------ Pasar la carrera (3.14.67.1)
 
 	/** El pase pendiente del pedido: {from, to, at} o null. */
+	public static function pass_minutes(): int {
+		return max( 1, absint( get_option( 'cvd_palla_pase_min', 5 ) ) );
+	}
+
+	/** El pase ya no se puede aceptar: sigue siendo de quien la tenía. Sin `at` no caduca (pases viejos). */
+	public static function pass_expired( array $pass ): bool {
+		$at = strtotime( (string) ( $pass['at'] ?? '' ) . ' UTC' );
+		return $at && ( time() - $at ) > self::pass_minutes() * MINUTE_IN_SECONDS;
+	}
+
+	/** GET palla/tarifas — las tarifas reales, para guardarlas en el teléfono. */
+	public static function tarifas( WP_REST_Request $request ): WP_REST_Response {
+		unset( $request );
+		return self::out( array( 'ok' => true, 'rows' => CVD_Palla::tarifas_publicas() ) );
+	}
+
 	public static function pass_of( WC_Order $order ): ?array {
 		$raw = json_decode( (string) $order->get_meta( '_cvd_palla_pase', true ), true );
 		return is_array( $raw ) && ! empty( $raw['from'] ) && ! empty( $raw['to'] ) ? array( 'from' => absint( $raw['from'] ), 'to' => absint( $raw['to'] ), 'at' => (string) ( $raw['at'] ?? '' ) ) : null;
@@ -133,7 +150,7 @@ final class CVD_Palla_Api {
 		$pass = self::pass_of( $order );
 		if ( ! $pass || $pass['from'] !== $me->ID ) { return null; }
 		$to = get_userdata( $pass['to'] );
-		return array( 'to' => $pass['to'], 'toName' => $to ? (string) $to->display_name : 'tu compañero' );
+		return array( 'to' => $pass['to'], 'toName' => $to ? (string) $to->display_name : 'tu compañero', 'at' => (string) ( $pass['at'] ?? '' ) );
 	}
 
 	/** Mensajeros a los que se les puede pasar una carrera: los que pueden entrar en Pa'llá (para poder aceptarla), sin mí. */
@@ -154,7 +171,7 @@ final class CVD_Palla_Api {
 		foreach ( $orders as $order ) {
 			if ( ! $order instanceof WC_Order ) { continue; }
 			$pass = self::pass_of( $order );
-			if ( ! $pass || $pass['to'] !== $me->ID || $pass['from'] !== absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) ) { continue; }
+			if ( ! $pass || $pass['to'] !== $me->ID || $pass['from'] !== absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) || self::pass_expired( $pass ) ) { continue; }
 			$from = get_userdata( $pass['from'] );
 			$out[] = array(
 				'id'       => $order->get_id(),
@@ -231,6 +248,11 @@ final class CVD_Palla_Api {
 			$order->add_order_note( 'Pa\'llá: ' . $me->display_name . ' no aceptó el pase' . ( $from ? ' de ' . $from->display_name : '' ) . '.' );
 			$order->save();
 			$out = array( 'result' => 'pass_declined', 'message' => 'Listo, no aceptaste #' . $number . '. Se lo decimos a tu compañero.' );
+		} elseif ( $pass && self::pass_expired( $pass ) ) {
+			self::clear_pass( $order );
+			$order->add_order_note( 'Pa\'llá: el pase caducó. La carrera sigue con quien la tenía.' );
+			$order->save();
+			$out = array( 'result' => 'pass_expired', 'message' => '#' . $number . ': nadie la aceptó a tiempo. Sigue siendo de quien la tenía.' );
 		} elseif ( $pass && $pass['to'] === $me->ID && 'acepto' === $decision ) {
 			if ( 'yes' === $order->get_meta( '_cvd_delivery_incident_active', true ) || ! in_array( $status, array( 'assigned', 'accepted', 'to_store', 'picked_up', 'handed_over' ), true ) ) {
 				self::clear_pass( $order );

@@ -88,7 +88,14 @@ final class CVD_Pv {
 	}
 
 	public static function route(): void {
-		$kind = self::path_kind( (string) ( $_SERVER['REQUEST_URI'] ?? '' ) );
+		$uri = (string) ( $_SERVER['REQUEST_URI'] ?? '' );
+		$path = class_exists( 'CVD_Palla' ) ? CVD_Palla::request_path( $uri ) : '';
+		$destino = class_exists( 'CVD_Palla' ) ? CVD_Palla::entrada_unificada( $path, 'no' !== self::mode() ) : '';
+		if ( '' !== $destino && rtrim( $path, '/' ) !== rtrim( $destino, '/' ) ) {
+			wp_safe_redirect( home_url( $destino ), 302 );
+			exit;
+		}
+		$kind = self::path_kind( $uri );
 		if ( '' === $kind ) { return; }
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) { define( 'DONOTCACHEPAGE', true ); }
 		do_action( 'litespeed_control_set_nocache', 'Pa\'llá transporte' );

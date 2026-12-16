@@ -63,7 +63,7 @@ final class CVD_Palla_Entrar {
 		}
 		// 3.14.178: el bot no puede escribirse a su propio número: nada de esperar un código que no va a llegar.
 		if ( CVD_Palla::es_movil_del_bot( $tel ) && ! self::sms_activo() ) {
-			return self::out( array( 'ok' => false, 'code' => 'admin', 'message' => 'Este móvil es el del bot de Casa Viva: el código no le puede llegar por WhatsApp. Pídeselo al administrador (te lo da en persona).' ), 409 );
+			return self::out( array( 'ok' => false, 'code' => 'admin', 'message' => 'Este móvil es el del bot de Casa Viva: el código no le puede llegar por mensaje. Pídeselo al administrador (te lo da en persona).' ), 409 );
 		}
 		$canal = 'sms' === sanitize_key( (string) $request->get_param( 'canal' ) ) ? 'sms' : 'whatsapp';
 		if ( 'sms' === $canal && ! self::sms_activo() ) {
