@@ -1412,7 +1412,7 @@
 				: '<button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="codigo">Mandarme el código</button>') : '';
 		var ask = (b.code === 'palla_nolink' || b.code === 'palla_token') && C.whatsapp ? '<p>Toca el botón, envía el mensaje y en un momento te llega <b>tu enlace</b> por WhatsApp. Tócalo y entras.</p><a class="pl-btn pl-btn--primary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Pa\'llá') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Pedir mi enlace por WhatsApp</a>' : '';
 		var ayuda = !ask && C.whatsapp ? '<a class="pl-btn pl-btn--secondary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, soy mensajero de Pa\'llá y la app me dice: ' + (b.message || title)) + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : ''; // 3.14.184 (top 8 · 6)
-		return '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>' + esc(title) + '</h1>' + (ask || paste || login ? '' : '<p>' + esc(b.message || '') + '</p>') + ayuda + login + (login && ask ? '<p style="margin-top:18px">O pídelo por WhatsApp:</p>' + ask.replace(/<p>.*?<\/p>/, '').replace('pl-btn--primary', 'pl-btn--secondary') : ask) + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
+		return '<main class="pl-closed"><h1>' + esc(title) + '</h1>' + (ask || paste || login ? '' : '<p>' + esc(b.message || '') + '</p>') + ayuda + login + (login && ask ? '<p style="margin-top:18px">O pídelo por WhatsApp:</p>' + ask.replace(/<p>.*?<\/p>/, '').replace('pl-btn--primary', 'pl-btn--secondary') : ask) + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
 	}
 
 	function practiceBar() {
@@ -1504,7 +1504,7 @@
 		if (state.blocked) { html = screenBlocked(); }
 		else if (!state.hoy) {
 			html = state.loading ? CARGA_HTML // 3.14.69.15: logo animado
-				: '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Sin conexión</h1><p>La primera vez hace falta señal para bajar tus carreras.</p><button type="button" class="pl-btn pl-btn--primary" data-act="retry">Probar otra vez</button>' + (C.whatsapp ? '<a class="pl-btn pl-btn--secondary" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, la app de mensajero de Pa\'llá no me carga.') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : '') + '</main>';
+				: '<main class="pl-closed"><h1>Sin conexión</h1><p>La primera vez hace falta señal para bajar tus carreras.</p><button type="button" class="pl-btn pl-btn--primary" data-act="retry">Probar otra vez</button>' + (C.whatsapp ? '<a class="pl-btn pl-btn--secondary" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, la app de mensajero de Pa\'llá no me carga.') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : '') + '</main>';
 		} else {
 			var c = r.id ? findCarrera(r.id) : null;
 			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar', 'franja'].indexOf(r.view) !== -1 && !c) { r.view = 'carreras'; }

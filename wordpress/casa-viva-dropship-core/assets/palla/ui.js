@@ -59,7 +59,8 @@
 		return h;
 	}
 	function top(izq) {
-		return '<header class="cvx-top"><div class="cvx-top__izq">' + (izq || '') + '</div>' + marca() + '</header>';
+		// kit1612sinp (Ernesto): sin logo «P» en ninguna pantalla. Barra solo con el logo → fuera la barra entera.
+		return izq ? '<header class="cvx-top"><div class="cvx-top__izq">' + izq + '</div></header>' : '';
 	}
 	function atras(hash) {
 		var href = hash ? ' href="' + esc(hash) + '"' : '';
@@ -144,11 +145,11 @@
 		var b = cargaBase();
 		var img = function (c, f) { return b ? '<img class="cv-luz-' + c + '" src="' + b + f + '" alt="" draggable="false">' : ''; };
 		return '<main class="cvx-carga" role="status" aria-label="' + esc(tx('marca')) + '"><div class="cv-luz"><div class="cv-luz-esc">'
-			+ img('fondo', 'fondo.webp') + img('halo', 'halo.webp') + img('icono', 'icono.webp')
+			+ img('fondo', 'fondo.webp') + img('halo', 'halo.webp') 
 			+ '<p class="cvx-luz-nombre">' + esc(tx('marca')) + '</p></div></div></main>';
 	}
 	function pantallaEntrar(m) {
-		return '<main class="cvx-entrar"><section class="cvx-hoja">' + insignia()
+		return '<main class="cvx-entrar"><section class="cvx-hoja">'
 			+ '<label class="cvx-h" for="pl-tel" style="font:500 22px/28px var(--cv-fuente);color:var(--cv-gris)">' + esc(tx('tuMovil')) + '</label>'
 			+ '<div class="cvx-tel"><span>' + esc(tx('prefijo')) + '</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567" value="' + esc(m.entrarTel || '') + '" aria-label="' + esc(tx('tuMovil')) + '"></div>'
 			+ btn(tx('mandarmeCodigo'), 'codigo')
@@ -220,7 +221,7 @@
 	// El marco común del seguimiento: bandas arriba, mapa a sangre (data-pv-app-mapa, lo monta app.js), pastilla y logo, panel crema.
 	function escena(m, pill, pillHref, panel, extra, tipo) {
 		return '<div class="cvx pv pv-app" data-pv-tipo="' + esc(tipo) + '">' + bandas(m) + '<div class="pv-escena"><div class="pv-mapa" data-pv-app-mapa></div>'
-			+ '<header class="pv-top">' + (pillHref ? '<a class="pv-pill" href="' + esc(pillHref) + '">' + esc(pill) + '</a>' : '<span class="pv-pill">' + esc(pill) + '</span>') + (tipo === 'oferta' ? '' : '<span class="pv-marca">' + MARCA + '</span>') + '</header>'
+			+ '<header class="pv-top">' + (pillHref ? '<a class="pv-pill" href="' + esc(pillHref) + '">' + esc(pill) + '</a>' : '<span class="pv-pill">' + esc(pill) + '</span>') + '' + '</header>'
 			+ (extra || '') + (tipo === 'oferta'
 				? '<details class="pv-osm pv-osm--i"><summary aria-label="© OpenStreetMap">ⓘ</summary><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></details>'
 				: '<a class="pv-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>')

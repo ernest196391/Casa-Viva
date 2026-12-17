@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class CVD_Palla {
 	/** franja-textos-1512: revisión de los archivos de Pa'llá (suma al ?v= y a la caché del service worker). */
-	const REV = 'kit1612tarifas2'; // 16-dic 23:xx: pestaña Tarifas sin la «P» arriba y sin «Tu mensajería» bajo el precio (antes kit1612tarifas; 16-dic 23:xx: tarifas nuevas (+500 cercanas / +750 lejanas) con la parte de Pa'llá (250/350) y el cliente llama directo al mensajero en el seguimiento (antes kit1712limpio; 16-dic 22:xx: mapa desde nuestro dominio, «Disponible» fino, textos de ayuda fuera (antes kit1712mapa, kit1712qa, kit1712vivo, kit1612:
+	const REV = 'kit1612sinp'; // 16-dic 23:xx: sin logo «P» en ninguna pantalla de Pa'llá (antes kit1612tarifas2; 16-dic 23:xx: pestaña Tarifas sin la «P» arriba y sin «Tu mensajería» bajo el precio (antes kit1612tarifas; 16-dic 23:xx: tarifas nuevas (+500 cercanas / +750 lejanas) con la parte de Pa'llá (250/350) y el cliente llama directo al mensajero en el seguimiento (antes kit1712limpio; 16-dic 22:xx: mapa desde nuestro dominio, «Disponible» fino, textos de ayuda fuera (antes kit1712mapa, kit1712qa, kit1712vivo, kit1612:
 	// 16-dic noche: «Carreras» y «Carrera nueva» con el mapa protagonista, sin la «P» y firma en ⓘ (antes kit1712qa, kit1712vivo, kit1612; sube la caché del service worker sin tocar CVD_VERSION)
 	/** 3.14.178: huella SHA-256 (pública) del certificado de la firma nueva de las APK (3-dic-2026). */
 	public const HUELLA_NUEVA = 'CD:DB:B4:0C:52:41:80:3C:55:21:77:9E:9E:6C:53:23:1B:5B:3E:24:61:4C:51:9C:19:82:AC:D2:90:B8:BC:2D';
@@ -434,7 +434,7 @@ final class CVD_Palla {
 		$img = static function ( string $clase, string $file ) use ( $b, $v ): string {
 			return '<img class="cv-luz-' . $clase . '" src="' . esc_url( $b . $file . $v ) . '" alt="" draggable="false">';
 		};
-		return '<div class="cv-luz"><div class="cv-luz-esc">' . $img( 'fondo', 'fondo.webp' ) . $img( 'halo', 'halo.webp' ) . $img( 'icono', 'icono.webp' ) . '<p class="cvx-luz-nombre">Pa\'llá</p></div></div>';
+		return '<div class="cv-luz"><div class="cv-luz-esc">' . $img( 'fondo', 'fondo.webp' ) . $img( 'halo', 'halo.webp' ) . '<p class="cvx-luz-nombre">Pa\'llá</p></div></div>';
 	}
 
 	private static function page(): void {
@@ -446,7 +446,7 @@ final class CVD_Palla {
 		$practice = isset( $_GET['practica'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo elige la página, no cambia nada.
 		$closed = 'no' === self::mode() && ! $practice;
 		$body = $closed
-			? '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Todavía no está abierta</h1><p>' . esc_html( self::closed_text( 'closed' ) ) . '</p></main>'
+			? '<main class="pl-closed"><h1>Todavía no está abierta</h1><p>' . esc_html( self::closed_text( 'closed' ) ) . '</p></main>'
 			: '<div id="app" aria-live="polite"><main class="pl-closed pl-loading" role="status" aria-label="Pa’llá">' . self::carga_luz() . '</main></div>' // 3.14.203: carga «Luz» (halo amarillo que respira; antes 3.14.201 «La P respira»)
 				. '<noscript><main class="pl-closed"><h1>Activa JavaScript</h1><p>Pa\'llá necesita JavaScript para funcionar.</p></main></noscript>'
 				. '<script>window.PALLA=' . wp_json_encode( self::config() ) . ';</script>'
@@ -537,7 +537,7 @@ final class CVD_Palla {
 		if ( ! $user instanceof WP_User || ! $user->ID ) { wp_safe_redirect( wp_login_url( home_url( '/palla/tienda' ) ) ); exit; }
 		if ( ! array_intersect( array( 'administrator', 'shop_manager', 'cvd_clerk', 'cvd_operator' ), (array) $user->roles ) ) {
 			status_header( 403 );
-			self::store_shell( '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Solo para la tienda</h1><p>Esta página es para las dependientas y la administración de Casa Viva.</p></main>' );
+			self::store_shell( '<main class="pl-closed"><h1>Solo para la tienda</h1><p>Esta página es para las dependientas y la administración de Casa Viva.</p></main>' );
 		}
 		$g = self::store_groups();
 		// seguimiento-vivo-1712 (V5): /palla/tienda/?vivo=1 → los mensajeros en reparto (el mapa pregunta cada 5 s).

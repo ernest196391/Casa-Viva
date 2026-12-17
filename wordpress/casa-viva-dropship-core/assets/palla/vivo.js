@@ -324,7 +324,7 @@
 		return '<div class="pv-barra"><span class="pv-barra__pct">' + pct + ' %</span><div class="pv-barra__riel" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="transform:scaleX(' + (pct / 100) + ')"></i></div></div>';
 	}
 	function cabecera(pill, href) {
-		return '<header class="pv-top">' + (pill ? (href ? '<a class="pv-pill" href="' + esc(href) + '">' + esc(pill) + '</a>' : '<span class="pv-pill">' + esc(pill) + '</span>') : '<span></span>') + '<span class="pv-marca">' + MARCA + '</span></header>';
+		return '<header class="pv-top">' + (pill ? (href ? '<a class="pv-pill" href="' + esc(href) + '">' + esc(pill) + '</a>' : '<span class="pv-pill">' + esc(pill) + '</span>') : '<span></span>') + '</header>'; // kit1612sinp: sin logo «P»
 	}
 	function atribucion() { return '<a class="pv-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'; }
 	function nombreCorto(n) { // «Dayana Rodríguez» → «Dayana R.»
