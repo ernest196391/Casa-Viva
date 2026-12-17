@@ -96,7 +96,7 @@
 			var b = document.createElement('div');
 			b.setAttribute('style', 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#111;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;font:15px system-ui,sans-serif;box-shadow:0 4px 16px #0005');
 			var url = 'intent://' + location.host + location.pathname + '?k=' + encodeURIComponent(K) + '#Intent;scheme=https;package=company.casaviva.palla.chofer;end';
-			b.innerHTML = '<span style="flex:1">¿Tienes la app Pa\'llá Chofer? Sigue allí con la misma cuenta.</span><a href="' + url + '" style="background:#ffc21a;color:#111;font-weight:700;padding:8px 12px;border-radius:10px;text-decoration:none">Abrir app</a><button type="button" aria-label="Cerrar" style="background:none;border:0;color:#fff;font-size:20px">×</button>';
+			b.innerHTML = '<span style="flex:1">¿Tienes la app Pa\'llá? Sigue allí con la misma cuenta.</span><a href="' + url + '" style="background:#ffc21a;color:#111;font-weight:700;padding:8px 12px;border-radius:10px;text-decoration:none">Abrir app</a><button type="button" aria-label="Cerrar" style="background:none;border:0;color:#fff;font-size:20px">×</button>';
 			b.querySelector('button').addEventListener('click', function () { lsSet('ch.sinapp', '1'); b.remove(); });
 			document.body.appendChild(b);
 		};
@@ -211,7 +211,7 @@
 	}
 	function avisoGpsChofer(alOk) {
 		if (gpsError === 'denegado') {
-			U.hojaSobre('<h2 class="p-h2" style="margin:0 0 8px">Permitir ubicación</h2><p class="p-2">Tu GPS está encendido, pero Pa\'llá Chofer necesita permiso para ver dónde estás y mandarte viajes cerca.</p><button type="button" class="p-btn p-btn--marca p-btn--ancho" id="gps-ok">Permitir ubicación</button><button type="button" class="p-btn p-btn--suave p-btn--ancho" id="gps-re" style="margin-top:8px">Reintentar</button>', function (h) {
+			U.hojaSobre('<h2 class="p-h2" style="margin:0 0 8px">Permitir ubicación</h2><p class="p-2">Tu GPS está encendido, pero Pa\'llá necesita permiso para ver dónde estás y mandarte viajes cerca.</p><button type="button" class="p-btn p-btn--marca p-btn--ancho" id="gps-ok">Permitir ubicación</button><button type="button" class="p-btn p-btn--suave p-btn--ancho" id="gps-re" style="margin-top:8px">Reintentar</button>', function (h) {
 				var ok = $('#gps-ok', h), re = $('#gps-re', h);
 				if (ok) { ok.onclick = function () { abrirAjustesApp(); }; }
 				if (re) {

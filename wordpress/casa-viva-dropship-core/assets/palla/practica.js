@@ -9,6 +9,35 @@
 	var PROBLEMS = { no_estaba: 'El cliente no estaba', parte: 'Solo quiso una parte', devuelve: 'Lo devuelve', vale_mal: 'El vale está mal', otro: 'Otro problema' };
 	var STORE = 'Casa Viva · Conill A esq. 45 #864';
 
+	/* sinp2-1612: las mensajerías de la práctica salen de la tabla EN VIVO (window.PALLA.tarifas, la misma de Tarifas).
+	 * Los números fijos de abajo son solo respaldo si la tabla no llega, y son los valores del 16-dic-2026 (tras la subida). */
+	function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+	var TARIFA_ZONAS = {
+		'Siboney, Playa': ['Playa', 'Siboney', 2800],
+		'El Vedado, Plaza': ['Plaza de la Revolucion', 'El Vedado', 2000],
+		'Vedado': ['Plaza de la Revolucion', 'El Vedado', 2000],
+		'Lawton, 10 de Octubre': ['Diez de Octubre', 'Lawton', 2500],
+		'Lawton': ['Diez de Octubre', 'Lawton', 2500],
+		'Alamar, Habana del Este': ['Habana del Este', 'Alamar', 4250],
+		'Cerro': ['Cerro', '', 2200],
+		'Centro Habana': ['Centro Habana', '', 2100],
+		'Playa': ['Playa', 'Playa', 2300]
+	};
+	function tarifa(zone) {
+		var d = TARIFA_ZONAS[zone];
+		if (!d) { return null; }
+		var T = (window.PALLA && window.PALLA.tarifas) || [];
+		for (var i = 0; i < T.length; i++) {
+			var r = T[i];
+			if (r && !r.c && r.fee > 0 && norm(r.m) === norm(d[0]) && (d[1] === '' ? (norm(r.z) === '' || norm(r.z) === norm(d[0])) : norm(r.z) === norm(d[1]))) { return r.fee; }
+		}
+		return d[2];
+	}
+	function alDia() { // también para lo guardado en el teléfono antes de una subida de tarifas
+		if (!W || !W.orders) { return; }
+		W.orders.forEach(function (o) { var f = tarifa(o.zone); if (f && o.fee !== f) { o.fee = f; } });
+	}
+
 	function money(a, cur) {
 		var dec = cur === 'CUP' || Math.abs(a - Math.round(a)) < 0.005 ? 0 : 2;
 		var p = (+a).toFixed(dec).split('.');
@@ -34,15 +63,15 @@
 		return {
 			v: 1, online: true, me: 1, log: [], cids: {},
 			orders: [
-				o(9001, 'hoy · por la tarde', 'Siboney, Playa', ['4× Cojín decorativo — 11 USD c/u = 44 USD'], 2300, 'cash_usd', 44, {}, { name: 'Dasiel (práctica)', address: 'Calle 15 e/ 180 y 182', ref: 'frente a la escuela', phone: '5350000001' }),
-				o(9002, 'hoy · lo antes posible', 'El Vedado, Plaza', ['1× Juego de sábanas — 25 USD', '2× Funda de almohada — 5 USD c/u = 10 USD'], 1500, 'cash_cup', 12250, { USD: 10 }, { name: 'Mairelis (práctica)', address: 'Calle 23 #1054 e/ 12 y 14', ref: 'edificio azul, 3er piso', phone: '5350000002' }),
-				o(9003, 'mañana · por la mañana', 'Lawton, 10 de Octubre', ['1× Base de nevera — 20 USD'], 2000, 'zelle', 20, {}, { name: 'Yordanka (práctica)', address: 'Calle D #312 e/ 6 y 7', ref: '', phone: '5350000003' }),
-				o(9004, 'hoy · por la tarde', 'Alamar, Habana del Este', ['1× Cortina blackout — 18 USD'], 3000, 'transfer_cup', null, {}, { name: 'Osmany (práctica)', address: 'Zona 9, edificio 42, apto 6', ref: 'cerca del policlínico', phone: '5350000004' })
+				o(9001, 'hoy · por la tarde', 'Siboney, Playa', ['4× Cojín decorativo — 11 USD c/u = 44 USD'], 2800, 'cash_usd', 44, {}, { name: 'Dasiel (práctica)', address: 'Calle 15 e/ 180 y 182', ref: 'frente a la escuela', phone: '5350000001' }),
+				o(9002, 'hoy · lo antes posible', 'El Vedado, Plaza', ['1× Juego de sábanas — 25 USD', '2× Funda de almohada — 5 USD c/u = 10 USD'], 2000, 'cash_cup', 12250, { USD: 10 }, { name: 'Mairelis (práctica)', address: 'Calle 23 #1054 e/ 12 y 14', ref: 'edificio azul, 3er piso', phone: '5350000002' }),
+				o(9003, 'mañana · por la mañana', 'Lawton, 10 de Octubre', ['1× Base de nevera — 20 USD'], 2500, 'zelle', 20, {}, { name: 'Yordanka (práctica)', address: 'Calle D #312 e/ 6 y 7', ref: '', phone: '5350000003' }),
+				o(9004, 'hoy · por la tarde', 'Alamar, Habana del Este', ['1× Cortina blackout — 18 USD'], 4250, 'transfer_cup', null, {}, { name: 'Osmany (práctica)', address: 'Zona 9, edificio 42, apto 6', ref: 'cerca del policlínico', phone: '5350000004' })
 			]
 		};
 	}
 	var W;
-	function load() { try { W = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { W = null; } if (!W || W.v !== 1) { W = fresh(); save(); } }
+	function load() { try { W = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { W = null; } if (!W || W.v !== 1) { W = fresh(); save(); } alDia(); }
 	function save() { try { localStorage.setItem(KEY, JSON.stringify(W)); } catch (e) {} }
 	function find(id) { for (var i = 0; i < W.orders.length; i++) { if (String(W.orders[i].id) === String(id)) { return W.orders[i]; } } return null; }
 
@@ -85,10 +114,13 @@
 		var d = deadline(o.atHour || hour());
 		return 'Lleva ' + b + ' a la tienda' + detail + ' ' + d + (d.slice(-1) === '.' ? '' : '.');
 	}
+	// seguimiento-vivo-1712: puntos de práctica (aproximados, por barrio) para el mapa en vivo.
+	var GEO = { 'Siboney, Playa': [23.0905, -82.4612], 'El Vedado, Plaza': [23.1352, -82.3893], 'Lawton, 10 de Octubre': [23.0948, -82.3566], 'Alamar, Habana del Este': [23.1622, -82.2785], 'Cerro': [23.1093, -82.3787], 'Centro Habana': [23.1378, -82.3702] };
+	function geo(o) { return GEO[o.zone] || null; }
 	function card(o) {
 		var st = stage(o);
 		return {
-			id: o.id, number: String(o.id), stage: st, test: false, when: o.when, eta: o.eta || '', arrived: o.arrived || '', dest: null, pase: o.pase && o.pase.from === W.me ? { to: o.pase.to, toName: compaName(o.pase.to) } : null,
+			id: o.id, number: String(o.id), stage: st, test: false, when: o.when, eta: o.eta || '', arrived: o.arrived || '', enTienda: o.enTienda || '', dest: geo(o), pase: o.pase && o.pase.from === W.me ? { to: o.pase.to, toName: compaName(o.pase.to), at: o.pase.at || '' } : null,
 			customer: { name: o.cust.name, first: o.cust.name.split(' ')[0], address: o.cust.address, zone: o.zone, reference: o.cust.ref, note: '', phone: o.cust.phone, phoneLabel: '+53 ' + o.cust.phone.slice(2, 6) + ' ' + o.cust.phone.slice(6), alt: '', altLabel: '' },
 			map: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.cust.address + ', ' + o.zone + ', La Habana'), items: o.items, pickup: { place: STORE, zone: 'Nuevo Vedado', hours: 'de 10:00 a. m. a 5:00 p. m.', suppliers: [] }, assembly: '',
 			money: st === 'delivered' ? { after: true, prepaid: defaults(o).prepaid, bring: moneyText(bringAfter(o)) || 'Nada', sentence: sentence(o), deadline: deadline(o.atHour || hour()), fee: o.fee, feeText: money(o.fee, 'CUP') } : moneyBefore(o)
@@ -96,7 +128,7 @@
 	}
 	function offer(o) {
 		var a = defaults(o);
-		return { id: o.id, number: String(o.id), when: o.when, zone: o.zone, from: 'Casa Viva · Nuevo Vedado', items: o.items, fee: o.fee, feeText: money(o.fee, 'CUP'), collect: a.prepaid ? 'Nada, ya pagó' : (moneyText(productsOf(o)) || 'Lo que diga la tienda'), change: moneyText(o.change), assembly: '', supplier: false };
+		return { id: o.id, number: String(o.id), when: o.when, zone: o.zone, from: 'Casa Viva · Nuevo Vedado', items: o.items, fee: o.fee, feeText: money(o.fee, 'CUP'), collect: a.prepaid ? 'Nada, ya pagó' : (moneyText(productsOf(o)) || 'Lo que diga la tienda'), change: moneyText(o.change), assembly: '', supplier: false, dest: geo(o) };
 	}
 	// 3.14.83: en la práctica, el botón Disponible y sus ajustes se guardan solo en memoria.
 	var DISP = { on: true, legacy: true, zonas: [], solo: false, hasta: '' };
@@ -110,6 +142,13 @@
 		DISP.legacy = false;
 		return dispView();
 	}
+	function parteEjemplo() {
+		var k = (/[?&]parte=(ejemplo|aviso|tope)(?:&|$)/.exec(location.search) || [])[1];
+		if (!k) { return null; }
+		var e = { ejemplo: [1250, 250], aviso: [2250, 0], tope: [3750, 0] }[k];
+		var f = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' CUP'; };
+		return { linea: 'Parte de la app: ' + f(e[0]) + ' · Pagado: ' + f(e[1]), aviso: k === 'aviso' ? 'Puedes ir pagando cuando quieras.' : '', pausado: k === 'tope', pausaTexto: k === 'tope' ? 'Ponte al día con la parte de la app para seguir cogiendo carreras.' : '', formas: k === 'tope' ? 'En la tienda, por transferencia o dejándolo en cada mensajería.' : '' };
+	}
 	function hoy() {
 		var rows = [], earned = 0, pending = {};
 		W.orders.forEach(function (o) {
@@ -121,11 +160,12 @@
 		var d = new Date(), days = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 		return {
 			ok: true, now: d.toISOString(), practica: true, tester: true,
-			yo: { id: W.me, name: 'Mensajero de práctica', first: (window.PALLA_PRACTICA_NOMBRE || 'tú'), vehicle: 'Moto', available: true },
+			yo: { id: W.me, name: 'Mensajero de práctica', first: (window.PALLA_PRACTICA_NOMBRE || 'tú'), vehicle: 'Moto', vehiculo: (/[?&]veh=([a-z-]+)/.exec(location.search) || [])[1] || 'moto', available: true }, // iconos-1712
 			ofertas: W.orders.filter(function (o) { return o.stage === 'offered' && !o.owner; }).map(offer),
 			pases: pasesParaMi(), companeros: COMPAS,
 			disp: dispView(), // 3.14.83: 🟢 Disponible / ⚪ No disponible
 			carreras: W.orders.filter(function (o) { return ['pickup', 'route', 'incident'].indexOf(stage(o)) !== -1; }).map(card),
+			parteApp: parteEjemplo(), // parte-app-1612: solo con ?practica=1&parte=ejemplo|aviso|tope (capturas); si no, nada
 			dinero: { label: days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ' · ' + rows.length + (rows.length === 1 ? ' carrera entregada' : ' carreras entregadas'), delivered: rows.length, earned: earned, earnedText: String(earned).replace(/\B(?=(\d{3})+(?!\d))/g, '.'), pending: pending, pendingText: moneyText(pending), deadline: deadline(hour()), rows: rows }
 		};
 	}
@@ -133,11 +173,13 @@
 	function historial() {
 		var today = hoy().dinero, fee = function (n) { return money(n, 'CUP'); };
 		var past = [
-			{ label: 'Ayer', count: 3, earnedText: fee(6300), rows: [{ id: 1, number: '8001', zone: 'Vedado', feeText: fee(1500), cash: '25 USD', pending: false }, { id: 2, number: '8002', zone: 'Playa', feeText: fee(2300), cash: '44 USD', pending: false }, { id: 3, number: '8003', zone: 'Cerro', feeText: fee(2500), cash: '', pending: false }] },
-			{ label: 'Hace 2 días', count: 1, earnedText: fee(2000), rows: [{ id: 4, number: '7990', zone: 'Lawton', feeText: fee(2000), cash: '20 USD', pending: false }] }
+			{ label: 'Ayer', count: 3, earnedText: '', rows: [{ id: 1, number: '8001', zone: 'Vedado', fee: tarifa('Vedado'), cash: '25 USD', pending: false }, { id: 2, number: '8002', zone: 'Siboney', fee: tarifa('Siboney, Playa'), cash: '44 USD', pending: false }, { id: 3, number: '8003', zone: 'Cerro', fee: tarifa('Cerro'), cash: '', pending: false }] },
+			{ label: 'Hace 2 días', count: 1, earnedText: '', rows: [{ id: 4, number: '7990', zone: 'Lawton', fee: tarifa('Lawton'), cash: '20 USD', pending: false }] }
 		];
+		past.forEach(function (d) { var t = 0; d.rows.forEach(function (x) { t += x.fee; x.feeText = fee(x.fee); }); d.earnedText = fee(t); d.total = t; });
+		var extra = (past[0].total + past[1].total) - 7500; // los ejemplos de semana y mes sumaban los días de antes con las tarifas viejas (5.500 + 2.000)
 		var days = (today.rows.length ? [{ label: 'Hoy', count: today.rows.length, earnedText: fee(today.earned), rows: today.rows }] : []).concat(past);
-		return { ok: true, days: days, hoy: { count: today.rows.length, earnedText: fee(today.earned) }, semana: { count: today.rows.length + 4, earnedText: fee(today.earned + 8300) }, mes: { count: today.rows.length + 21, earnedText: fee(today.earned + 41200) } };
+		return { ok: true, days: days, hoy: { count: today.rows.length, earnedText: fee(today.earned) }, semana: { count: today.rows.length + 4, earnedText: fee(today.earned + 8300 + extra) }, mes: { count: today.rows.length + 21, earnedText: fee(today.earned + 41200 + extra) } };
 	}
 	var MSG = {
 		won: function (n) { return '✅ #' + n + ' es tuya. Ve a recogerla a la tienda.'; },
@@ -171,6 +213,11 @@
 		if (!o) { return { result: 'not_found', message: MSG.not_found() }; }
 		var st = stage(o), code;
 		// 3.14.71.2: «Llegué» (en camino, una vez): en la de verdad avisa a la gestora.
+		if (act === 'en_tienda') { // seguimiento-vivo-1712: «Llegué a la tienda»
+			code = st !== 'pickup' ? 'not_now' : (o.enTienda ? 'already_en_tienda' : 'en_tienda');
+			if (code === 'en_tienda') { o.enTienda = new Date().toISOString(); note('#' + n + ': Llegué a la tienda.'); }
+			return { result: code, action: act, number: n, message: code === 'en_tienda' ? '🏪 #' + n + ': anotado, estás en la tienda.' : '#' + n + ': ' + (code === 'already_en_tienda' ? 'ya constaba que estás en la tienda.' : 'eso ya no se puede en este paso.'), carrera: card(o) };
+		}
 		if (act === 'llegue') {
 			code = st !== 'route' ? 'not_now' : (o.arrived ? 'already_arrived' : 'arrived');
 			if (code === 'arrived') { o.arrived = new Date().toISOString(); note('#' + n + ': Llegué (la gestora recibiría «ya está en casa de tu cliente»).'); }
@@ -212,14 +259,14 @@
 		return { result: 'eta', number: n, message: '🕒 #' + n + ': anotado, lo entregas ' + t + '. Se lo decimos a quien lo espera.', carrera: card(o) };
 	}
 
-	var COMPAS = [{ id: 2, name: 'Pedri (práctica)' }, { id: 3, name: 'Ana (práctica)' }];
+	var COMPAS = [{ id: 2, name: 'Pedri (práctica)', vehiculo: 'moto' }, { id: 3, name: 'Ana (práctica)', vehiculo: 'bici' }, { id: 4, name: 'Luis (práctica)', vehiculo: 'triciclo' }, { id: 5, name: 'Marta (práctica)', vehiculo: 'taxi-basico' }, { id: 6, name: 'Yoel (práctica)', vehiculo: 'taxi-confort' }]; // iconos-1712
 	function compaName(id) { var c = COMPAS.filter(function (x) { return x.id === id; })[0]; return c ? c.name : 'tu compañero'; }
 	function pasar(b) { // CVD_Palla_Api::pass_request
 		var o = find(b.order), n = String(b.order), to = parseInt(b.to, 10);
 		if (!o) { return { result: 'not_found', message: MSG.not_found() }; }
 		if (['pickup', 'route'].indexOf(stage(o)) === -1) { return { result: 'not_now', number: n, message: '#' + n + ': ahora no se puede pasar (si hay un problema avisado, la tienda decide).' }; }
 		if (!COMPAS.some(function (x) { return x.id === to; })) { return { result: 'bad_to', number: n, message: 'Elige a un compañero que use Pa\'llá.' }; }
-		o.pase = { from: W.me, to: to }; note('#' + n + ': le pides a ' + compaName(to) + ' que la acepte (el bot le escribiría con su enlace).');
+		o.pase = { from: W.me, to: to, at: new Date().toISOString().slice(0, 19).replace('T', ' ') }; note('#' + n + ': le pides a ' + compaName(to) + ' que la acepte (el bot le escribiría con su enlace).');
 		return { result: 'pass_sent', number: n, message: '🔁 #' + n + ': le pedimos a ' + compaName(to).split(' ')[0] + ' que la acepte. Sigue siendo tuya hasta que diga que sí.', carrera: card(o) };
 	}
 	function pase(b) { // CVD_Palla_Api::pass_answer
@@ -245,8 +292,8 @@
 		quita: function () { var o = W.orders.filter(function (x) { return x.owner === W.me && x.stage === 'assigned'; })[0]; if (!o) { return 'No tienes carreras por recoger que la tienda te pueda quitar.'; } o.owner = 3; note('La tienda pasó #' + o.id + ' a otro mensajero.'); return 'La tienda pasó #' + o.id + ' a otro mensajero.'; },
 		recibido: function () { var c = 0; W.orders.forEach(function (o) { if (o.owner === W.me && o.stage === 'delivered' && !o.received) { o.received = true; c++; } }); note('La dependienta marcó «Dinero recibido» (' + c + ').'); return c ? 'La dependienta marcó «Dinero recibido» en ' + c + (c === 1 ? ' carrera.' : ' carreras.') : 'No había dinero por recibir.'; },
 		acepta: function () { var o = W.orders.filter(function (x) { return x.pase && x.pase.from === W.me; })[0]; if (!o) { return 'No tienes ningún pase esperando.'; } o.owner = o.pase.to; var who = compaName(o.pase.to); o.pase = null; o.eta = ''; note(who + ' aceptó #' + o.id + '.'); return who + ' aceptó #' + o.id + ': ya no es tuya.'; },
-		mepasan: function () { var id = 9000 + W.orders.length + 1; W.orders.push({ id: id, when: 'hoy · por la tarde', zone: 'Cerro', items: ['2× Toalla de baño — 9 USD c/u = 18 USD'], fee: 1800, kind: 'cash_usd', amount: 18, change: {}, cust: { name: 'Yanelis (práctica)', address: 'Calzada del Cerro #1820', ref: '', phone: '5350000010' }, owner: 2, stage: 'assigned', at: '', collected: null, transfer: false, received: false, incident: '', pase: { from: 2, to: W.me } }); note('Pedri te quiere pasar #' + id + '.'); return 'Pedri (práctica) te quiere pasar #' + id + '. Mira arriba en «Carreras».'; },
-		nueva: function () { var id = 9000 + W.orders.length + 1; W.orders.push({ id: id, when: 'hoy · lo antes posible', zone: 'Centro Habana', items: ['1× Lámpara de mesa — 15 USD'], fee: 1200, kind: 'cash_usd', amount: 15, change: {}, cust: { name: 'Lisandra (práctica)', address: 'San Lázaro #410', ref: '', phone: '5350000009' }, owner: 0, stage: 'offered', at: '', collected: null, transfer: false, received: false, incident: '' }); note('Salió una carrera nueva #' + id + '.'); return 'Salió una carrera nueva: #' + id + '.'; }
+		mepasan: function () { var id = 9000 + W.orders.length + 1; W.orders.push({ id: id, when: 'hoy · por la tarde', zone: 'Cerro', items: ['2× Toalla de baño — 9 USD c/u = 18 USD'], fee: 2200, kind: 'cash_usd', amount: 18, change: {}, cust: { name: 'Yanelis (práctica)', address: 'Calzada del Cerro #1820', ref: '', phone: '5350000010' }, owner: 2, stage: 'assigned', at: '', collected: null, transfer: false, received: false, incident: '', pase: { from: 2, to: W.me } }); note('Pedri te quiere pasar #' + id + '.'); return 'Pedri (práctica) te quiere pasar #' + id + '. Mira arriba en «Carreras».'; },
+		nueva: function () { var id = 9000 + W.orders.length + 1; W.orders.push({ id: id, when: 'hoy · lo antes posible', zone: 'Centro Habana', items: ['1× Lámpara de mesa — 15 USD'], fee: 2100, kind: 'cash_usd', amount: 15, change: {}, cust: { name: 'Lisandra (práctica)', address: 'San Lázaro #410', ref: '', phone: '5350000009' }, owner: 0, stage: 'offered', at: '', collected: null, transfer: false, received: false, incident: '' }); note('Salió una carrera nueva #' + id + '.'); return 'Salió una carrera nueva: #' + id + '.'; }
 	};
 
 	load();

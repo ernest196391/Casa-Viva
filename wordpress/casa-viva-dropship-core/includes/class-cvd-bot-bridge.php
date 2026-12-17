@@ -639,6 +639,11 @@ final class CVD_Bot_Bridge {
 	 */
 	public static function claim_by_messenger( WC_Order $order, WP_User $messenger, string $source, array $ctx = array() ): array {
 		$palla = 'palla' === $source;
+		// parte-app-1612: mensajero que pasó del tope de la parte de la app → no se le dan carreras nuevas (grupo, relevo, ventana).
+		// Devuelve «taken»: en el grupo el bot no le escribe nada. Las carreras que ya tiene siguen.
+		if ( class_exists( 'CVD_Palla_Parte' ) && absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) !== (int) $messenger->ID && CVD_Palla_Parte::paused( (int) $messenger->ID ) ) {
+			return array( 'result' => 'taken', 'parte' => 'tope' );
+		}
 		// 3.14.192 (Ernesto t95u): ventana de 10 s. Solo grupo y Pa'llá (ctx window); al resolver, skip_window.
 		if ( ! empty( $ctx['window'] ) && empty( $ctx['skip_window'] ) && class_exists( 'CVD_Ventana_Yo' ) && CVD_Ventana_Yo::enabled()
 			&& ! absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) && 'offered' === CVD_Delivery::status( $order ) && '' === CVD_Delivery::blocks_dispatch( $order ) ) {

@@ -35,15 +35,15 @@ $OPTIONS['cvd_shipping_rates'] = $rates;
 
 // --- Miraflores: «nuevos» ya no se convierte en «viejos»
 $q = CVD_Shipping_Rates::quote( 'Boyeros', 'Miraflores nuevos' );
-check( 'Miraflores nuevos → su fila', array( $q['label'], $q['fee'], $q['status'] ), array( 'Miraflores Nuevos', 3500, 'zone' ) );
+check( 'Miraflores nuevos → su fila', array( $q['label'], $q['fee'], $q['status'] ), array( 'Miraflores Nuevos', 4250, 'zone' ) );
 $q = CVD_Shipping_Rates::quote( 'Boyeros', 'Miraflores Nuevos' );
 check( 'Miraflores Nuevos exacto, sin «typed»', isset( $q['typed'] ), false );
 $q = CVD_Shipping_Rates::quote( 'Boyeros', 'miraflores nuevo' );
-check( 'miraflores nuevo (errata) → Nuevos', array( $q['label'], $q['fee'] ), array( 'Miraflores Nuevos', 3500 ) );
+check( 'miraflores nuevo (errata) → Nuevos', array( $q['label'], $q['fee'] ), array( 'Miraflores Nuevos', 4250 ) ); // tarifas-1612
 $q = CVD_Shipping_Rates::quote( 'Boyeros', 'Miraflores Viejos' );
-check( 'Miraflores Viejos intacto', array( $q['label'], $q['fee'] ), array( 'Miraflores Viejos', 2800 ) );
+check( 'Miraflores Viejos intacto', array( $q['label'], $q['fee'] ), array( 'Miraflores Viejos', 3300 ) );
 $q = CVD_Shipping_Rates::quote( 'Boyeros', 'Miraflores viejo' );
-check( 'alias «miraflores viejo» sigue', array( $q['label'], $q['fee'] ), array( 'Miraflores Viejos', 2800 ) );
+check( 'alias «miraflores viejo» sigue', array( $q['label'], $q['fee'] ), array( 'Miraflores Viejos', 3300 ) );
 check( 'alias de «nuevos» eliminado', array_key_exists( 'miraflores nuevos', CVD_Shipping_Rates::ZONE_ALIASES['boyeros'] ), false );
 
 // --- Aviso con Miraflores Nuevos cobrado bien: ya no avisa
@@ -62,7 +62,7 @@ check( 'segundo reporte = ya', CVD_Zona_Dudosa::report( $o, $pedri, 'Otra', '' )
 check( 'open_report', CVD_Zona_Dudosa::open_report( $o )['real_zone'], 'Miraflores Nuevos' );
 // pendientes para el cron: fee real y diferencia
 $pend = CVD_Zona_Dudosa::pending_request()->data['reports'];
-check( 'pendiente: diferencia +700', array( $pend[0]['order'], $pend[0]['real_fee'], $pend[0]['delta'], $pend[0]['previous_confirmed'] ), array( 7411, 3500, 700, 0 ) );
+check( 'pendiente: diferencia +1450 (tarifas-1612)', array( $pend[0]['order'], $pend[0]['real_fee'], $pend[0]['delta'], $pend[0]['previous_confirmed'] ), array( 7411, 4250, 1450, 0 ) );
 check( 'regla primera vez', CVD_Zona_Dudosa::rule_text( 0 ), 'Regla: el mensajero cobra la zona real; primera vez de esta gestora → Casa Viva cubre la diferencia.' );
 check( 'regla repite', str_contains( CVD_Zona_Dudosa::rule_text( 1 ), 'se le descuenta la diferencia de su comisión' ), true );
 // done: ya escalado, no se repite

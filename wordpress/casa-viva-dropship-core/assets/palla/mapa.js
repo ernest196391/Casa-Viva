@@ -16,7 +16,8 @@
 	var GL = VEN || 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
 	var PMT = VEN ? VEN + 'pmtiles.js' : 'https://cdn.jsdelivr.net/npm/pmtiles@4.3.0/dist/pmtiles.js';
 	// El mapa lleva la fecha en el nombre: al subir uno nuevo al VPS se cambia aquí (y la caché del teléfono no se mezcla).
-	var BASE = window.PALLA_MAPA_BASE || 'https://179-236-242-212.sslip.io/mapa/';
+	// mapa-dominio-1712: desde nuestro dominio (/palla/mapa/, mismo origen, sin CORS); antes 179-236-242-212.sslip.io.
+	var BASE = window.PALLA_MAPA_BASE || (VEN ? VEN.replace(/wp-content\/plugins\/casa-viva-dropship-core\/assets\/pv\/vendor\/$/, 'palla/mapa/') : 'https://casaviva.company/palla/mapa/');
 	var TILES = BASE + 'cuba-20261031.pmtiles';
 	var HABANA = [23.125, -82.38];
 	var NEGRO = '#121212', AMARILLO = '#FFC21A';
@@ -128,10 +129,12 @@
 		s.id = 'pl-mapa-css';
 		s.textContent = '.pl-mk{position:relative;display:block;line-height:0}'
 			+ '.pl-mk svg{display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.28))}'
-			+ '.pl-moto{width:44px;height:44px}.pl-moto svg{transition:transform .6s ease}'
+			+ '.pl-moto{width:48px;height:48px}.pl-moto svg,.pl-moto img{transition:transform .6s ease}'
+			+ '.pl-moto img.pl-veh{display:block;width:48px;height:48px;filter:drop-shadow(0 1px 0.75px rgba(26,23,20,.28))}'
+			+ '.pl-moto i{display:none}' // iconos-1712: sin el halo amarillo de antes
 			+ '.pl-moto i{position:absolute;inset:-7px;border-radius:50%;background:rgba(255,194,26,.38);animation:pl-pulso 2.2s ease-out infinite}'
 			+ '@keyframes pl-pulso{0%{transform:scale(.55);opacity:.95}100%{transform:scale(1.3);opacity:0}}'
-			+ '@media (prefers-reduced-motion:reduce){.pl-moto i{animation:none;opacity:.35}.pl-moto svg{transition:none}}'
+			+ '@media (prefers-reduced-motion:reduce){.pl-moto i{animation:none;opacity:.35}.pl-moto svg,.pl-moto img{transition:none}}'
 			+ '.pl-chip{position:absolute;left:50%;top:100%;margin-top:3px;transform:translateX(-50%);white-space:nowrap;background:#121212;color:#fff;font:600 11px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:4px 8px;border-radius:999px;box-shadow:0 1px 3px rgba(0,0,0,.25)}'
 			+ '.pl-chip--claro{background:#fff;color:#121212;border:1px solid #121212}'
 			+ '.maplibregl-ctrl-attrib{font-size:10px;background:rgba(255,255,255,.55)!important}.maplibregl-ctrl-attrib a{color:#5c5850!important}'
@@ -140,6 +143,14 @@
 			+ '.pl-mapa-sin{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;text-align:center;background:#F6F3EC;color:#6F6A62;font:14px/1.4 system-ui,sans-serif}';
 		document.head.appendChild(s);
 	}
+	// iconos-1712 (Ernesto 16-dic 23:12): un icono por vehículo (moto, bici, triciclo, taxi básico, taxi confort), 48 px,
+	// frente hacia arriba, gira con el rumbo. SVG aprobados en assets/palla/vehiculos/; sombra por CSS.
+	var VEH_BASE = (function () {
+		var ss = document.querySelectorAll('script[src*="/palla/mapa.js"]'), s = ss.length ? ss[ss.length - 1] : null;
+		return s ? s.src.replace(/mapa\.js.*$/, 'vehiculos/') : '';
+	})();
+	function vehKey(v) { v = String(v || ''); return /^(moto|bici|triciclo|taxi-basico|taxi-confort)$/.test(v) ? v : (/bici/i.test(v) ? 'bici' : 'moto'); }
+	function vehImg(v) { return '<img class="pl-veh" src="' + VEH_BASE + vehKey(v) + '.svg" alt="" width="48" height="48" draggable="false">'; }
 	var SVG = {
 		moto: '<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">'
 			+ '<circle cx="22" cy="22" r="19" fill="#FFC21A" stroke="#fff" stroke-width="3"/>'
@@ -161,21 +172,21 @@
 			+ '<circle cx="19" cy="18.6" r="1.3" fill="#FFC21A"/>'
 			+ '</svg>'
 	};
-	function mk(gl, kind, title, chip) {
+	function mk(gl, kind, title, chip, veh) {
 		var el = document.createElement('div');
 		el.className = 'pl-mk ' + (kind === 'moto' ? 'pl-moto' : 'pl-pinm');
 		el.title = title || '';
-		el.innerHTML = (kind === 'moto' ? '<i></i>' : '') + SVG[kind] + (chip ? '<span class="pl-chip' + (kind === 'moto' ? '' : ' pl-chip--claro') + '"></span>' : '');
+		el.innerHTML = (kind === 'moto' ? '<i></i>' + vehImg(veh) : SVG[kind]) + (chip ? '<span class="pl-chip' + (kind === 'moto' ? '' : ' pl-chip--claro') + '"></span>' : '');
 		if (chip) { el.querySelector('.pl-chip').textContent = chip; }
 		return new gl.Marker({ element: el, anchor: kind === 'moto' ? 'center' : 'bottom' });
 	}
 	function ll(p) { return [p[1], p[0]]; } // [lat, lon] → [lon, lat]
-	function put(map, key, gl, kind, at, title, chip) { // reutiliza el marcador (no parpadea al refrescar)
-		var all = map._pl.mk, m = all[key];
-		if (!m || m._plKind !== kind + '|' + (chip || '')) {
+	function put(map, key, gl, kind, at, title, chip, veh) { // reutiliza el marcador (no parpadea al refrescar)
+		var all = map._pl.mk, m = all[key], kk = kind + '|' + (chip || '') + '|' + (kind === 'moto' ? vehKey(veh) : '');
+		if (!m || m._plKind !== kk) {
 			if (m) { m.remove(); }
-			m = all[key] = mk(gl, kind, title, chip);
-			m._plKind = kind + '|' + (chip || '');
+			m = all[key] = mk(gl, kind, title, chip, veh);
+			m._plKind = kk;
 			m.setLngLat(ll(at)).addTo(map);
 		} else {
 			m.setLngLat(ll(at));
@@ -195,7 +206,7 @@
 		if (deg !== undefined) { map._pl.deg[key] = deg; }
 		return deg;
 	}
-	function turn(m, deg) { if (deg !== undefined) { m.getElement().querySelector('svg').style.transform = 'rotate(' + Math.round(deg) + 'deg)'; } }
+	function turn(m, deg) { var g = deg !== undefined && m.getElement().querySelector('img,svg'); if (g) { g.style.transform = 'rotate(' + Math.round(deg) + 'deg)'; } }
 	function rad(d) { return d * Math.PI / 180; }
 	function dist(a, b) {
 		var dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]);
@@ -242,6 +253,12 @@
 	}
 	function por(c, from, to) { return [[from].concat(c.coords, [to])]; }
 
+	// MapLibre abre la ⓘ al cargar en pantallas estrechas: se pliega (el texto sale al tocarla).
+	function plegarFirma(el) {
+		var a = el.querySelector('.maplibregl-ctrl-attrib');
+		if (a && !a._plTocada) { a.classList.remove('maplibregl-compact-show'); a.setAttribute('open', ''); }
+		if (a && !a._plEscucha) { a._plEscucha = true; a.addEventListener('click', function () { a._plTocada = true; }); }
+	}
 	function base(gl, el) {
 		if (el._pallaMap) { return el._pallaMap; }
 		if (!el.style.height) { el.style.height = '260px'; }
@@ -265,7 +282,9 @@
 		map.touchZoomRotate.disableRotation();
 		map.keyboard.disableRotation();
 		map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
-		map.addControl(new gl.AttributionControl({ compact: false }), 'bottom-right');
+		var enInicio = !!(el.closest && el.closest('.cvx-mapa')); // carreras-mapa-1712: en «Carreras», la firma va plegada en una ⓘ
+		map.addControl(new gl.AttributionControl({ compact: enInicio }), 'bottom-right');
+		if (enInicio) { plegarFirma(el); map.on('resize', function () { plegarFirma(el); }); }
 		map._pl = { mk: {}, last: {}, deg: {}, styled: false, lines: null, fitted: false };
 		map.on('style.load', function () { map._pl.styled = true; var l = map._pl.lines; if (l) { draw(map, l[0], l[1], l[2]); } });
 		map.on('error', function (e) {
@@ -343,7 +362,7 @@
 				if (here) {
 					var trail = r.trail || [];
 					if (trail.length > 1 && !map._pl.last.yo) { map._pl.last.yo = trail[trail.length - 2]; }
-					turn(put(map, 'yo', gl, 'moto', here, r.name), heading(map, 'yo', here));
+					turn(put(map, 'yo', gl, 'moto', here, r.name, '', r.vehiculo), heading(map, 'yo', here));
 					pts.push(here);
 				}
 				sweep(map);
@@ -369,7 +388,7 @@
 				if (!m.pos) { return; }
 				var here = [m.pos.lat, m.pos.lon], key = 'm' + (m.number || i);
 				var title = m.name + ' · #' + m.number + ' · ' + (m.stage === 'tienda' ? 'viene a la tienda' : 'va a ' + m.zone) + ' · ' + ago(m.pos.ago);
-				turn(put(map, key, gl, 'moto', here, title, m.name), heading(map, key, here));
+				turn(put(map, key, gl, 'moto', here, title, m.name, m.vehiculo), heading(map, key, here));
 				pts.push(here);
 				if (m.dest && m.stage !== 'tienda') { put(map, key + 'c', gl, 'casa', m.dest, '#' + m.number, '#' + m.number); falta.push([here, m.dest]); pts.push(m.dest); }
 			});
@@ -408,7 +427,7 @@
 	 * del mensajero. me = [lat, lon] del GPS del propio teléfono (no se manda a ningún sitio) o null; to = [lat, lon] de la
 	 * tienda o del cliente; kind = tienda | casa. → «15 min · 3,4 km». La navegación paso a paso la hace «Ir».
 	 */
-	function mensajero(el, me, to, kind) {
+	function mensajero(el, me, to, kind, veh) { // veh: iconos-1712, vehículo del mensajero
 		return load().then(function (gl) {
 			var map = base(gl, el), pts = [], c = null;
 			var big = el.offsetHeight > 400; // a pantalla completa, la tarjeta de abajo tapa ~300 px: que no queden debajo
@@ -422,7 +441,7 @@
 					return c;
 				};
 				c = map._pl.paint();
-				if (me) { turn(put(map, 'yo', gl, 'moto', me, 'Tú'), heading(map, 'yo', me)); pts.push(me); }
+				if (me) { turn(put(map, 'yo', gl, 'moto', me, 'Tú', '', veh), heading(map, 'yo', me)); pts.push(me); }
 				sweep(map);
 				// Se encuadra al empezar, cuando llega tu ubicación y cuando cambia el destino (de la tienda al cliente): así se acerca.
 				// 1-nov (teléfono de Ernesto, #6060): si la app redibuja mientras carga, el cuadro está un momento fuera de la página
@@ -463,5 +482,6 @@
 		if (me) { map.easeTo({ center: ll(me), zoom: Math.max(map.getZoom(), 15), offset: el.offsetHeight > 400 ? [0, -110] : [0, 0], duration: 700 }); }
 	}
 
-	window.PallaMapa = { ruta: ruta, tienda: tienda, marcar: marcar, mensajero: mensajero, centrar: centrar };
+	// seguimiento-vivo-1712: vivo.js (seguimiento en vivo) usa la misma carga de MapLibre y el mismo estilo del mapa.
+	window.PallaMapa = { ruta: ruta, tienda: tienda, marcar: marcar, mensajero: mensajero, centrar: centrar, _base: { load: load, style: style } };
 })();
