@@ -524,9 +524,10 @@
 		}).join('');
 		var resultado = '';
 		if (hit) {
-			resultado = '<p class="cvx-label">' + esc(hit.z && hit.z !== hit.m ? hit.z + ' · ' + hit.m : hit.m) + '</p><p class="cvx-cifra">' + esc(feeTxt(hit, lista)) + '</p><p class="cvx-label">' + esc(tx('tuMensajeria')) + '</p>';
+			resultado = '<p class="cvx-label">' + esc(hit.z && hit.z !== hit.m ? hit.z + ' · ' + hit.m : hit.m) + '</p><p class="cvx-cifra">' + esc(feeTxt(hit, lista)) + '</p>';
 		}
-		return shell(m, top('') + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('tarifas')) + '</h1>'
+		// tarifas-1612b (Ernesto): sin la «P» arriba en la pestaña Tarifas.
+		return shell(m, '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('tarifas')) + '</h1>'
 			+ '<div class="cvx-buscar"><span aria-hidden="true">' + ico('lupa') + '</span><input id="pl-tarifa" type="search" value="' + esc(q) + '" data-act="busca-tarifa" aria-label="' + esc(tx('buscaReparto')) + '" placeholder="' + esc(tx('buscaReparto')) + '">'
 			+ (q ? '<button type="button" class="cvx-iconbtn" data-act="tarifa-borrar" aria-label="' + esc(tx('borrar')) + '">' + ico('x') + '</button>' : '') + '</div>'
 			+ resultado
