@@ -719,7 +719,7 @@
 		Object.keys(extra).forEach(function (k) { model[k] = extra[k]; });
 		if (extra.hoy === null) { model.hoy = null; }
 		model.dinero = (model.hoy && model.hoy.dinero) || base.hoy.dinero;
-		model.C = Object.assign({ horario: 'de 10:00 a. m. a 5:00 p. m.', horarioDias: 'todos los días', efectivoHora: '4:00 p. m.', paseMin: 5, porConfirmar: ['San Miguel del Padrón'], storeMap: '#' }, C);
+		model.C = Object.assign({ horario: 'de 10:00 a. m. a 5:00 p. m.', horarioDias: 'todos los días', efectivoHora: '4:00 p. m.', paseMin: 5, porConfirmar: [], storeMap: '#' }, C);
 		return pintar(model);
 	}
 
