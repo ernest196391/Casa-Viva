@@ -237,6 +237,7 @@ final class CVD_Delivery {
 		$order->update_meta_data( '_cvd_shipping_platform_rate', $rate );
 		$order->update_meta_data( '_cvd_shipping_platform_amount_cup', wc_format_decimal( $fee * $rate / 100, 2 ) );
 		$order->update_meta_data( '_cvd_shipping_courier_amount_cup', wc_format_decimal( $fee * ( 100 - $rate ) / 100, 2 ) );
+		self::apply_palla_cut( $order, $fee );
 		$order->update_meta_data( '_cvd_location_retention_days', min( 90, max( 1, absint( get_option( 'cvd_location_retention_days', 30 ) ) ) ) );
 		$order->update_meta_data( '_cvd_messenger_earning_status', 'pending' );
 		$order->save();
@@ -895,6 +896,39 @@ final class CVD_Delivery {
 		return $users;
 	}
 	public static function destination_zone( WC_Order $order ): string { return trim( (string) ( $order->get_meta( '_cvd_locality', true ) ?: $order->get_billing_city() ?: $order->get_billing_state() ) ) ?: 'Zona por confirmar'; }
+	/**
+	 * tarifas-1612 (Ernesto 16-dic-2026 22:59): las tarifas subieron +500 CUP (cercanas) y +750 CUP (lejanas). De esa subida,
+	 * 250 CUP (cercana) o 350 CUP (lejana) son de Pa'llá por carrera; el resto es más ganancia del mensajero (no se le baja nada).
+	 * Cercana/lejana por la tarifa NUEVA: lejana desde 3.500 CUP (antes de la subida: < 3.000 cercana, ≥ 3.000 lejana).
+	 * Opciones: cvd_palla_cut_on (yes/no), cvd_palla_lejana_desde_cup (3500), cvd_palla_cut_cercana_cup (250), cvd_palla_cut_lejana_cup (350).
+	 */
+	public static function palla_nivel( float $fee ): string {
+		return $fee >= absint( get_option( 'cvd_palla_lejana_desde_cup', 3500 ) ) ? 'lejana' : 'cercana';
+	}
+
+	public static function palla_cut( float $fee ): int {
+		if ( $fee <= 0 || 'no' === get_option( 'cvd_palla_cut_on', 'yes' ) ) { return 0; }
+		$cut = 'lejana' === self::palla_nivel( $fee ) ? absint( get_option( 'cvd_palla_cut_lejana_cup', 350 ) ) : absint( get_option( 'cvd_palla_cut_cercana_cup', 250 ) );
+		return (int) min( $fee, $cut );
+	}
+
+	/**
+	 * Solo ANOTA en el pedido la parte de Pa'llá (para la billetera del mensajero). No toca la ganancia del mensajero
+	 * (_cvd_shipping_courier_amount_cup) ni lo que lleva a la tienda: los mensajeros todavía no entregan nada extra (decisión pendiente de Ernesto).
+	 */
+	public static function apply_palla_cut( WC_Order $order, float $fee ): void {
+		$desde = absint( get_option( 'cvd_palla_cut_desde', 0 ) );
+		$created = $order->get_date_created();
+		if ( ! $desde || ( $created && $created->getTimestamp() < $desde ) ) { return; } // pedidos de antes de la subida: como estaban
+		if ( absint( $order->get_meta( '_cvd_joined_with', true ) ) || $fee <= 0 ) {
+			$order->update_meta_data( '_cvd_palla_cut_cup', 0 );
+			return;
+		}
+		$cut = self::palla_cut( $fee );
+		$order->update_meta_data( '_cvd_palla_cut_cup', $cut );
+		$order->update_meta_data( '_cvd_palla_nivel', self::palla_nivel( $fee ) );
+	}
+
 	public static function courier_amount( WC_Order $order ): float { return (float) $order->get_meta( '_cvd_shipping_courier_amount_cup', true ); }
 	public static function zone_matches( WP_User $messenger, WC_Order $order ): bool {
 		$preferred = remove_accents( strtolower( trim( (string) get_user_meta( $messenger->ID, '_cvd_zone', true ) ) ) );

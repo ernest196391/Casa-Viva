@@ -26,7 +26,7 @@ check( 'sin nombre de reparto', $C::check( array( 'municipality' => 'Boyeros', '
 // Otro reparto con tarifa mayor
 $w = $C::check( array( 'municipality' => 'Diez de Octubre', 'zone' => 'Mónaco', 'fee' => 1650, 'address' => 'Aranguren 259 e/ Parque y Nueva, Sevillano' ), $rates );
 check( 'otro reparto mayor', codes( $w ), array( 'otro_reparto' ) );
-check( 'otro reparto delta', $w[0]['delta'], 150 );
+check( 'otro reparto delta', $w[0]['delta'], 650 ); // tarifas-1612: cercana +500 y lejana +750
 // Es una calle («entre … y Aldabó»): no avisa
 check( 'calle no cuenta', $C::check( array( 'municipality' => 'Boyeros', 'zone' => 'Altahabana', 'fee' => 1900, 'address' => 'Calle 10 E/7ma y Aldabó' ), $rates ), array() );
 // Tarifa menor o igual: no avisa (la gestora no abarató nada)

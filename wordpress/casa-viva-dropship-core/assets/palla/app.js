@@ -842,7 +842,7 @@
 
 	// ---------- 3.14.197: «Probar una carrera» (solo testers). Todo en este teléfono: no llama al servidor, no crea
 	// pedidos, no publica en el grupo, no manda avisos, no toca dinero ni puntuación y no guarda nada.
-	var SIM_OFFER = { number: 'PRUEBA', from: 'Casa Viva · Nuevo Vedado', zone: 'Siboney, Playa', feeText: '2.300 CUP', collect: '44 USD', items: '4× Cojín decorativo', when: 'hoy · por la tarde' };
+	var SIM_OFFER = { number: 'PRUEBA', from: 'Casa Viva · Nuevo Vedado', zone: 'Siboney, Playa', feeText: '2.800 CUP', collect: '44 USD', items: '4× Cojín decorativo', when: 'hoy · por la tarde' };
 	function simSet(step, extra) { state.sim = Object.assign({ step: step, t0: Date.now() }, extra || {}); render(); }
 	function simClearTimers() { var s = state.sim; if (s) { clearTimeout(s.timer); clearInterval(s.tick); } }
 	function simStart() { simClearTimers(); state.sim = { step: 'offer', t0: Date.now(), lose: false }; var so = state.sim; so.tick = setInterval(function () { if (state.sim === so && so.step === 'offer') { render(); } else { clearInterval(so.tick); } }, 500); try { honk(); } catch (e) {} try { if (navigator.vibrate) { navigator.vibrate([600, 150, 600]); } } catch (e2) {} render(); }

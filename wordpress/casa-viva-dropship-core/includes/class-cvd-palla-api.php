@@ -296,6 +296,17 @@ final class CVD_Palla_Api {
 
 	private static function money( float $amount, string $currency ): string { return CVD_Messenger_Delivered_Link::money( $amount, $currency ); }
 
+	/** tarifas-1612: parte de Pa'llá de la carrera (0 en pedidos de antes de la subida) y lo que le queda al mensajero. */
+	private static function cut_fields( WC_Order $order, int $fee ): array {
+		$cut = $fee > 0 ? min( $fee, absint( $order->get_meta( '_cvd_palla_cut_cup', true ) ) ) : 0;
+		return array(
+			'pallaCut'     => $cut,
+			'pallaCutText' => $cut > 0 ? self::money( (float) $cut, 'CUP' ) : '',
+			'gana'         => max( 0, $fee - $cut ),
+			'ganaText'     => $fee > 0 ? self::money( (float) max( 0, $fee - $cut ), 'CUP' ) : '',
+		);
+	}
+
 	/** Mensajería guardada del pedido, sin escribir (order_fee() puede guardar la tarifa; aquí solo se lee). */
 	private static function fee( WC_Order $order ): int {
 		if ( absint( $order->get_meta( '_cvd_joined_with', true ) ) ) { return 0; } // va junto con otro vale (mismo viaje)
@@ -363,6 +374,7 @@ final class CVD_Palla_Api {
 				'items'    => CVD_Order_Lines::texts( $order ),
 				'fee'      => $fee,
 				'feeText'  => $fee > 0 ? self::money( (float) $fee, 'CUP' ) : 'Mensajería por confirmar',
+			) + self::cut_fields( $order, $fee ) + array(
 				'collect'  => $a['prepaid'] ? 'Nada, ya pagó' : ( CVD_Tarjeta_Carrera::money_text( $products ) ?: 'Lo que diga la tienda' ),
 				'change'   => CVD_Tarjeta_Carrera::money_text( $change ),
 				'assembly' => $assembly ? 'Hay que armarlo: cobras ' . self::money( (float) $assembly['usd'], 'USD' ) . ' de armado (es tuyo)' : '',
@@ -485,7 +497,7 @@ final class CVD_Palla_Api {
 			'deadline'    => '' !== $bring ? 'Antes de las 4:00 p. m.' : 'La mensajería es tuya.',
 			'fee'         => $fee,
 			'feeText'     => $fee > 0 ? self::money( (float) $fee, 'CUP' ) : 'por confirmar con la tienda',
-		);
+		) + self::cut_fields( $order, $fee );
 	}
 
 	/** Dinero DESPUÉS de entregar: lo que quedó anotado (bring_after()). */
@@ -501,7 +513,7 @@ final class CVD_Palla_Api {
 			'deadline' => CVD_Messenger_Delivered_Link::deadline( self::delivered_ts( $order ) ),
 			'fee'      => $fee,
 			'feeText'  => $fee > 0 ? self::money( (float) $fee, 'CUP' ) : '',
-		);
+		) + self::cut_fields( $order, $fee );
 	}
 
 	/** Inicio de hoy en Cuba, en UTC 'Y-m-d H:i:s' (las fechas de los pedidos están en UTC). */

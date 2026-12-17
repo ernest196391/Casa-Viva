@@ -137,11 +137,15 @@ final class CVD_Live_Tracking {
 	}
 
 	/**
-	 * seguimiento-vivo-1712: «Escribir a la tienda» (la gestora del pedido o Casa Viva; nunca el número del mensajero) y, para la
-	 * gestora del pedido y la administración (sesión de la web), la vista V4 con la línea de tiempo.
+	 * seguimiento-vivo-1712 + tarifas-1612 (Ernesto 16-dic 18:57): el cliente llama DIRECTO al mensajero asignado (sin número
+	 * oculto y sin pasar por la tienda): «mensajero» = { nombre corto («Yoel M.»), tel (dígitos, solo para el tel:) } mientras la
+	 * carrera no ha terminado. En pantalla sale solo el nombre corto con el botón redondo de llamar. «tienda» (la gestora del
+	 * pedido o Casa Viva) queda para «Escribir a la tienda» cuando aún no hay mensajero. Para la gestora del pedido y la
+	 * administración (sesión de la web), la vista V4 con la línea de tiempo.
 	 */
 	private static function vivo_extra( WC_Order $order ): array {
 		$out = array( 'tienda' => class_exists( 'CVD_Gestora_Store' ) ? CVD_Gestora_Store::order_contact_phone( $order ) : '' );
+		$out['mensajero'] = self::messenger_contact( $order );
 		$user = wp_get_current_user();
 		$team = $user instanceof WP_User && $user->exists() && (
 			array_intersect( array( 'administrator', 'shop_manager', 'cvd_clerk', 'cvd_operator' ), (array) $user->roles )
@@ -152,6 +156,25 @@ final class CVD_Live_Tracking {
 			$out['timeline'] = CVD_Palla_Api::timeline( $order );
 		}
 		return $out;
+	}
+
+	/** «Yoel Martínez» → «Yoel M.» */
+	public static function short_name( string $name ): string {
+		$p = preg_split( '/\s+/u', trim( $name ) ) ?: array();
+		if ( empty( $p[0] ) ) { return ''; }
+		return $p[0] . ( isset( $p[1] ) && preg_match( '/^\p{L}/u', $p[1] ) ? ' ' . mb_strtoupper( mb_substr( $p[1], 0, 1 ) ) . '.' : '' );
+	}
+
+	/** Móvil del mensajero asignado, para el botón de llamar del cliente. null sin mensajero, sin móvil o con la carrera cerrada. */
+	private static function messenger_contact( WC_Order $order ): ?array {
+		$id = absint( $order->get_meta( '_cvd_messenger_user_id', true ) );
+		if ( ! $id || ! class_exists( 'CVD_Delivery' ) ) { return null; }
+		if ( in_array( CVD_Delivery::status( $order ), array( 'unassigned', 'cash_returned', 'closed', 'failed', 'returned', 'cancelled' ), true ) ) { return null; }
+		$user = get_userdata( $id );
+		$tel = class_exists( 'CVD_Sales' ) ? CVD_Sales::user_phone( $id ) : '';
+		if ( ! $user instanceof WP_User || strlen( $tel ) < 8 ) { return null; }
+		if ( 8 === strlen( $tel ) ) { $tel = '53' . $tel; }
+		return array( 'nombre' => self::short_name( (string) $user->display_name ), 'tel' => $tel );
 	}
 
 	private static function update_messenger_rating( WC_Order $order, int $rating ): void {

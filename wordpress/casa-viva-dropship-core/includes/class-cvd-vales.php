@@ -414,6 +414,7 @@ final class CVD_Vales {
 	private static function write_fee( WC_Order $order, int $fee, string $status ): void {
 		$order->update_meta_data( '_cvd_shipping_fee_cup', $fee );
 		$order->update_meta_data( '_cvd_shipping_courier_amount_cup', number_format( max( 0, $fee - (float) $order->get_meta( '_cvd_shipping_platform_amount_cup', true ) ), 2, '.', '' ) );
+		if ( class_exists( 'CVD_Delivery' ) ) { CVD_Delivery::apply_palla_cut( $order, (float) $fee ); } // tarifas-1612
 		$order->update_meta_data( '_cvd_shipping_rate_status', $fee ? $status : 'pending' );
 	}
 

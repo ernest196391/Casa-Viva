@@ -388,14 +388,19 @@
 						+ barra(etapa === 'tienda' && r.enTienda ? 100 : pct) + linea(r)
 						+ (viejo ? '<p class="pv-viejo">' + ico('reloj') + '<span>Ubicación de hace ' + hace(ago) + ' · se actualiza al volver la señal</span></p>' : '');
 				} else { // V1, V2, V6
+					// 16-dic 18:57 (Ernesto): el cliente llama DIRECTO a su mensajero (sin número oculto ni pasar por la tienda).
+					// En pantalla solo el nombre corto y el botón redondo; sin mensajero asignado queda «Escribir a la tienda».
+					var men = p && p.mensajero && p.mensajero.tel ? p.mensajero : null;
+					var quien = nombreCorto((men && men.nombre) || r.name || '');
 					var titulo = etapa === 'cliente' ? (r.arrived ? 'Tu mensajero llegó' : 'Tu pedido va en camino') : 'Tu mensajero va a buscar tu pedido';
 					html = '<p class="pv-etiqueta">' + esc(titulo) + '</p>'
 						+ '<p class="pv-min">' + esc(r.arrived && etapa === 'cliente' ? 'Ya está en tu puerta' : (eta || '—')) + '</p>'
 						+ barra(r.arrived && etapa === 'cliente' ? 100 : pct)
 						+ (viejo ? '<p class="pv-viejo">' + ico('reloj') + '<span>Ubicación de hace ' + hace(ago) + ' · se actualiza al volver la señal</span></p>'
-							: '<div class="pv-persona"><span class="pv-avatar">' + ico('persona') + '</span><span class="pv-persona__nombre">' + esc(nombreCorto(r.name || '')) + '</span>'
-							+ (etapa === 'cliente' && r.needsPoint && o.marcarCasa ? '<a class="pv-enlace" href="#" data-pv-casa>' + ico('pin') + 'Marcar mi casa</a>'
-								: '<a class="pv-enlace" href="' + esc(wa('Hola, sobre mi pedido #' + o.numero + ': ')) + '" target="_blank" rel="noopener">' + ico('chat') + 'Escribir a la tienda</a>') + '</div>');
+							: '<div class="pv-persona"><span class="pv-avatar">' + ico('persona') + '</span><span class="pv-persona__nombre">' + esc(quien) + '</span>'
+							+ (etapa === 'cliente' && r.needsPoint && o.marcarCasa ? '<a class="pv-enlace" href="#" data-pv-casa>' + ico('pin') + 'Marcar mi casa</a>' : '')
+							+ (men ? '<a class="pv-tel" href="tel:+' + esc(String(men.tel).replace(/\D/g, '')) + '" aria-label="' + esc('Llamar a ' + (quien || 'tu mensajero')) + '" data-pv-llamar>' + ico('telefono') + '</a>'
+								: (etapa === 'cliente' && r.needsPoint && o.marcarCasa ? '' : '<a class="pv-enlace" href="' + esc(wa('Hola, sobre mi pedido #' + o.numero + ': ')) + '" target="_blank" rel="noopener">' + ico('chat') + 'Escribir a la tienda</a>')) + '</div>');
 				}
 				if (html !== S.ultimo) { cuerpo.innerHTML = html; S.ultimo = html; root.style.setProperty('--pv-panel', panel.offsetHeight + 'px'); }
 				var anuncio = etapa + (r.enTienda ? '1' : '') + (r.arrived ? '2' : '');
