@@ -463,5 +463,6 @@
 		if (me) { map.easeTo({ center: ll(me), zoom: Math.max(map.getZoom(), 15), offset: el.offsetHeight > 400 ? [0, -110] : [0, 0], duration: 700 }); }
 	}
 
-	window.PallaMapa = { ruta: ruta, tienda: tienda, marcar: marcar, mensajero: mensajero, centrar: centrar };
+	// seguimiento-vivo-1712: vivo.js (seguimiento en vivo) usa la misma carga de MapLibre y el mismo estilo del mapa.
+	window.PallaMapa = { ruta: ruta, tienda: tienda, marcar: marcar, mensajero: mensajero, centrar: centrar, _base: { load: load, style: style } };
 })();

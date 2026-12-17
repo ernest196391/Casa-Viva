@@ -367,9 +367,16 @@ final class CVD_Palla_Api {
 				'change'   => CVD_Tarjeta_Carrera::money_text( $change ),
 				'assembly' => $assembly ? 'Hay que armarlo: cobras ' . self::money( (float) $assembly['usd'], 'USD' ) . ' de armado (es tuyo)' : '',
 				'supplier' => (bool) self::suppliers( $order ),
+				'dest'     => self::offer_dest( $order ), // seguimiento-vivo-1712: punto aproximado (~100 m) para el mapa de «Carrera nueva»
 			);
 		}
 		return $list;
+	}
+
+	/** seguimiento-vivo-1712: el punto del cliente redondeado (~100 m) para la oferta; el exacto solo al coger la carrera. */
+	private static function offer_dest( WC_Order $order ): ?array {
+		$dest = self::coords( self::map_for( $order )[0] );
+		return $dest ? array( round( $dest[0], 3 ), round( $dest[1], 3 ) ) : null;
 	}
 
 	/** Mis carreras sin terminar (por recoger, en camino o con un problema avisado). */
@@ -423,6 +430,7 @@ final class CVD_Palla_Api {
 			'mapFrom'  => $map[1], // 3.14.69.17: pedido | entrega | cliente (de otra entrega al mismo cliente) | auto (3.14.78: de la dirección) | ''
 			'dest'     => self::coords( $map[0] ),                                     // 3.14.71.2: [lat, lon] o null
 			'arrived'  => (string) $order->get_meta( '_cvd_llegue_at', true ),           // 3.14.71.2: «Llegué» (UTC) o ''
+			'enTienda' => (string) $order->get_meta( self::EN_TIENDA_META, true ),       // seguimiento-vivo-1712: «Llegué a la tienda» (UTC) o ''
 			'items'    => CVD_Order_Lines::texts( $order ),
 			'cambios'  => class_exists( 'CVD_Vale_Edicion' ) ? CVD_Vale_Edicion::changes_for_card( $order ) : array(), // 3.14.195: «✏️ el vale cambió» (últimas 12 h)
 			'pickup'   => array(
@@ -612,6 +620,8 @@ final class CVD_Palla_Api {
 	// suya (_cvd_trail, [[lat, lon, t], …], máx. 720). Si está a 120 m o menos del punto exacto del cliente con la carrera en
 	// camino, «Llegué» se marca solo y la gestora recibe el aviso. Solo durante sus carreras: fuera, la app no manda nada.
 	public const TRAIL_META = '_cvd_trail';
+	public const EN_TIENDA_META = '_cvd_en_tienda_at'; // seguimiento-vivo-1712: «Llegué a la tienda» (botón o GPS a ≤ 120 m)
+	public const VIVO_META = '_cvd_palla_vivo';         // seguimiento-vivo-1712: { pct, eta, tramo, t } que calcula el móvil del mensajero
 
 	/** «…?mlat=23.1&mlon=-82.3…» → [23.1, -82.3] o null. */
 	public static function coords( string $url ): ?array {
@@ -704,30 +714,99 @@ final class CVD_Palla_Api {
 		$uid = absint( $order->get_meta( '_cvd_messenger_user_id', true ) );
 		if ( ! $uid ) { return null; }
 		$stage = CVD_Tarjeta_Carrera::stage( $order, $uid );
-		if ( ! in_array( $stage, array( 'pickup', 'route' ), true ) ) { return array( 'active' => false, 'delivered' => in_array( $stage, array( 'delivered', 'closed' ), true ) ); }
 		$user = get_userdata( $uid );
-		$trail = json_decode( (string) $order->get_meta( self::TRAIL_META, true ), true );
-		$trail = is_array( $trail ) ? array_slice( $trail, -300 ) : array();
-		$last = $trail ? end( $trail ) : null;
 		$store = array_map( 'floatval', array_slice( explode( ',', (string) get_option( 'cvd_palla_tienda_geo', '23.11504,-82.39749' ) ), 0, 2 ) );
+		$store = count( $store ) === 2 ? $store : null;
 		$dest = self::coords( self::map_for( $order )[0] );
+		$trail = json_decode( (string) $order->get_meta( self::TRAIL_META, true ), true );
+		$trail = is_array( $trail ) ? $trail : array();
+		if ( ! in_array( $stage, array( 'pickup', 'route' ), true ) ) {
+			$delivered = in_array( $stage, array( 'delivered', 'closed' ), true );
+			$out = array( 'active' => false, 'delivered' => $delivered );
+			// seguimiento-vivo-1712 (V3): al entregar, el recorrido en gris, la tienda y el cliente (solo las 12 h siguientes).
+			if ( $delivered && self::delivered_ts( $order ) > time() - 12 * HOUR_IN_SECONDS ) {
+				$out += array(
+					'name'  => $user ? self::short_name( (string) $user->display_name ) : '',
+					'store' => $store,
+					'dest'  => $dest,
+					'trail' => array_map( static fn( $p ): array => array( (float) $p[0], (float) $p[1] ), array_slice( $trail, -300 ) ),
+				);
+			}
+			return $out;
+		}
+		$trail = array_slice( $trail, -300 );
+		$last = $trail ? end( $trail ) : null;
 		$target = 'pickup' === $stage ? $store : $dest;
 		$eta = null;
 		if ( $last && $target && count( $target ) === 2 ) {
 			// En moto por La Habana: unos 300 m por minuto, y las calles alargan la línea recta un 35 %.
 			$eta = max( 1, (int) round( self::meters( (float) $last[0], (float) $last[1], $target[0], $target[1] ) * 1.35 / 300 ) );
 		}
+		$tramo = 'pickup' === $stage ? 'tienda' : 'cliente';
+		// seguimiento-vivo-1712: el % y los minutos que calcula el móvil del mensajero con OSRM (si son de este tramo y recientes).
+		$vivo = json_decode( (string) $order->get_meta( self::VIVO_META, true ), true );
+		$pct = 0;
+		if ( is_array( $vivo ) && ( $vivo['tramo'] ?? '' ) === $tramo && (int) ( $vivo['t'] ?? 0 ) > time() - 10 * MINUTE_IN_SECONDS ) {
+			$pct = max( 0, min( 100, (int) ( $vivo['pct'] ?? 0 ) ) );
+			if ( ! empty( $vivo['eta'] ) && (int) ( $vivo['t'] ?? 0 ) > time() - 3 * MINUTE_IN_SECONDS ) { $eta = max( 1, (int) $vivo['eta'] ); }
+		}
+		// El inicio del 1.er tramo: dónde estaba al aceptar (primer punto del recorrido de este pedido).
+		$origin = 'pickup' === $stage && $trail ? array( (float) $trail[0][0], (float) $trail[0][1] ) : null;
 		return array(
-			'active'  => true,
-			'stage'   => 'pickup' === $stage ? 'tienda' : 'cliente',
-			'name'    => $user ? self::first( (string) $user->display_name ) : 'El mensajero',
-			'pos'     => $last ? array( 'lat' => (float) $last[0], 'lon' => (float) $last[1], 'ago' => max( 0, time() - (int) $last[2] ) ) : null,
-			'trail'   => array_map( static fn( $p ): array => array( (float) $p[0], (float) $p[1] ), $trail ),
-			'store'   => count( $store ) === 2 ? $store : null,
-			'dest'    => $dest,
-			'arrived' => '' !== (string) $order->get_meta( '_cvd_llegue_at', true ),
-			'eta'     => $eta,
+			'active'     => true,
+			'stage'      => $tramo,
+			'name'       => $user ? self::short_name( (string) $user->display_name ) : 'El mensajero',
+			'pos'        => $last ? array( 'lat' => (float) $last[0], 'lon' => (float) $last[1], 'ago' => max( 0, time() - (int) $last[2] ) ) : null,
+			'trail'      => array_map( static fn( $p ): array => array( (float) $p[0], (float) $p[1] ), $trail ),
+			'store'      => $store,
+			'dest'       => $dest,
+			'origin'     => $origin,
+			'arrived'    => '' !== (string) $order->get_meta( '_cvd_llegue_at', true ),
+			'enTienda'   => '' !== (string) $order->get_meta( self::EN_TIENDA_META, true ),
+			'eta'        => $eta,
+			'pct'        => $pct,
+			'perfil'     => 'cycling', // mensajeros (moto, bici, triciclo); taxi y negocios: 'driving'
+			'needsPoint' => self::needs_client_point( $order ),
 		);
+	}
+
+	/** «Yoel Martínez» → «Yoel M.» (nunca el apellido completo ni el número). */
+	public static function short_name( string $name ): string {
+		$p = preg_split( '/\s+/', trim( $name ) );
+		if ( ! $p || '' === $p[0] ) { return ''; }
+		return $p[0] . ( isset( $p[1] ) && '' !== $p[1] ? ' ' . mb_strtoupper( mb_substr( $p[1], 0, 1 ) ) . '.' : '' );
+	}
+
+	/**
+	 * seguimiento-vivo-1712 (V4): la línea de tiempo con la hora real del servidor (hora de Cuba): aceptó · en tienda · recogió · entregó.
+	 * Sirve igual para el taxi y las auditorías (mismos 4 momentos de dos tramos).
+	 */
+	public static function timeline( WC_Order $order ): array {
+		$hora = static function ( string $utc ): string {
+			if ( '' === $utc ) { return ''; }
+			$ts = strtotime( $utc . ' UTC' );
+			if ( ! $ts ) { return ''; }
+			$d = ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( new DateTimeZone( 'America/Havana' ) );
+			return $d->format( 'g:i' ) . ( (int) $d->format( 'G' ) < 12 ? ' a. m.' : ' p. m.' );
+		};
+		$first = static function ( WC_Order $o, array $keys ): string { foreach ( $keys as $k ) { $v = (string) $o->get_meta( $k, true ); if ( '' !== $v ) { return $v; } } return ''; };
+		return array(
+			array( 'k' => 'acepto', 'label' => 'Aceptó', 'at' => $hora( $first( $order, array( '_cvd_palla_claimed_at', '_cvd_delivery_accepted_at', '_cvd_direct_assigned_at' ) ) ) ),
+			array( 'k' => 'tienda', 'label' => 'En tienda', 'at' => $hora( (string) $order->get_meta( self::EN_TIENDA_META, true ) ) ),
+			array( 'k' => 'recogio', 'label' => 'Recogió', 'at' => $hora( $first( $order, array( '_cvd_pickup_handed_over_at', '_cvd_handed_over_at', '_cvd_to_customer_at' ) ) ) ),
+			array( 'k' => 'entrego', 'label' => 'Entregó', 'at' => $hora( (string) $order->get_meta( '_cvd_delivered_at', true ) ) ),
+		);
+	}
+
+	/** «Llegué a la tienda» (botón o GPS). true si se apuntó ahora. */
+	public static function mark_en_tienda( WC_Order $order, WP_User $me, string $how ): bool {
+		if ( CVD_Tarjeta_Carrera::is_test( $order ) || '' !== (string) $order->get_meta( self::EN_TIENDA_META, true ) ) { return false; }
+		if ( 'pickup' !== CVD_Tarjeta_Carrera::stage( $order, $me->ID ) ) { return false; }
+		$order->update_meta_data( self::EN_TIENDA_META, current_time( 'mysql', true ) );
+		$order->update_meta_data( '_cvd_en_tienda_how', 'auto' === $how ? 'auto' : 'boton' );
+		$order->add_order_note( '🏪 ' . $me->display_name . ' llegó a la tienda (' . ( 'auto' === $how ? 'su GPS, a menos de 120 m' : 'tocó «Llegué a la tienda»' ) . ').' );
+		$order->save();
+		return true;
 	}
 
 	/** POST palla/ubicacion {points: [{lat, lon, acc, t}]} → { ok, saved, arrived: [números] }. */
@@ -750,14 +829,32 @@ final class CVD_Palla_Api {
 		$last = end( $pts );
 		update_user_meta( $me->ID, '_cvd_palla_pos', wp_json_encode( array( 'lat' => $last[0], 'lon' => $last[1], 't' => $last[2] ) ) );
 		$arrived = array();
+		$en_tienda = array();
 		$saved = 0;
+		// seguimiento-vivo-1712: el % del tramo y los minutos (OSRM) que calculó el móvil, para que todos vean la misma barra.
+		$vivo = $request->get_param( 'vivo' );
+		$vivo = is_array( $vivo ) ? array(
+			'order' => absint( $vivo['order'] ?? 0 ),
+			'pct'   => max( 0, min( 100, (int) ( $vivo['pct'] ?? 0 ) ) ),
+			'eta'   => max( 0, min( 600, (int) ( $vivo['eta'] ?? 0 ) ) ),
+			'tramo' => in_array( $vivo['tramo'] ?? '', array( 'tienda', 'cliente' ), true ) ? $vivo['tramo'] : '',
+		) : null;
+		$store = array_map( 'floatval', array_slice( explode( ',', (string) get_option( 'cvd_palla_tienda_geo', '23.11504,-82.39749' ) ), 0, 2 ) );
 		foreach ( self::my_open_orders( $me ) as $order ) {
+			if ( $vivo && $vivo['order'] === $order->get_id() && '' !== $vivo['tramo'] ) {
+				$order->update_meta_data( self::VIVO_META, wp_json_encode( array( 'pct' => $vivo['pct'], 'eta' => $vivo['eta'], 'tramo' => $vivo['tramo'], 't' => $now ) ) );
+			}
 			$trail = json_decode( (string) $order->get_meta( self::TRAIL_META, true ), true );
 			$trail = is_array( $trail ) ? $trail : array();
 			$known = $trail ? (int) ( end( $trail )[2] ?? 0 ) : 0;
 			foreach ( $pts as $p ) { if ( $p[2] > $known ) { $trail[] = $p; $saved++; } }
 			$order->update_meta_data( self::TRAIL_META, wp_json_encode( array_slice( $trail, -720 ) ) );
 			$order->save_meta_data(); // solo el dato: sin los avisos de «pedido guardado»
+			// seguimiento-vivo-1712: «Llegué a la tienda» automático a ≤ 120 m de la tienda (punto exacto, como el del cliente).
+			if ( 'pickup' === CVD_Tarjeta_Carrera::stage( $order, $me->ID ) && 2 === count( $store ) && '' === (string) $order->get_meta( self::EN_TIENDA_META, true )
+				&& self::meters( $last[0], $last[1], $store[0], $store[1] ) <= 120 && self::mark_en_tienda( $order, $me, 'auto' ) ) {
+				$en_tienda[] = (string) $order->get_order_number();
+			}
 			if ( 'route' === CVD_Tarjeta_Carrera::stage( $order, $me->ID ) && '' === (string) $order->get_meta( '_cvd_llegue_at', true ) ) {
 				$map = self::map_for( $order );
 				$dest = 'auto' !== $map[1] ? self::coords( $map[0] ) : null; // con el punto aproximado, «Llegué» lo toca él
@@ -766,7 +863,7 @@ final class CVD_Palla_Api {
 				}
 			}
 		}
-		return self::out( array( 'ok' => true, 'saved' => $saved, 'arrived' => $arrived ) );
+		return self::out( array( 'ok' => true, 'saved' => $saved, 'arrived' => $arrived, 'enTienda' => $en_tienda ) );
 	}
 
 	/**
@@ -954,6 +1051,8 @@ final class CVD_Palla_Api {
 			'error'           => '#' . $number . ': no se pudo guardar ahora. Toca otra vez en un momento.',
 			'arrived'         => '📍 #' . $number . ': avisamos a quien lo vendió de que ya estás allí.', // 3.14.71.2
 			'already_arrived' => '#' . $number . ': ya constaba que llegaste.',
+			'en_tienda'         => '🏪 #' . $number . ': anotado, estás en la tienda.', // seguimiento-vivo-1712
+			'already_en_tienda' => '#' . $number . ': ya constaba que estás en la tienda.',
 		)[ $code ] ?? '#' . $number . ': no se pudo guardar ahora.';
 	}
 
@@ -964,11 +1063,20 @@ final class CVD_Palla_Api {
 		if ( $replay ) { return self::out( $replay ); }
 		$order = self::order_param( $request );
 		$action = sanitize_key( (string) $request->get_param( 'action' ) );
-		if ( ! $order || ! in_array( $action, array( 'recogi', 'entregado', 'problema', 'suelto', 'llegue' ), true ) ) {
+		if ( ! $order || ! in_array( $action, array( 'recogi', 'entregado', 'problema', 'suelto', 'llegue', 'en_tienda' ), true ) ) {
 			return self::out( array( 'result' => 'not_found', 'message' => self::message( 'not_found', '' ) ) );
 		}
 		$id = $order->get_id();
 		$number = (string) $order->get_order_number();
+		// seguimiento-vivo-1712: «Llegué a la tienda» (botón de la app; el automático llega por palla/ubicacion).
+		if ( 'en_tienda' === $action ) {
+			$code = CVD_Tarjeta_Carrera::is_test( $order ) ? 'test' : ( self::mark_en_tienda( $order, $me, 'boton' ) ? 'en_tienda' : ( '' !== (string) $order->get_meta( self::EN_TIENDA_META, true ) ? 'already_en_tienda' : 'not_now' ) );
+			$out = array( 'result' => $code, 'action' => $action, 'number' => $number, 'message' => self::message( $code, $number ) );
+			$fresh = wc_get_order( $id );
+			if ( $fresh instanceof WC_Order ) { $out['carrera'] = self::card( $fresh, $me ); }
+			self::remember( $me->ID, $cid, $out );
+			return self::out( $out );
+		}
 		// 3.14.71.2: «Llegué» (botón de la app; el automático llega por palla/ubicacion).
 		if ( 'llegue' === $action ) {
 			$code = CVD_Tarjeta_Carrera::is_test( $order ) ? 'test' : ( CVD_Tarjeta_Carrera::arrived( $order, $me, 'boton' ) ? 'arrived' : ( '' !== (string) $order->get_meta( '_cvd_llegue_at', true ) ? 'already_arrived' : 'not_now' ) );
