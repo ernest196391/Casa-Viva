@@ -37,7 +37,7 @@
 				o(9001, 'hoy · por la tarde', 'Siboney, Playa', ['4× Cojín decorativo — 11 USD c/u = 44 USD'], 2300, 'cash_usd', 44, {}, { name: 'Dasiel (práctica)', address: 'Calle 15 e/ 180 y 182', ref: 'frente a la escuela', phone: '5350000001' }),
 				o(9002, 'hoy · lo antes posible', 'El Vedado, Plaza', ['1× Juego de sábanas — 25 USD', '2× Funda de almohada — 5 USD c/u = 10 USD'], 1500, 'cash_cup', 12250, { USD: 10 }, { name: 'Mairelis (práctica)', address: 'Calle 23 #1054 e/ 12 y 14', ref: 'edificio azul, 3er piso', phone: '5350000002' }),
 				o(9003, 'mañana · por la mañana', 'Lawton, 10 de Octubre', ['1× Base de nevera — 20 USD'], 2000, 'zelle', 20, {}, { name: 'Yordanka (práctica)', address: 'Calle D #312 e/ 6 y 7', ref: '', phone: '5350000003' }),
-				o(9004, 'hoy · por la tarde', 'Alamar, Habana del Este', ['1× Cortina blackout — 18 USD'], 3000, 'transfer_cup', null, {}, { name: 'Osmany (práctica)', address: 'Zona 9, edificio 42, apto 6', ref: 'cerca del policlínico', phone: '5350000004' })
+				o(9004, 'hoy · por la tarde', 'Alamar, Habana del Este', ['1× Cortina blackout — 18 USD'], 3500, 'transfer_cup', null, {}, { name: 'Osmany (práctica)', address: 'Zona 9, edificio 42, apto 6', ref: 'cerca del policlínico', phone: '5350000004' })
 			]
 		};
 	}
@@ -136,7 +136,7 @@
 	function historial() {
 		var today = hoy().dinero, fee = function (n) { return money(n, 'CUP'); };
 		var past = [
-			{ label: 'Ayer', count: 3, earnedText: fee(6300), rows: [{ id: 1, number: '8001', zone: 'Vedado', feeText: fee(1500), cash: '25 USD', pending: false }, { id: 2, number: '8002', zone: 'Playa', feeText: fee(2300), cash: '44 USD', pending: false }, { id: 3, number: '8003', zone: 'Cerro', feeText: fee(2500), cash: '', pending: false }] },
+			{ label: 'Ayer', count: 3, earnedText: fee(5500), rows: [{ id: 1, number: '8001', zone: 'Vedado', feeText: fee(1500), cash: '25 USD', pending: false }, { id: 2, number: '8002', zone: 'Playa', feeText: fee(2300), cash: '44 USD', pending: false }, { id: 3, number: '8003', zone: 'Cerro', feeText: fee(1700), cash: '', pending: false }] },
 			{ label: 'Hace 2 días', count: 1, earnedText: fee(2000), rows: [{ id: 4, number: '7990', zone: 'Lawton', feeText: fee(2000), cash: '20 USD', pending: false }] }
 		];
 		var days = (today.rows.length ? [{ label: 'Hoy', count: today.rows.length, earnedText: fee(today.earned), rows: today.rows }] : []).concat(past);
@@ -253,8 +253,8 @@
 		quita: function () { var o = W.orders.filter(function (x) { return x.owner === W.me && x.stage === 'assigned'; })[0]; if (!o) { return 'No tienes carreras por recoger que la tienda te pueda quitar.'; } o.owner = 3; note('La tienda pasó #' + o.id + ' a otro mensajero.'); return 'La tienda pasó #' + o.id + ' a otro mensajero.'; },
 		recibido: function () { var c = 0; W.orders.forEach(function (o) { if (o.owner === W.me && o.stage === 'delivered' && !o.received) { o.received = true; c++; } }); note('La dependienta marcó «Dinero recibido» (' + c + ').'); return c ? 'La dependienta marcó «Dinero recibido» en ' + c + (c === 1 ? ' carrera.' : ' carreras.') : 'No había dinero por recibir.'; },
 		acepta: function () { var o = W.orders.filter(function (x) { return x.pase && x.pase.from === W.me; })[0]; if (!o) { return 'No tienes ningún pase esperando.'; } o.owner = o.pase.to; var who = compaName(o.pase.to); o.pase = null; o.eta = ''; note(who + ' aceptó #' + o.id + '.'); return who + ' aceptó #' + o.id + ': ya no es tuya.'; },
-		mepasan: function () { var id = 9000 + W.orders.length + 1; W.orders.push({ id: id, when: 'hoy · por la tarde', zone: 'Cerro', items: ['2× Toalla de baño — 9 USD c/u = 18 USD'], fee: 1800, kind: 'cash_usd', amount: 18, change: {}, cust: { name: 'Yanelis (práctica)', address: 'Calzada del Cerro #1820', ref: '', phone: '5350000010' }, owner: 2, stage: 'assigned', at: '', collected: null, transfer: false, received: false, incident: '', pase: { from: 2, to: W.me } }); note('Pedri te quiere pasar #' + id + '.'); return 'Pedri (práctica) te quiere pasar #' + id + '. Mira arriba en «Carreras».'; },
-		nueva: function () { var id = 9000 + W.orders.length + 1; W.orders.push({ id: id, when: 'hoy · lo antes posible', zone: 'Centro Habana', items: ['1× Lámpara de mesa — 15 USD'], fee: 1200, kind: 'cash_usd', amount: 15, change: {}, cust: { name: 'Lisandra (práctica)', address: 'San Lázaro #410', ref: '', phone: '5350000009' }, owner: 0, stage: 'offered', at: '', collected: null, transfer: false, received: false, incident: '' }); note('Salió una carrera nueva #' + id + '.'); return 'Salió una carrera nueva: #' + id + '.'; }
+		mepasan: function () { var id = 9000 + W.orders.length + 1; W.orders.push({ id: id, when: 'hoy · por la tarde', zone: 'Cerro', items: ['2× Toalla de baño — 9 USD c/u = 18 USD'], fee: 1700, kind: 'cash_usd', amount: 18, change: {}, cust: { name: 'Yanelis (práctica)', address: 'Calzada del Cerro #1820', ref: '', phone: '5350000010' }, owner: 2, stage: 'assigned', at: '', collected: null, transfer: false, received: false, incident: '', pase: { from: 2, to: W.me } }); note('Pedri te quiere pasar #' + id + '.'); return 'Pedri (práctica) te quiere pasar #' + id + '. Mira arriba en «Carreras».'; },
+		nueva: function () { var id = 9000 + W.orders.length + 1; W.orders.push({ id: id, when: 'hoy · lo antes posible', zone: 'Centro Habana', items: ['1× Lámpara de mesa — 15 USD'], fee: 1600, kind: 'cash_usd', amount: 15, change: {}, cust: { name: 'Lisandra (práctica)', address: 'San Lázaro #410', ref: '', phone: '5350000009' }, owner: 0, stage: 'offered', at: '', collected: null, transfer: false, received: false, incident: '' }); note('Salió una carrera nueva #' + id + '.'); return 'Salió una carrera nueva: #' + id + '.'; }
 	};
 
 	load();

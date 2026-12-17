@@ -66,6 +66,8 @@
 		entregado: '¡Entregado!',
 		graciasGanaste: 'Gracias. Ganaste {monto}.',
 		llevaEfectivo: 'Lleva el efectivo a la tienda hoy.',
+		llevaEfectivoManana: 'Lleva el efectivo a la tienda mañana.',
+		antesDeLas: 'Antes de las {hora}',
 		hastaLas: 'Hasta las {hora}',
 		quePasa: '¿Qué pasa?',
 		problemaEntrega: 'Hay un problema',

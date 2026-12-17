@@ -304,6 +304,7 @@
 				setTimeout(function () {
 					if (!state.fase || state.fase.tipo !== 'tuya') { return; }
 					var cid = state.fase.id; state.fase = null;
+					if (cid && history.replaceState) { history.replaceState(null, '', '#carreras'); } // qa-1712: Atrás desde la carrera → «Carreras», no «#resultado»
 					if (cid) { go('#carrera/' + cid); }
 				}, 1000);
 				return;
@@ -532,12 +533,12 @@
 		var ep = store.get(PFX + 'push');
 		store.set(PFX + 'push', null);
 		navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) { if (sub) { ep = sub.endpoint; return sub.unsubscribe(); } })
-			.then(function () { return ep ? pushCall('DELETE', ep) : null; }).catch(function () {}).then(function () { showToast('Avisos desactivados en este teléfono.'); });
+			.then(function () { return ep ? pushCall('DELETE', ep) : null; }).catch(function () {}).then(function () { showToast('Avisos desactivados en este móvil.'); });
 	}
 	// «Probar aquí»: aviso hecho por el propio teléfono (si no sale, Android tiene los avisos bloqueados o en silencio).
 	function pushLocal() {
-		navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification('🔔 Prueba en este teléfono', { body: 'Si ves esto, el teléfono deja enseñar avisos de Pa\'llá.', icon: C.icon192 || undefined, tag: 'palla-local', renotify: true, vibrate: [300, 120, 300] }); })
-			.then(function () { showToast('Mira arriba en el teléfono: debe salir «Prueba en este teléfono».'); }, function () { showToast('El teléfono no deja enseñar avisos. Ajustes → Apps → Chrome → Notificaciones.'); });
+		navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification('🔔 Prueba en este móvil', { body: 'Si ves esto, el móvil deja enseñar avisos de Pa\'llá.', icon: C.icon192 || undefined, tag: 'palla-local', renotify: true, vibrate: [300, 120, 300] }); })
+			.then(function () { showToast('Mira arriba en el móvil: debe salir «Prueba en este móvil».'); }, function () { showToast('El móvil no deja enseñar avisos. Ajustes → Apps → Chrome → Notificaciones.'); });
 	}
 	// «Probar desde la tienda»: Core manda un aviso de verdad por internet (cierra la app para verlo como llegará).
 	function pushTest() {
@@ -618,7 +619,7 @@
 		store.set(PFX + 'espera', '1');
 		store.set(PFX + 'espera-desde', String(Date.now()));
 		lockScreen();
-		showToast('wakeLock' in navigator ? '🛵 Esperando carreras: la pantalla se queda encendida y suena cuando salga una.' : 'Este teléfono no deja mantener la pantalla encendida desde la app: sube «Suspender después de» en Ajustes → Pantalla. El sonido sí está activado.');
+		showToast('wakeLock' in navigator ? '🛵 Esperando carreras: la pantalla se queda encendida y suena cuando salga una.' : 'Este móvil no deja mantener la pantalla encendida desde la app: sube «Suspender después de» en Ajustes → Pantalla. El sonido sí está activado.');
 		setTimeout(honk, 150);
 	}
 	function waitOff() {
@@ -827,7 +828,7 @@
 		if (hmap.watch === null && navigator.geolocation && !P) {
 			hmap.watch = navigator.geolocation.watchPosition(function (p) { hmap.me = [p.coords.latitude, p.coords.longitude]; drawHomeMap(); }, function (err) {
 				// 12-dic (Pedri: «me sale buscando ubicación pero no me la muestra»): antes no decía nada.
-				if (!hmap.me && !hmap.warned) { hmap.warned = true; showToast(err && err.code === 1 ? 'Pa\'llá no ve tu ubicación. Actívala en los ajustes del teléfono (Ubicación → Mientras uso la app).' : 'Todavía no hay señal de GPS. Sal a cielo abierto un momento.'); }
+				if (!hmap.me && !hmap.warned) { hmap.warned = true; showToast(err && err.code === 1 ? 'Pa\'llá no ve tu ubicación. Actívala en los ajustes del móvil (Ubicación → Mientras uso la app).' : 'Todavía no hay señal de GPS. Sal a cielo abierto un momento.'); }
 			}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 		}
 		drawHomeMap();
@@ -926,7 +927,7 @@
 				if (cmap.me) { return; }
 				cmap.denied = !!(err && err.code === 1);
 				var el = app.querySelector('[data-mapa-texto]');
-				if (el) { el.textContent = cmap.denied ? 'Activa la ubicación para Pa\'llá en los ajustes del teléfono' : 'Sin señal de GPS todavía. Sal a cielo abierto o usa «Navegar».'; }
+				if (el) { el.textContent = cmap.denied ? 'Activa la ubicación para Pa\'llá en los ajustes del móvil' : 'Sin señal de GPS todavía. Sal a cielo abierto o usa «Navegar».'; }
 			}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 		}
 		drawCarreraMap();
@@ -1096,7 +1097,7 @@
 		if (c.arrived) { body += '<div class="pl-strong">📍 Llegaste · ya lo saben</div>'; }
 		else if (c.when) { body += '<div class="pl-muted">Pidió ' + esc(c.when) + '</div>'; }
 		if (cu.note) { body += '<div class="pl-muted">📝 ' + esc(cu.note) + '</div>'; }
-		body += '<div class="pl-grid2">' + (cu.phone ? '<a class="pl-btn pl-btn--secondary" href="tel:+' + esc(cu.phone) + '">' + icon('tel', 20) + 'Llamar</a>' : '<span class="pl-btn pl-btn--secondary" aria-disabled="true">Sin teléfono</span>')
+		body += '<div class="pl-grid2">' + (cu.phone ? '<a class="pl-btn pl-btn--secondary" href="tel:+' + esc(cu.phone) + '">' + icon('tel', 20) + 'Llamar</a>' : '<span class="pl-btn pl-btn--secondary" aria-disabled="true">Sin móvil</span>')
 			+ (c.map || cu.address || cu.zone ? '<a class="pl-btn pl-btn--secondary" href="' + esc(goUrl(c)) + '" target="_blank" rel="noopener noreferrer">' + icon('mapa', 20) + (c.mapFrom === 'auto' ? 'Ir 📍 aprox.' : c.mapFrom ? 'Ir 📍' : 'Ir') + '</a>' : '<span class="pl-btn pl-btn--secondary" aria-disabled="true">Sin mapa</span>') + '</div>';
 		if (cu.alt) { body += '<div class="pl-muted">Otro: <a href="tel:+' + esc(cu.alt) + '">' + esc(cu.altLabel) + '</a></div>'; }
 		body += '</section>';
@@ -1461,6 +1462,7 @@
 		var r = route();
 		if (['carrera', 'pedido', 'cobrar', 'algo', 'problema', 'suelto', 'pasar', 'esperando'].indexOf(r.view) !== -1 && r.id && !findCarrera(r.id) && state.hoy) {
 			r = { view: 'carreras', id: '' };
+			if (history.replaceState) { history.replaceState(null, '', '#carreras'); } // qa-1712: sin hash viejo de una carrera que ya no es tuya
 		}
 		var view = r.view + '/' + r.id;
 		var scroll = view === lastView ? window.scrollY : 0;
@@ -1632,8 +1634,8 @@
 		if (a === 'solo') { state.soloDraft = !(el.getAttribute('aria-pressed') === 'true'); render(); return; }
 		if (a === 'muni') { state.muniAbierto = state.muniAbierto === el.getAttribute('data-v') ? '' : el.getAttribute('data-v'); render(); return; }
 		if (a === 'tarifa-borrar') { state.tarifaQ = ''; render(); return; }
-		if (a === 'sesion-preguntar') { state.confirmarSalir = true; render(); return; }
-		if (a === 'sesion-no') { state.confirmarSalir = false; render(); return; }
+		if (a === 'sesion-preguntar') { state.confirmarSalir = true; try { history.pushState({ plDlg: 1 }, '', location.href); } catch (eD) {} render(); return; } // qa-1712: Atrás = «Ahora no»
+		if (a === 'sesion-no') { state.confirmarSalir = false; if (history.state && history.state.plDlg) { history.back(); } render(); return; }
 		if (a === 'sesion-si') {
 			store.set(PFX + 'k', null); state.token = ''; state.hoy = null; state.confirmarSalir = false;
 			state.blocked = { code: 'palla_nolink', message: '' }; state.entrarPaso = ''; render(); return;
@@ -1784,19 +1786,31 @@
 		if (a === 'hora-op') { state.form = { hora: el.value, dia: state.form.dia, hhmm: state.form.hhmm }; render(); return; }
 		if (el.getAttribute('data-f') === 'dia') { state.form.dia = el.value; return; }
 		if (a === 'motivo') { state.form.motivo = el.value; state.form.err = ''; draftSave(); render(); }
+		if (a === 'busca-tarifa') { clearTimeout(state.tarifaRecT); tarifaReciente(); } // qa-1712 (sin repintar: el change llega en el blur del repintado)
 	});
+	function tarifaReciente() {
+		var rows = state.tarifas || (C && C.tarifas) || [];
+		var hit = window.PallaUI && window.PallaUI.tarifaHit ? window.PallaUI.tarifaHit(rows, state.tarifaQ || '') : null;
+		if (!hit || String(state.tarifaQ || '').trim().length < 3) { return false; }
+		var top = state.tarifaRecientes && state.tarifaRecientes[0];
+		if (top && top.z === hit.z && top.m === hit.m) { return false; }
+		state.tarifaRecientes = [hit].concat((state.tarifaRecientes || []).filter(function (r) { return !(r.z === hit.z && r.m === hit.m); })).slice(0, 6);
+		try { store.set('palla.tarifas.rec', JSON.stringify(state.tarifaRecientes)); } catch (eT) {}
+		return true;
+	}
 	app.addEventListener('input', function (e) {
 		var act = e.target.getAttribute('data-act');
 		if (act === 'busca-tarifa' || act === 'busca-compa') {
 			if (act === 'busca-tarifa') {
 				state.tarifaQ = e.target.value;
-				var rows = state.tarifas || (C && C.tarifas) || [];
-				var ql = String(e.target.value || '').trim().toLowerCase();
-				var hit = rows.filter(function (row) { return row.z && String(row.z).toLowerCase().indexOf(ql) !== -1; })[0];
-				if (hit && ql) {
-					state.tarifaRecientes = [hit].concat((state.tarifaRecientes || []).filter(function (r) { return r.z !== hit.z; })).slice(0, 6);
-					try { store.set('palla.tarifas.rec', JSON.stringify(state.tarifaRecientes)); } catch (eT) {}
-				}
+				clearTimeout(state.tarifaRecT); // qa-1712: a «Recientes» va lo buscado al parar de escribir (no «C», «Co», «Cot»…)
+				state.tarifaRecT = setTimeout(function () {
+					if (!tarifaReciente() || route().view !== 'tarifas') { return; }
+					var inp = document.getElementById('pl-tarifa'), foco = document.activeElement === inp, at = inp ? inp.selectionStart : 0;
+					render();
+					var again = foco && document.getElementById('pl-tarifa');
+					if (again) { again.focus(); try { again.setSelectionRange(at, at); } catch (eF2) {} }
+				}, 1500);
 			} else { state.buscaCompa = e.target.value; }
 			var pos = e.target.selectionStart, id = e.target.id;
 			render();
@@ -1823,7 +1837,9 @@
 		var r = route(), c = findCarrera(r.id), box = document.getElementById('pl-bring');
 		if (c && box && r.view === 'entregado') { box.innerHTML = bringNote(c); }
 	}
-	window.addEventListener('hashchange', function () { var km = /(?:^#|&)k=([0-9a-f.]+)/i.exec(location.hash || ''); if (km) { store.set(PFX + 'k', km[1]); location.replace(location.pathname + location.search); return; } var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
+	// qa-1712: Atrás con «¿Cerrar sesión?» abierto lo cierra (sin cambiar de pantalla ni cerrar la sesión).
+	window.addEventListener('popstate', function () { if (state.confirmarSalir && !(history.state && history.state.plDlg)) { state.confirmarSalir = false; render(); } });
+	window.addEventListener('hashchange', function () { state.confirmarSalir = false; var km = /(?:^#|&)k=([0-9a-f.]+)/i.exec(location.hash || ''); if (km) { store.set(PFX + 'k', km[1]); location.replace(location.pathname + location.search); return; } var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
 	window.addEventListener('online', function () { flush().then(load); });
 	// 3.14.201: al salir de la app, Chrome guarda una «foto» de la última pantalla (p. ej. «Mis zonas») y la enseña un instante
 	// al volver a abrirla, antes de cargar. Al ocultarse se tapa con la pantalla de carga nueva; al volver (o al restaurarse) se quita.

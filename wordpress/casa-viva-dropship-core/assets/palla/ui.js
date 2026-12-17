@@ -232,7 +232,8 @@
 		var busy = function (a) { return m.busy === a + '-' + c.id ? ' pv-btn--busy' : ''; };
 		var pct = etapa === 'llegaste' || etapa === 'entienda' ? 100 : (v.pct || 0);
 		var barra = '<div class="pv-barra"><span class="pv-barra__pct" data-pv-pct>' + pct + ' %</span><div class="pv-barra__riel"><i data-pv-riel style="transform:scaleX(' + (pct / 100) + ')"></i></div></div>';
-		var cifras = '<p class="pv-cifras"><span class="pv-min" data-pv-min>' + esc(v.min || tx('calculando')) + '</span><span class="pv-km" data-pv-km>' + esc(v.km || '') + '</span></p>';
+		var feeC = feeDe(c), feeTag = feeC ? '<span class="pv-fee" title="' + esc(tx('tuMensajeria')) + '">' + esc(feeC) + '</span>' : ''; // qa-1712: la tarifa también durante la carrera
+		var cifras = '<p class="pv-cifras"><span class="pv-min" data-pv-min>' + esc(v.min || tx('calculando')) + '</span><span class="pv-km" data-pv-km>' + esc(v.km || '') + '</span>' + feeTag + '</p>';
 		var tel = cu.phone ? 'tel:+' + String(cu.phone).replace(/\D/g, '') : '';
 		var panel, extra = '';
 		var centrar = '<button type="button" class="pv-redondo pv-centrar" data-act="pv-centrar" aria-label="' + esc(tx('centrarMapa')) + '">' + ico('centrar') + '</button>';
@@ -241,7 +242,7 @@
 				+ '<button type="button" class="pv-btn' + busy('en_tienda') + '" data-act="en-tienda" data-id="' + esc(c.id) + '">' + esc(tx('llegueTienda')) + '</button>';
 			extra = centrar;
 		} else if (etapa === 'entienda') {
-			panel = '<p class="pv-etiqueta">' + esc(tx('enLaTienda')) + '</p><p class="pv-titulo">Casa Viva' + (c.pickup && c.pickup.zone ? ' · ' + esc(c.pickup.zone) : '') + '</p>'
+			panel = '<p class="pv-etiqueta pv-etiqueta--fee"><span>' + esc(tx('enLaTienda')) + '</span>' + feeTag + '</p><p class="pv-titulo">Casa Viva' + (c.pickup && c.pickup.zone ? ' · ' + esc(c.pickup.zone) : '') + '</p>'
 				+ '<p class="pv-sub">' + esc(calleTienda(c, m.C)) + '</p>'
 				+ '<button type="button" class="pv-btn' + busy('recogi') + '" data-act="recogi" data-id="' + esc(c.id) + '">' + esc(tx('recogiPedido')) + '</button>'
 				+ '<div class="pv-enlaces"><a href="#pedido/' + esc(c.id) + '">' + esc(tx('verPedido')) + '</a><button type="button" data-act="ir-algo" data-id="' + esc(c.id) + '">' + esc(tx('algoPasa')) + '</button></div>';
@@ -250,7 +251,7 @@
 				+ '<button type="button" class="pv-btn' + busy('llegue') + '" data-act="llegue" data-id="' + esc(c.id) + '">' + esc(tx('llegueCliente')) + '</button>';
 			extra = (tel ? '<a class="pv-redondo pv-llamar" href="' + esc(tel) + '" aria-label="' + esc(tx('llamarCliente')) + '">' + ico('telefono') + '</a>' : '') + centrar;
 		} else {
-			panel = '<p class="pv-titulo">' + esc(tx('llegaste')) + (cu.name ? ' · ' + esc(corto(cu.name)) : '') + '</p>'
+			panel = '<p class="pv-titulo pv-etiqueta--fee"><span>' + esc(tx('llegaste')) + (cu.name ? ' · ' + esc(corto(cu.name)) : '') + '</span>' + feeTag + '</p>'
 				+ '<p class="pv-sub">' + esc([cu.address, cu.zone].filter(Boolean).join(', ')) + '</p>' + barra
 				+ '<a class="pv-btn" href="#cobrar/' + esc(c.id) + '">' + esc(tx('entregadoBtn')) + '</a>';
 		}
@@ -358,7 +359,9 @@
 		var hora = (m.C && m.C.efectivoHora) || '';
 		var extra = '';
 		if (efectivo && hora) {
-			extra = '<p>' + esc(tx('llevaEfectivo')) + '</p><p class="cvx-sub cvx-hora-limite">' + ico('reloj') + esc(tx('hastaLas', { hora: hora })) + '</p>';
+			var hm = /(\d{1,2}):(\d{2})\s*([ap])/i.exec(hora), tope = hm ? (+hm[1] % 12 + (/p/i.test(hm[3]) ? 12 : 0)) * 60 + (+hm[2]) : 0, ahora = new Date();
+			var manana = tope && ahora.getHours() * 60 + ahora.getMinutes() >= tope; // qa-1712: a las 9 p. m. no puede decir «hoy, hasta las 4:00 p. m.»
+			extra = '<p>' + esc(tx(manana ? 'llevaEfectivoManana' : 'llevaEfectivo')) + '</p><p class="cvx-sub cvx-hora-limite">' + ico('reloj') + esc(tx(manana ? 'antesDeLas' : 'hastaLas', { hora: hora })) + '</p>';
 		}
 		return shell(m, top('') + '<main class="cvx-main">'
 			+ '<div class="cvx-bola">' + ico('check') + '</div>'
@@ -480,6 +483,21 @@
 			+ hoyBloque + rows + '</main>', acciones(btn(tx('comoLlegarTienda'), '', { href: (m.C && m.C.storeMap) || '#' })), 'dinero');
 	}
 	function tarifaFilas(rows) { return rows || []; }
+	// qa-1712: «Cotorro» daba 3.600 CUP (Alberro, la 1.ª fila del municipio). Ahora gana el barrio que se llama así.
+	function sinAcento(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
+	function tarifaHit(rows, q) {
+		var ql = sinAcento(q);
+		if (!ql) { return null; }
+		var best = null, bestP = 99;
+		(rows || []).forEach(function (r) {
+			if (!r || !r.z) { return; }
+			var z = sinAcento(r.z), mu = sinAcento(r.m), p = 99;
+			if (z === ql) { p = 0; } else if (z.indexOf(ql) === 0) { p = 1; } else if (mu === ql && z === mu) { p = 0; } else if (mu.indexOf(ql) === 0 && z === mu) { p = 2; }
+			else if (z.indexOf(ql) !== -1) { p = 3; } else if (mu.indexOf(ql) !== -1) { p = 4; }
+			if (p < bestP) { bestP = p; best = r; }
+		});
+		return best;
+	}
 	function enmascarada(row, lista) {
 		if (!row) { return true; }
 		if (row.c) { return true; }
@@ -496,18 +514,14 @@
 		var q = m.tarifaQ || '';
 		var lista = (m.C && m.C.porConfirmar) || [];
 		var rows = tarifaFilas(m.tarifas).filter(function (r) { return r.z; });
-		var hit = null;
-		if (q) {
-			var ql = q.toLowerCase();
-			hit = rows.filter(function (r) { return String(r.z).toLowerCase().indexOf(ql) !== -1 || String(r.m).toLowerCase().indexOf(ql) !== -1; })[0] || null;
-		}
+		var hit = q ? tarifaHit(rows, q) : null;
 		var recientes = m.tarifaRecientes || [];
 		var recHtml = recientes.map(function (r) {
 			return '<div class="cvx-row"><span class="cvx-row__txt">' + esc(r.z) + '<small>' + esc(r.m) + '</small></span><span class="cvx-row__der">' + esc(feeTxt(r, lista)) + '</span></div>';
 		}).join('');
 		var resultado = '';
 		if (hit) {
-			resultado = '<p class="cvx-label">' + esc(hit.m) + '</p><p class="cvx-cifra">' + esc(feeTxt(hit, lista)) + '</p><p class="cvx-label">' + esc(tx('tuMensajeria')) + '</p>';
+			resultado = '<p class="cvx-label">' + esc(hit.z && hit.z !== hit.m ? hit.z + ' · ' + hit.m : hit.m) + '</p><p class="cvx-cifra">' + esc(feeTxt(hit, lista)) + '</p><p class="cvx-label">' + esc(tx('tuMensajeria')) + '</p>';
 		}
 		return shell(m, top('') + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('tarifas')) + '</h1>'
 			+ '<div class="cvx-buscar"><span aria-hidden="true">' + ico('lupa') + '</span><input id="pl-tarifa" type="search" value="' + esc(q) + '" data-act="busca-tarifa" aria-label="' + esc(tx('buscaReparto')) + '" placeholder="' + esc(tx('buscaReparto')) + '">'
@@ -689,5 +703,5 @@
 		return pintar(model);
 	}
 
-	w.PallaUI = { pintar: pintar, captura: captura, tx: tx };
+	w.PallaUI = { pintar: pintar, captura: captura, tx: tx, tarifaHit: tarifaHit };
 })(window);
