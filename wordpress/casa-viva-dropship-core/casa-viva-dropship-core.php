@@ -120,6 +120,7 @@ require_once CVD_DIR . 'includes/class-cvd-triciclub-alta.php'; // 3.14.130: alt
 require_once CVD_DIR . 'includes/class-cvd-resenas-bot.php'; // 3.14.141: /bot/resenas (reseñas reales pedidas por VivaBot, Ernesto 4-nov)
 require_once CVD_DIR . 'includes/class-cvd-resena-seguimiento.php';
 require_once CVD_DIR . 'includes/class-cvd-palla-parte.php'; // parte-app-1612: parte de Pa'llá por mensajero, pagos de la tienda y pausa al pasar del tope. // resenas-seguimiento-1612: reseña del cliente desde /seguimiento/ (nace apagado: cvd_resena_seguimiento = no).
+require_once CVD_DIR . 'includes/class-cvd-palla-carne.php'; // carne-1712: carné del mensajero por delante y por detrás. Nace apagado: cvd_palla_carne_on = no.
 require_once CVD_DIR . 'includes/class-cvd-triciclub-geo.php'; // 3.14.118: direcciones como La Nave (GPS → «Calle 23 e/ L y M», sugerencias)
 require_once CVD_DIR . 'includes/class-cvd-pv-cargar.php'; // 3.14.144: Pa'llá transporte (taxi + triciclo + moto + mensajero, precio mixto; D138–D141). Nace apagado: cvd_pv = no.
 require_once CVD_DIR . 'includes/class-cvd-order-seq.php'; // 3.14.69.11: Nº propio del pedido que nunca salta (Lennys #581).
@@ -204,6 +205,7 @@ add_action(
 			CVD_Palla_Entrar::register(); CVD_Pv_Alta_Aviso::register(); CVD_Palla_Inicio::register(); CVD_Palla_Api::register(); // 3.14.61: GET hoy · POST cojo · POST carrera (mismos caminos que el «Yo» y la tarjeta de carrera).
 			CVD_Palla_Push::register();
 			if ( class_exists( 'CVD_Palla_Parte' ) ) { CVD_Palla_Parte::register(); } // parte-app-1612 // 3.14.69.3: avisos al teléfono; encendido solo «🛵 Carrera libre» (cvd_palla_push_tipos).
+			if ( class_exists( 'CVD_Palla_Carne' ) ) { CVD_Palla_Carne::register(); } // carne-1712 (apagado: cvd_palla_carne_on = no).
 			CVD_Triciclub::register(); // 3.14.117: Triciclub (interruptor cvd_tc: no | prueba | si; D129–D130).
 			CVD_Triciclub_Api::register();
 			CVD_Triciclub_Alta::register();

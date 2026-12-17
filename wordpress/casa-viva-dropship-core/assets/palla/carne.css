@@ -1,0 +1,41 @@
+/* carne-1712: pantalla «Carné de identidad» del mensajero, copia del diseño A aprobado por Ernesto (17-dic-2026).
+   Solo se carga si cvd_palla_carne_on = si. Medidas a 390 px de ancho, sacadas del diseño A. */
+.pcn { min-height: 100dvh; display: flex; flex-direction: column; background: var(--cv-crema, #F6F1E6); color: #2B2420; font-family: var(--cv-fuente, "Figtree", system-ui, sans-serif); }
+.pcn-top { height: 56px; display: flex; align-items: center; padding: 0 12px; flex: none; }
+.pcn-back { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; color: #2B2420; text-decoration: none; }
+.pcn-back svg { width: 24px; height: 24px; }
+.pcn-main { flex: 1; padding: 24px 22px 16px; display: flex; flex-direction: column; }
+.pcn-h { font: 500 28px/34px var(--cv-fuente, "Figtree", system-ui, sans-serif); margin: 0 0 36px 2px; color: #2B2420; letter-spacing: -0.01em; }
+.pcn-slot { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }
+.pcn-slot + .pcn-slot, .pcn-estado + .pcn-slot { margin-top: 19px; }
+.pcn-caja { position: relative; height: 162px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: hidden; }
+.pcn-caja::before { content: ""; position: absolute; inset: 0; border-radius: 16px; pointer-events: none;
+  background:
+    linear-gradient(90deg, #D3CBBD 50%, transparent 0) top / 12px 1.5px repeat-x,
+    linear-gradient(90deg, #D3CBBD 50%, transparent 0) bottom / 12px 1.5px repeat-x,
+    linear-gradient(0deg, #D3CBBD 50%, transparent 0) left / 1.5px 12px repeat-y,
+    linear-gradient(0deg, #D3CBBD 50%, transparent 0) right / 1.5px 12px repeat-y; }
+.pcn-caja--foto::before { background: none; border: 1px solid #DDD6CA; }
+.pcn-caja img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pcn-caja svg { width: 54px; height: 40px; color: #2B2420; }
+.pcn-lbl { font: 400 16px/22px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #2B2420; }
+.pcn-estado { display: flex; align-items: center; justify-content: space-between; margin: 10px 2px 0; min-height: 22px; }
+.pcn-estado .pcn-lbl { font-size: 16px; }
+.pcn-est { display: inline-flex; align-items: center; gap: 6px; font: 400 14px/20px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #665E56; }
+.pcn-est svg { width: 18px; height: 18px; }
+.pcn-est--ok { color: #0D3B45; }
+.pcn-est--mal { color: #C8372D; }
+.pcn-motivo { margin: 2px 2px 0; font: 400 14px/20px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #C8372D; }
+.pcn-aviso { margin: 16px 2px 0; font: 400 14px/20px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #C8372D; }
+.pcn-pie { flex: none; padding: 8px 22px calc(22px + env(safe-area-inset-bottom)); display: flex; justify-content: center; }
+.pcn-btn { width: 100%; max-width: 348px; height: 46px; border: 0; border-radius: 999px; background: #FFC21A; color: #2B2420; font: 500 16px/22px var(--cv-fuente, "Figtree", system-ui, sans-serif); display: inline-flex; align-items: center; justify-content: center; gap: 12px; padding: 0 16px; }
+.pcn-btn svg { width: 26px; height: 26px; }
+.pcn-btn[disabled] { opacity: .55; }
+.pcn-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
+/* fila de entrada en «Mi dinero» */
+.pcn-entrada { display: flex; align-items: center; gap: 16px; min-height: 56px; margin-top: 16px; border-top: 1px solid #DDD6CA; color: #2B2420; text-decoration: none; font: 400 16px/22px var(--cv-fuente, "Figtree", system-ui, sans-serif); }
+.pcn-entrada svg.pcn-entrada__i { width: 24px; height: 24px; flex: none; }
+.pcn-entrada__t { flex: 1; }
+.pcn-entrada__e { font: 400 14px/20px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #665E56; }
+.pcn-entrada__e--ok { color: #0D3B45; }
+.pcn-entrada__f { color: #665E56; font-size: 20px; line-height: 1; }
