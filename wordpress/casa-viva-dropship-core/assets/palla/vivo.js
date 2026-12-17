@@ -397,7 +397,7 @@
 							+ (etapa === 'cliente' && r.needsPoint && o.marcarCasa ? '<a class="pv-enlace" href="#" data-pv-casa>' + ico('pin') + 'Marcar mi casa</a>'
 								: '<a class="pv-enlace" href="' + esc(wa('Hola, sobre mi pedido #' + o.numero + ': ')) + '" target="_blank" rel="noopener">' + ico('chat') + 'Escribir a la tienda</a>') + '</div>');
 				}
-				if (html !== S.ultimo) { cuerpo.innerHTML = html; S.ultimo = html; }
+				if (html !== S.ultimo) { cuerpo.innerHTML = html; S.ultimo = html; root.style.setProperty('--pv-panel', panel.offsetHeight + 'px'); }
 				var anuncio = etapa + (r.enTienda ? '1' : '') + (r.arrived ? '2' : '');
 				if (anuncio !== S.stageAnunciado) { // aria-live solo al cambiar de tramo (no en cada punto)
 					var t = root.querySelector('[data-pv-anuncio]'); if (t && S.stageAnunciado) { t.textContent = (cuerpo.textContent || '').slice(0, 120); }
@@ -462,6 +462,7 @@
 			cuerpo.innerHTML = '<p class="pv-etiqueta">En reparto · ' + rows.length + '</p>'
 				+ (rows.length ? '<ul class="pv-lista">' + rows.map(function (r) { return '<li><i></i><b>#' + esc(r.number) + ' · ' + esc(nombreCorto(r.name)) + '</b><span>' + esc(estado(r)) + '</span></li>'; }).join('') + '</ul>'
 					: '<p class="pv-sub">Ahora no hay nadie en reparto.</p>');
+			root.style.setProperty('--pv-panel', panel.offsetHeight + 'px');
 			if (!S.ctrl) { return; }
 			var tienda = null, flotaPts = [], rutas = [];
 			rows.forEach(function (r) {

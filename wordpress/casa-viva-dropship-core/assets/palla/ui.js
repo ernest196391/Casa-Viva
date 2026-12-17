@@ -31,6 +31,8 @@
 		aviso: '<path d="M12 4l8 15H4L12 4z"/><path d="M12 10v4M12 16.5h.01"/>',
 		mano: '<path d="M8 11V6.5a1.5 1.5 0 0 1 3 0V11"/><path d="M11 10V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 10.5V7.5a1.5 1.5 0 0 1 3 0V14c0 3-2 5-5 5h-1c-2.5 0-4-1.2-5-3l-2-3.2a1.4 1.4 0 0 1 2.2-1.6L8 13"/>',
 		persona: '<circle cx="12" cy="8" r="3"/><path d="M6 19c.8-3 3-4.5 6-4.5s5.2 1.5 6 4.5"/>',
+		centrar: '<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
+		circulo: '<circle cx="12" cy="12" r="5"/>',
 		telefono: '<path d="M8 3h3l1 4-2 1a12 12 0 0 0 6 6l1-2 4 1v3a2 2 0 0 1-2 2A16 16 0 0 1 6 5a2 2 0 0 1 2-2z"/>',
 		pasar: '<circle cx="8" cy="8" r="2.3"/><path d="M4.5 18c.5-2.4 1.8-3.6 3.5-3.6S11 15.6 11.5 18"/><path d="M14 8h6M17 5l3 3-3 3"/>'
 	};
@@ -203,18 +205,56 @@
 			+ '<p class="cvx-sub" style="display:flex;gap:8px;align-items:flex-start;margin-top:16px">' + ico('campana') + '<span>' + esc(tx('avisoSonido')) + '</span></p>'
 			+ '</main>', '', 'carreras');
 	}
+	// seguimiento-vivo-1712 · S7 «Carrera nueva»: mapa con la ruta tienda → cliente, la mensajería en CUP y «No» / «Sí».
 	function pantallaOferta(m) {
 		var o = (m.offers && m.offers[0]) || {};
 		var off = !!m.offline;
 		m.vistaOferta = true;
-		return shell(m, top('') + '<main class="cvx-main">'
-			+ '<h1 class="cvx-h">' + esc(tx('carreraNueva')) + '</h1>'
-			+ '<p class="cvx-cifra">' + esc(feeDe(o) || '') + '</p>'
-			+ '<p class="cvx-label">' + esc(tx('tuMensajeria')) + '</p>'
-			+ '<div class="cvx-ruta"><div class="cvx-ruta__marcas"><i></i><b></b>' + ico('pin') + '</div><div class="cvx-ruta__txt"><p>' + esc(o.from || 'Casa Viva') + '</p><p>' + esc(o.zone || '') + '</p></div></div>'
-			+ '<div class="cvx-row">' + ico('caja') + '<span class="cvx-row__txt">' + esc(articulos(o.items, o.when)) + '</span></div>'
-			+ '<div class="cvx-row">' + ico('billete') + '<span class="cvx-row__txt">' + esc(tx('paraLaTiendaLinea', { monto: o.collect || '' })) + '</span></div>'
-			+ '</main>', acciones(btn(tx('laCojo'), 'cojo', { id: o.id, disabled: off || !!m.busy }) + textBtn(tx('rechazar'), 'rechazar', { id: o.id })));
+		var panel = '<p class="pv-precio"><b>' + esc(feeDe(o) || '') + '</b><span>' + esc(tx('tuMensajeria')) + '</span></p>'
+			+ '<p class="pv-ruta">' + ico('circulo') + '<span>' + esc(o.from || tx('casaVivaTienda')) + '</span>' + ico('flecha') + ico('pin') + '<span>' + esc(o.zone || '') + '</span></p>'
+			+ '<div class="pv-dos"><button type="button" class="pv-btn pv-btn--borde" data-act="rechazar" data-id="' + esc(o.id) + '">' + esc(tx('rechazar')) + '</button>'
+			+ '<button type="button" class="pv-btn" data-act="cojo" data-id="' + esc(o.id) + '"' + (off || m.busy ? ' disabled' : '') + '>' + esc(tx('laCojo')) + '</button></div>';
+		return escena(m, tx('carreraNueva'), '', panel, '', 'oferta');
+	}
+	// El marco común del seguimiento: bandas arriba, mapa a sangre (data-pv-app-mapa, lo monta app.js), pastilla y logo, panel crema.
+	function escena(m, pill, pillHref, panel, extra, tipo) {
+		return '<div class="cvx pv pv-app" data-pv-tipo="' + esc(tipo) + '">' + bandas(m) + '<div class="pv-escena"><div class="pv-mapa" data-pv-app-mapa></div>'
+			+ '<header class="pv-top">' + (pillHref ? '<a class="pv-pill" href="' + esc(pillHref) + '">' + esc(pill) + '</a>' : '<span class="pv-pill">' + esc(pill) + '</span>') + '<span class="pv-marca">' + MARCA + '</span></header>'
+			+ (extra || '') + '<a class="pv-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'
+			+ '<section class="pv-panel" data-pv-panel><span class="pv-asa" aria-hidden="true"></span>' + panel + '</section></div>'
+			+ (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '') + dialogo(m) + '</div>';
+	}
+	function corto(n) { var p = String(n || '').trim().split(/\s+/); return p[0] ? p[0] + (p[1] ? ' ' + p[1].charAt(0).toUpperCase() + '.' : '') : ''; }
+	// seguimiento-vivo-1712 · S1–S6: la carrera con el mapa. Las cifras (min, km, %) las pone app.js sin repintar la pantalla.
+	function pantallaVivo(m) {
+		var c = m.carrera || {}, cu = c.customer || {}, v = (m.vivo && m.vivo[c.id]) || {};
+		var etapa = c.stage === 'route' ? (c.arrived ? 'llegaste' : 'cliente') : (c.enTienda ? 'entienda' : 'tienda');
+		var busy = function (a) { return m.busy === a + '-' + c.id ? ' pv-btn--busy' : ''; };
+		var pct = etapa === 'llegaste' || etapa === 'entienda' ? 100 : (v.pct || 0);
+		var barra = '<div class="pv-barra"><span class="pv-barra__pct" data-pv-pct>' + pct + ' %</span><div class="pv-barra__riel"><i data-pv-riel style="transform:scaleX(' + (pct / 100) + ')"></i></div></div>';
+		var cifras = '<p class="pv-cifras"><span class="pv-min" data-pv-min>' + esc(v.min || tx('calculando')) + '</span><span class="pv-km" data-pv-km>' + esc(v.km || '') + '</span></p>';
+		var tel = cu.phone ? 'tel:+' + String(cu.phone).replace(/\D/g, '') : '';
+		var panel, extra = '';
+		var centrar = '<button type="button" class="pv-redondo pv-centrar" data-act="pv-centrar" aria-label="' + esc(tx('centrarMapa')) + '">' + ico('centrar') + '</button>';
+		if (etapa === 'tienda') {
+			panel = '<p class="pv-etiqueta">' + esc(tx('haciaTienda')) + '</p>' + cifras + barra
+				+ '<button type="button" class="pv-btn' + busy('en_tienda') + '" data-act="en-tienda" data-id="' + esc(c.id) + '">' + esc(tx('llegueTienda')) + '</button>';
+			extra = centrar;
+		} else if (etapa === 'entienda') {
+			panel = '<p class="pv-etiqueta">' + esc(tx('enLaTienda')) + '</p><p class="pv-titulo">Casa Viva' + (c.pickup && c.pickup.zone ? ' · ' + esc(c.pickup.zone) : '') + '</p>'
+				+ '<p class="pv-sub">' + esc(calleTienda(c, m.C)) + '</p>'
+				+ '<button type="button" class="pv-btn' + busy('recogi') + '" data-act="recogi" data-id="' + esc(c.id) + '">' + esc(tx('recogiPedido')) + '</button>'
+				+ '<div class="pv-enlaces"><a href="#pedido/' + esc(c.id) + '">' + esc(tx('verPedido')) + '</a><button type="button" data-act="ir-algo" data-id="' + esc(c.id) + '">' + esc(tx('algoPasa')) + '</button></div>';
+		} else if (etapa === 'cliente') {
+			panel = '<p class="pv-etiqueta">' + esc(tx('haciaCliente')) + (cu.name ? ' · ' + esc(corto(cu.name)) : '') + '</p>' + cifras + barra
+				+ '<button type="button" class="pv-btn' + busy('llegue') + '" data-act="llegue" data-id="' + esc(c.id) + '">' + esc(tx('llegueCliente')) + '</button>';
+			extra = (tel ? '<a class="pv-redondo pv-llamar" href="' + esc(tel) + '" aria-label="' + esc(tx('llamarCliente')) + '">' + ico('telefono') + '</a>' : '') + centrar;
+		} else {
+			panel = '<p class="pv-titulo">' + esc(tx('llegaste')) + (cu.name ? ' · ' + esc(corto(cu.name)) : '') + '</p>'
+				+ '<p class="pv-sub">' + esc([cu.address, cu.zone].filter(Boolean).join(', ')) + '</p>' + barra
+				+ '<a class="pv-btn" href="#cobrar/' + esc(c.id) + '">' + esc(tx('entregadoBtn')) + '</a>';
+		}
+		return escena(m, '#' + (c.number || ''), '#pedido/' + c.id, panel, extra, etapa);
 	}
 	function rutaCorta(desde, hasta) {
 		return '<div class="cvx-ruta"><div class="cvx-ruta__marcas"><i></i><b></b>' + ico('pin') + '</div><div class="cvx-ruta__txt"><p>' + esc(desde || '') + '</p><p>' + esc(hasta || '') + '</p></div></div>';
@@ -271,7 +311,8 @@
 			+ items
 			+ '<div class="cvx-linea"><span>' + esc(tx('paraLaTienda')) + '</span><b>' + esc(tiendaMonto(mny)) + '</b></div>'
 			+ '<div class="cvx-linea"><span>' + esc(tx('tuMensajeria')) + '</span><b>' + esc(mny.feeText || '') + '</b></div>'
-			+ '</main>', acciones(btn(tx('llamar'), '', { href: tel || '#', icono: 'telefono' }) + '<a class="cvx-pie-link" href="' + esc(m.llegar || '#') + '">' + esc(tx('comoLlegar')) + '</a>'));
+			+ '</main>', acciones(btn(tx('llamar'), '', { href: tel || '#', icono: 'telefono' }) + '<a class="cvx-pie-link" href="' + esc(m.llegar || '#') + '">' + esc(tx('comoLlegar')) + '</a>'
+				+ (c.stage === 'pickup' || c.stage === 'route' ? textBtn(tx('algoPasa'), 'ir-algo', { id: c.id }) : '')));
 	}
 	function pantallaEntregar(m) {
 		var c = m.carrera || {};
@@ -580,6 +621,7 @@
 			if (m.carrera.pase && m.carrera.pase.toName) { return pantallaEsperando(m); }
 			if (m.carrera.stage === 'route') { return pantallaEntregar(m); }
 			if (m.carrera.stage === 'incident') { return pantallaAlgo(m); }
+			if (m.carrera.stage === 'pickup' || m.carrera.stage === 'route') { return pantallaVivo(m); } // seguimiento-vivo-1712
 			return pantallaRecoger(m);
 		}
 		if (m.offers && m.offers.length && v === 'carreras' && !m.verInicio) { return pantallaOferta(m); }

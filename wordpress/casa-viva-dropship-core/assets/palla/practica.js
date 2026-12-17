@@ -85,10 +85,13 @@
 		var d = deadline(o.atHour || hour());
 		return 'Lleva ' + b + ' a la tienda' + detail + ' ' + d + (d.slice(-1) === '.' ? '' : '.');
 	}
+	// seguimiento-vivo-1712: puntos de práctica (aproximados, por barrio) para el mapa en vivo.
+	var GEO = { 'Siboney, Playa': [23.0905, -82.4612], 'El Vedado, Plaza': [23.1352, -82.3893], 'Lawton, 10 de Octubre': [23.0948, -82.3566], 'Alamar, Habana del Este': [23.1622, -82.2785], 'Cerro': [23.1093, -82.3787], 'Centro Habana': [23.1378, -82.3702] };
+	function geo(o) { return GEO[o.zone] || null; }
 	function card(o) {
 		var st = stage(o);
 		return {
-			id: o.id, number: String(o.id), stage: st, test: false, when: o.when, eta: o.eta || '', arrived: o.arrived || '', dest: null, pase: o.pase && o.pase.from === W.me ? { to: o.pase.to, toName: compaName(o.pase.to), at: o.pase.at || '' } : null,
+			id: o.id, number: String(o.id), stage: st, test: false, when: o.when, eta: o.eta || '', arrived: o.arrived || '', enTienda: o.enTienda || '', dest: geo(o), pase: o.pase && o.pase.from === W.me ? { to: o.pase.to, toName: compaName(o.pase.to), at: o.pase.at || '' } : null,
 			customer: { name: o.cust.name, first: o.cust.name.split(' ')[0], address: o.cust.address, zone: o.zone, reference: o.cust.ref, note: '', phone: o.cust.phone, phoneLabel: '+53 ' + o.cust.phone.slice(2, 6) + ' ' + o.cust.phone.slice(6), alt: '', altLabel: '' },
 			map: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.cust.address + ', ' + o.zone + ', La Habana'), items: o.items, pickup: { place: STORE, zone: 'Nuevo Vedado', hours: 'de 10:00 a. m. a 5:00 p. m.', suppliers: [] }, assembly: '',
 			money: st === 'delivered' ? { after: true, prepaid: defaults(o).prepaid, bring: moneyText(bringAfter(o)) || 'Nada', sentence: sentence(o), deadline: deadline(o.atHour || hour()), fee: o.fee, feeText: money(o.fee, 'CUP') } : moneyBefore(o)
@@ -96,7 +99,7 @@
 	}
 	function offer(o) {
 		var a = defaults(o);
-		return { id: o.id, number: String(o.id), when: o.when, zone: o.zone, from: 'Casa Viva · Nuevo Vedado', items: o.items, fee: o.fee, feeText: money(o.fee, 'CUP'), collect: a.prepaid ? 'Nada, ya pagó' : (moneyText(productsOf(o)) || 'Lo que diga la tienda'), change: moneyText(o.change), assembly: '', supplier: false };
+		return { id: o.id, number: String(o.id), when: o.when, zone: o.zone, from: 'Casa Viva · Nuevo Vedado', items: o.items, fee: o.fee, feeText: money(o.fee, 'CUP'), collect: a.prepaid ? 'Nada, ya pagó' : (moneyText(productsOf(o)) || 'Lo que diga la tienda'), change: moneyText(o.change), assembly: '', supplier: false, dest: geo(o) };
 	}
 	// 3.14.83: en la práctica, el botón Disponible y sus ajustes se guardan solo en memoria.
 	var DISP = { on: true, legacy: true, zonas: [], solo: false, hasta: '' };
@@ -171,6 +174,11 @@
 		if (!o) { return { result: 'not_found', message: MSG.not_found() }; }
 		var st = stage(o), code;
 		// 3.14.71.2: «Llegué» (en camino, una vez): en la de verdad avisa a la gestora.
+		if (act === 'en_tienda') { // seguimiento-vivo-1712: «Llegué a la tienda»
+			code = st !== 'pickup' ? 'not_now' : (o.enTienda ? 'already_en_tienda' : 'en_tienda');
+			if (code === 'en_tienda') { o.enTienda = new Date().toISOString(); note('#' + n + ': Llegué a la tienda.'); }
+			return { result: code, action: act, number: n, message: code === 'en_tienda' ? '🏪 #' + n + ': anotado, estás en la tienda.' : '#' + n + ': ' + (code === 'already_en_tienda' ? 'ya constaba que estás en la tienda.' : 'eso ya no se puede en este paso.'), carrera: card(o) };
+		}
 		if (act === 'llegue') {
 			code = st !== 'route' ? 'not_now' : (o.arrived ? 'already_arrived' : 'arrived');
 			if (code === 'arrived') { o.arrived = new Date().toISOString(); note('#' + n + ': Llegué (la gestora recibiría «ya está en casa de tu cliente»).'); }

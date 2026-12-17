@@ -141,6 +141,19 @@
 		primeraVez: 'La primera vez hace falta señal para bajar tus carreras.',
 		probarOtra: 'Probar otra vez',
 		activaJs: 'Activa JavaScript',
+		// seguimiento-vivo-1712 (S1–S7)
+		haciaTienda: 'Hacia la tienda',
+		llegueTienda: 'Llegué a la tienda',
+		enLaTienda: 'En la tienda',
+		recogiPedido: 'Recogí el pedido',
+		haciaCliente: 'Hacia el cliente',
+		llegueCliente: 'Llegué al cliente',
+		llegaste: 'Llegaste',
+		entregadoBtn: 'Entregado',
+		llamarCliente: 'Llamar al cliente',
+		centrarMapa: 'Centrar el mapa',
+		casaVivaTienda: 'Casa Viva · Nuevo Vedado',
+		calculando: 'Calculando…',
 		cup: 'CUP',
 		usd: 'USD'
 	};

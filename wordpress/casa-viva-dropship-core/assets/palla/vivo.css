@@ -21,7 +21,7 @@
 .pv-llamar { bottom: calc(var(--pv-panel, 200px) + 16px); }
 .pv-llamar + .pv-centrar, .pv-con-llamar .pv-centrar { bottom: calc(var(--pv-panel, 200px) + 68px); }
 .pv-osm { position: absolute; left: 10px; bottom: calc(var(--pv-panel, 200px) + 6px); z-index: 2; font-size: 9px; line-height: 12px; color: #6F675F; background: rgba(246,241,230,.75); padding: 1px 5px; border-radius: 4px; text-decoration: none; }
-.pv-panel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--pv-crema); border-radius: 16px 16px 0 0; padding: 10px 24px calc(14px + env(safe-area-inset-bottom)); max-height: 25%; min-height: 0; }
+.pv-panel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--pv-crema); border-radius: 16px 16px 0 0; padding: 10px 24px calc(14px + env(safe-area-inset-bottom)); }
 .pv-seg .pv-panel, .pv-flota .pv-panel { max-height: 30%; overflow: auto; }
 .pv-asa { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--pv-riel); margin: 0 auto 12px; }
 .pv-etiqueta { margin: 0 0 2px; font-size: 14px; line-height: 20px; color: var(--pv-gris); }

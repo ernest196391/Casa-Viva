@@ -166,6 +166,7 @@
 			if (!c) { return; }
 			c.queued = q.action;
 			if (q.action === 'recogi' && c.stage === 'pickup') { c.stage = 'route'; }
+			if (q.action === 'en_tienda' && c.stage === 'pickup') { c.enTienda = c.enTienda || 'cola'; } // seguimiento-vivo-1712
 			if (q.action === 'entregado') { c.stage = 'delivered'; c.money = { after: true, bring: '', sentence: 'Se manda solo cuando vuelva la señal. Luego te digo cuánto llevas a la tienda.', fee: c.money.fee, feeText: c.money.feeText }; }
 			if (q.action === 'problema') { c.stage = 'incident'; }
 			if (q.action === 'hora') { c.eta = q.payload.texto; }
@@ -457,7 +458,7 @@
 		if (trk.buf === null) { try { trk.buf = JSON.parse(store.get(PFX + 'trk') || '[]') || []; } catch (e) { trk.buf = []; } }
 		if (active && trk.watch === null) {
 			trk.watch = navigator.geolocation.watchPosition(onPos, function () {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
-			trk.timer = setInterval(trackFlush, 60000);
+			trk.timer = setInterval(trackFlush, 8000); // seguimiento-vivo-1712: en vivo (antes, lotes cada 60 s)
 		} else if (!active && trk.watch !== null) {
 			navigator.geolocation.clearWatch(trk.watch); trk.watch = null; clearInterval(trk.timer); trackFlush();
 		}
@@ -470,7 +471,8 @@
 		var c = p.coords;
 		if (c.accuracy > 150) { return; }
 		var pt = { lat: +c.latitude.toFixed(5), lon: +c.longitude.toFixed(5), acc: Math.round(c.accuracy), t: Math.round((p.timestamp || Date.now()) / 1000) };
-		if (trk.last && pt.t - trk.last.t < 30 && meters(trk.last, pt) < 50) { return; }
+		// seguimiento-vivo-1712: un punto cada 5–10 s al moverse (≥ 10 m) y cada 30 s si está quieto (antes 30 s / 50 m).
+		if (trk.last && (pt.t - trk.last.t < 5 || (meters(trk.last, pt) < 10 && pt.t - trk.last.t < 30))) { return; }
 		trk.last = pt;
 		trk.buf.push(pt);
 		trk.buf = trk.buf.slice(-240);
@@ -480,12 +482,14 @@
 		if (!trk.buf || !trk.buf.length || trk.sending) { return; }
 		var batch = trk.buf.slice();
 		trk.sending = true;
-		api('ubicacion', { points: batch }).then(function (res) {
+		var vv = vmap.calc && Date.now() - vmap.calc.at < 60000 ? { order: vmap.calc.order, pct: vmap.calc.pct, eta: vmap.calc.eta, tramo: vmap.calc.tramo } : null;
+		api('ubicacion', vv ? { points: batch, vivo: vv } : { points: batch }).then(function (res) {
 			trk.sending = false;
 			if (res.status !== 200 || !res.data.ok) { return; }
 			trk.buf = trk.buf.slice(batch.length);
 			store.set(PFX + 'trk', JSON.stringify(trk.buf));
 			if (res.data.arrived && res.data.arrived.length) { showToast('📍 ' + res.data.arrived.map(function (n) { return '#' + n; }).join(', ') + ': avisamos de que llegaste.'); load(); }
+			else if (res.data.enTienda && res.data.enTienda.length) { load(); } // «Llegué a la tienda» automático (≤ 120 m)
 		}).catch(function () { trk.sending = false; }); // sin señal: se queda guardado para el próximo minuto
 	}
 	// 3.14.69.16 (Pedri 25-oct: «lo tocas y no se nota»): el botón gira mientras actualiza.
@@ -936,6 +940,137 @@
 		}).catch(function () { var el = app.querySelector('[data-mapa-texto]'); if (el) { el.textContent = 'El mapa no cargó ahora (¿señal?). Usa «Ir».'; } });
 	}
 
+	// ------------------------------------------------------------ Seguimiento en vivo (seguimiento-vivo-1712, S1–S7)
+	// Un solo mapa (vivo.js) en un div que se vuelve a colocar tras cada redibujo. Las cifras se cambian en su sitio
+	// (sin repintar) en cada posición: minutos de OSRM en rango, km y el % del tramo (vuelve a 0 en el 2.º tramo).
+	var vmap = { box: null, ctrl: null, ctrlP: null, key: '', etapa: '', watch: null, me: null, rumbo: null, sim: null, simT: 0, falta: {}, hecho: {}, calc: null, sello: 0 };
+	function storeGeo() { return C.storeGeo && C.storeGeo.length === 2 ? C.storeGeo : [23.1143, -82.39774]; }
+	function vivoStop() {
+		if (vmap.watch !== null && navigator.geolocation) { navigator.geolocation.clearWatch(vmap.watch); }
+		vmap.watch = null;
+		if (vmap.simT) { clearInterval(vmap.simT); vmap.simT = 0; }
+	}
+	function vivoPanel() {
+		var panel = app.querySelector('[data-pv-panel]'), esc2 = app.querySelector('.pv-escena');
+		if (panel && esc2) { esc2.style.setProperty('--pv-panel', panel.offsetHeight + 'px'); }
+		return panel;
+	}
+	function vivoEtapa(c) { return c.stage === 'route' ? (c.arrived ? 'llegaste' : 'cliente') : (c.enTienda ? 'entienda' : 'tienda'); }
+	function mountVivo(r) {
+		var ph = app.querySelector('[data-pv-app-mapa]');
+		if (!ph || !window.PallaVivo) { vivoStop(); return; }
+		var tipoEl = app.querySelector('[data-pv-tipo]'), tipo = tipoEl ? tipoEl.getAttribute('data-pv-tipo') : '';
+		var c = tipo === 'oferta' ? null : findCarrera(r.id);
+		var o = tipo === 'oferta' ? (homeOffers()[0] || null) : null;
+		var key = c ? 'c' + c.id : 'o' + (o ? o.id : '');
+		if (!vmap.box) { vmap.box = document.createElement('div'); vmap.box.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; }
+		if (vmap.key !== key) { vmap.key = key; vmap.etapa = ''; }
+		ph.appendChild(vmap.box);
+		vivoPanel();
+		if (!vmap.ctrlP) {
+			vmap.ctrlP = window.PallaVivo.mapa(vmap.box, {
+				pad: function () { var p = vivoPanel(); return { top: 76, bottom: (p ? p.offsetHeight : 200) + 28, left: 44, right: 44 }; },
+				mov: 4500
+			}).then(function (ctl) { vmap.ctrl = ctl; vivoTick(); return ctl; }).catch(function () { vmap.ctrlP = null; });
+		} else if (vmap.ctrl) { vmap.ctrl.resize(); }
+		if (c && !P && vmap.watch === null && navigator.geolocation) {
+			vmap.watch = navigator.geolocation.watchPosition(function (p) {
+				if (p.coords.accuracy > 200) { return; }
+				vmap.me = [p.coords.latitude, p.coords.longitude];
+				vmap.rumbo = p.coords.heading != null && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 1 ? p.coords.heading : null;
+				vivoTick();
+			}, function () {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+		}
+		if (c && P && !vmap.simT) { vmap.simT = setInterval(simPaso, 5000); }
+		if (!c) { vivoStop(); }
+		vivoTick();
+	}
+	// Modo práctica: el GPS es de mentira; la moto avanza por la ruta unos 90 m cada 5 s.
+	function simPaso() {
+		var r = route(), c = findCarrera(r.id);
+		if (!c || !vmap.sim) { return; }
+		var f = vmap.falta[c.id];
+		if (f && f.length > 1) {
+			var V = window.PallaVivo, left = 90, at = vmap.sim;
+			for (var i = 1; i < f.length && left > 0; i++) {
+				var d = V.dist(at, f[i]);
+				if (d <= left) { left -= d; at = f[i]; } else { var k = left / d; at = [at[0] + (f[i][0] - at[0]) * k, at[1] + (f[i][1] - at[1]) * k]; left = 0; }
+			}
+			vmap.sim = at;
+		}
+		vivoTick();
+	}
+	function vivoPoner(v) { // cambia las cifras en su sitio
+		var q = function (s) { return app.querySelector(s); };
+		var mi = q('[data-pv-min]'), k = q('[data-pv-km]'), pc = q('[data-pv-pct]'), ri = q('[data-pv-riel]');
+		if (mi && v.min) { mi.textContent = v.min; }
+		if (k) { k.textContent = v.km || ''; }
+		if (pc && v.pct != null) { pc.textContent = v.pct + ' %'; }
+		if (ri && v.pct != null) { ri.style.transform = 'scaleX(' + (v.pct / 100) + ')'; }
+	}
+	function vivoTick() {
+		var V = window.PallaVivo;
+		if (!V || !vmap.ctrl) { return; }
+		var r = route(), sello = ++vmap.sello, tienda = storeGeo();
+		var tipoEl = app.querySelector('[data-pv-tipo]'), tipo = tipoEl ? tipoEl.getAttribute('data-pv-tipo') : '';
+		if (!tipo) { return; }
+		var offline = !!(state.offline || navigator.onLine === false);
+		if (tipo === 'oferta') {
+			var o = homeOffers()[0];
+			if (!o) { return; }
+			var dest = o.dest && o.dest.length === 2 ? o.dest : null;
+			var nuevo = vmap.etapa !== 'oferta' + o.id; vmap.etapa = 'oferta' + o.id;
+			vmap.ctrl.pintar({ tienda: tienda, cliente: dest, enfocar: [tienda, dest], nuevoEncuadre: nuevo });
+			if (dest) {
+				V.tramo('of' + o.id, 'cycling').calc(null, tienda, dest).then(function (res) {
+					if (sello !== vmap.sello || !res) { return; }
+					vmap.ctrl.pintar({ tienda: tienda, cliente: dest, falta: res.falta, enfocar: [tienda, dest] });
+				});
+			}
+			return;
+		}
+		var c = findCarrera(r.id);
+		if (!c) { return; }
+		var etapa = vivoEtapa(c), cliente = c.dest && c.dest.length === 2 ? c.dest : null;
+		if (P && !vmap.sim) { vmap.sim = c.stage === 'route' ? tienda.slice() : [tienda[0] - 0.0105, tienda[1] - 0.0112]; }
+		if (P && c.stage === 'route' && vmap.simStage === 'pickup') { vmap.sim = tienda.slice(); }
+		vmap.simStage = c.stage;
+		var veh = P ? vmap.sim : vmap.me;
+		var nuevo2 = vmap.etapa !== etapa; vmap.etapa = etapa;
+		var base = { veh: veh, rumbo: P ? null : vmap.rumbo, tienda: tienda, nuevoEncuadre: nuevo2 };
+		if (etapa === 'entienda' || etapa === 'llegaste') {
+			base.cliente = etapa === 'llegaste' ? cliente : null;
+			base.hecho = vmap.hecho[c.id] || null;
+			base.enfocar = etapa === 'llegaste' ? [veh || cliente, cliente] : [veh || tienda, tienda];
+			vmap.ctrl.pintar(base);
+			vivoPoner({ pct: 100 });
+			return;
+		}
+		var tramoId = etapa === 'tienda' ? 'tienda' : 'cliente';
+		var to = etapa === 'tienda' ? tienda : cliente;
+		var from = tienda;
+		if (etapa === 'tienda') { // inicio del 1.er tramo: dónde estaba al empezar (se guarda en el móvil)
+			var ok = 'palla.vivo.o.' + c.id;
+			try { from = JSON.parse(store.get(ok) || 'null'); } catch (e) { from = null; }
+			if (!from && veh) { from = veh.slice(); store.set(ok, JSON.stringify(from)); }
+		}
+		base.cliente = etapa === 'cliente' ? cliente : null;
+		base.enfocar = [veh, to || tienda];
+		if (!to) { vmap.ctrl.pintar(base); vivoPoner({ min: '—', km: '', pct: 0 }); return; }
+		if (!veh && !from) { vmap.ctrl.pintar(base); return; }
+		V.tramo(c.id + ':' + tramoId, 'cycling').calc(veh, from, to).then(function (res) {
+			if (sello !== vmap.sello || !res) { if (!res) { vmap.ctrl.pintar(base); } return; }
+			var v = { min: V.rango(res.s, res.aprox, 'cycling'), km: V.km(res.m), pct: res.pct };
+			state.vivo = state.vivo || {}; state.vivo[c.id] = v;
+			vmap.calc = { order: c.id, pct: res.pct, eta: Math.max(1, Math.round(res.s / 60)), tramo: tramoId, at: Date.now() };
+			vmap.falta[c.id] = res.falta; vmap.hecho[c.id] = res.hecho && res.hecho.length > 1 ? res.hecho : vmap.hecho[c.id];
+			base.falta = res.falta;
+			if (offline && res.hecho && res.hecho.length > 1) { base.perdido = res.hecho; base.origen = res.hecho[0]; } else { base.hecho = res.hecho; } // S6: lo de antes, punteado
+			vmap.ctrl.pintar(base);
+			vivoPoner(v);
+		});
+	}
+
 	function screenCarrera(c) {
 		var m = c.money || {}, cu = c.customer || {};
 		var html = '<header class="pl-top pl-top--bar"><a class="pl-back" href="#carreras">‹ Carreras</a>' + stageBadge(c) + '</header>' + offlineBar('Sin conexión. Tu carrera sigue guardada.');
@@ -1315,7 +1450,7 @@
 			companeros: (state.hoy && state.hoy.companeros) || [],
 			buscaCompa: state.buscaCompa || '', compaTab: state.compaTab || 'recientes',
 			recientes: (function () { try { return JSON.parse(store.get(PFX + 'recientes') || '[]'); } catch (e) { return []; } })(),
-			confirmarSalir: !!state.confirmarSalir, cobro: state.cobro, toast: state.toast,
+			confirmarSalir: !!state.confirmarSalir, cobro: state.cobro, toast: state.toast, vivo: state.vivo || {},
 			enlaceTienda: escribir, escribir: escribir,
 			llegar: c ? goUrl(c) : (C.storeMap || '#')
 		};
@@ -1331,6 +1466,7 @@
 		window.scrollTo(0, scroll);
 		lastView = view;
 		mountHomeMap();
+		mountVivo(r); // seguimiento-vivo-1712
 		if ((r.view === 'dinero') && state.dineroTab && state.dineroTab !== 'hoy' && !state.hist && !state.histLoading) { loadHistory(); }
 		if ((r.view === 'tarifas') && !state.tarifasLoading && !(state.tarifas || (C && C.tarifas) || []).length) { loadTarifas(); }
 		var carreraAbierta = r.id ? findCarrera(r.id) : null;
@@ -1526,6 +1662,8 @@
 		}
 		if (a === 'recogi' && c) { act(c, 'recogi'); return; }
 		if (a === 'llegue' && c) { act(c, 'llegue'); return; } // 3.14.71.2
+		if (a === 'en-tienda' && c) { act(c, 'en_tienda'); return; } // seguimiento-vivo-1712
+		if (a === 'pv-centrar') { if (vmap.ctrl) { vmap.ctrl.centrar(); } return; }
 		if (a === 'push-on') { store.set(PFX + 'push-no', null); pushOn(); return; }
 		if (a === 'push-no') { store.set(PFX + 'push-no', '1'); render(); return; }
 		if (a === 'push-off') { pushOff(); return; }

@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class CVD_Palla {
 	/** franja-textos-1512: revisión de los archivos de Pa'llá (suma al ?v= y a la caché del service worker). */
-	const REV = 'kit1612'; // 16-dic: rediseño del mensajero (sube la caché del service worker sin tocar CVD_VERSION)
+	const REV = 'kit1712vivo'; // 17-dic: seguimiento en vivo (antes kit1612; sube la caché del service worker sin tocar CVD_VERSION)
 	/** 3.14.178: huella SHA-256 (pública) del certificado de la firma nueva de las APK (3-dic-2026). */
 	public const HUELLA_NUEVA = 'CD:DB:B4:0C:52:41:80:3C:55:21:77:9E:9E:6C:53:23:1B:5B:3E:24:61:4C:51:9C:19:82:AC:D2:90:B8:BC:2D';
 	public const OPTION = 'cvd_palla';
@@ -342,9 +342,9 @@ final class CVD_Palla {
 			'storeMap' => (string) get_option( 'cvd_palla_tienda_mapa', 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( (string) get_option( 'cvd_palla_tienda_geo', '23.1143,-82.39774' ) ) ),
 			// 3.14.99: el mapa de la carrera en la app (dónde está la tienda y la pieza del mapa).
 			'storeGeo' => array_map( 'floatval', array_slice( explode( ',', (string) get_option( 'cvd_palla_tienda_geo', '23.1143,-82.39774' ) ), 0, 2 ) ),
-			'mapaUrl'  => CVD_URL . 'assets/palla/mapa.js?v=' . CVD_VERSION,
+			'mapaUrl'  => self::asset( 'mapa.js' ), // seguimiento-vivo-1712: con el REV (archivos nuevos sin subir Core)
 			// 3.14.108: ruta por calles y minutos reales (assets/palla/ruta.js → nuestro OSRM del VPS). Se carga cuando haga falta.
-			'rutaUrl'  => CVD_URL . 'assets/palla/ruta.js?v=' . CVD_VERSION,
+			'rutaUrl'  => self::asset( 'ruta.js' ),
 			// Decisiones abiertas (dudas-ernesto.md): un solo sitio, fáciles de cambiar con wp option.
 			'horario'       => (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 5:00 p. m.' ),
 			'horarioDias'   => (string) get_option( 'cvd_palla_horario_dias', 'todos los días' ),
@@ -385,6 +385,7 @@ final class CVD_Palla {
 				. '<noscript><main class="pl-closed"><h1>Activa JavaScript</h1><p>Pa\'llá necesita JavaScript para funcionar.</p></main></noscript>'
 				. '<script>window.PALLA=' . wp_json_encode( self::config() ) . ';</script>'
 				. '<script src="' . esc_url( self::asset( 'textos.js' ) ) . '" defer></script>'
+				. '<script src="' . esc_url( self::asset( 'vivo.js' ) ) . '" defer></script>' // seguimiento-vivo-1712
 				. '<script src="' . esc_url( self::asset( 'ui.js' ) ) . '" defer></script>'
 				. ( $practice ? '<script src="' . esc_url( self::asset( 'practica.js' ) ) . '" defer></script>' : '' )
 				. '<script src="' . esc_url( self::asset( 'app.js' ) ) . '" defer></script>';
@@ -398,6 +399,7 @@ final class CVD_Palla {
 			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'tokens.css' ) ) . '">'
 			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'app.css' ) ) . '">'
 			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'redesign.css' ) ) . '">'
+			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'vivo.css' ) ) . '">'
 			. '</head><body class="cvx-on">' . $body . '</body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- armado con esc_* arriba.
 		exit;
 	}
@@ -472,6 +474,10 @@ final class CVD_Palla {
 			self::store_shell( '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Solo para la tienda</h1><p>Esta página es para las dependientas y la administración de Casa Viva.</p></main>' );
 		}
 		$g = self::store_groups();
+		// seguimiento-vivo-1712 (V5): /palla/tienda/?vivo=1 → los mensajeros en reparto (el mapa pregunta cada 5 s).
+		if ( isset( $_GET['vivo'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lectura, con sesión de tienda.
+			wp_send_json( array( 'rows' => self::vivo_rows( $g ) ) );
+		}
 		$card = static function ( array $r, string $extra = '' ): string {
 			$who = '' !== $r['messenger'] ? '<div class="pl-muted">🛵 <span class="pl-strong">' . esc_html( $r['messenger'] ) . '</span>' . ( '' !== $r['phone'] ? ' · <a href="tel:+' . esc_attr( $r['phone'] ) . '">' . esc_html( $r['phoneLabel'] ) . '</a>' : '' ) . '</div>' : '';
 			return '<article class="pl-card"><div class="pl-row" style="align-items:center"><span class="pl-strong">#' . esc_html( $r['number'] ) . ' · ' . esc_html( $r['zone'] ) . '</span>' . $extra . '</div>' . $who
@@ -515,16 +521,23 @@ final class CVD_Palla {
 	 * camino (los que usan Pa'llá y mandan su recorrido). Sin ninguno con ubicación, no sale nada.
 	 */
 	private static function store_map( array $groups ): string {
+		// seguimiento-vivo-1712 (V5): mapa grande con cada mensajero en reparto y la lista «En reparto · N» (se pone al día cada 5 s).
+		$rows = self::vivo_rows( $groups );
+		if ( ! $rows ) { return ''; }
+		return '<link rel="stylesheet" href="' . esc_url( self::asset( 'vivo.css' ) ) . '"><div id="pl-mapa-tienda" style="margin:0 -16px 16px"></div>'
+			. '<script src="' . esc_url( self::asset( 'vivo.js' ) ) . '"></script>'
+			. '<script>(function(){var el=document.getElementById("pl-mapa-tienda");if(!window.PallaVivo){return;}PallaVivo.flota(el,{inicial:' . wp_json_encode( array( 'rows' => $rows ) ) . ',cada:5000,datos:function(){return fetch(location.pathname+"?vivo=1",{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.ok?r.json():null;});}});})();</script>';
+	}
+
+	/** seguimiento-vivo-1712: los que vienen a recoger o van de camino con posición (de los últimos 30 min). */
+	public static function vivo_rows( array $groups ): array {
 		$live = array();
 		foreach ( array_merge( $groups['pickup'], $groups['route'] ) as $r ) {
 			$ruta = $r['ruta'] ?? null;
 			if ( ! is_array( $ruta ) || empty( $ruta['active'] ) || empty( $ruta['pos'] ) || $ruta['pos']['ago'] > 30 * MINUTE_IN_SECONDS ) { continue; }
-			$live[] = array( 'name' => $ruta['name'], 'number' => $r['number'], 'zone' => $r['zone'], 'stage' => $ruta['stage'], 'pos' => $ruta['pos'], 'dest' => $ruta['dest'] );
+			$live[] = array( 'name' => $ruta['name'], 'number' => $r['number'], 'zone' => $r['zone'], 'stage' => $ruta['stage'], 'enTienda' => ! empty( $ruta['enTienda'] ), 'pos' => $ruta['pos'], 'store' => $ruta['store'], 'dest' => $ruta['dest'], 'eta' => $ruta['eta'] );
 		}
-		if ( ! $live ) { return ''; }
-		return '<h2 class="pl-h2">En el mapa (' . count( $live ) . ')</h2><div id="pl-mapa-tienda" style="height:300px"></div>'
-			. '<script src="' . esc_url( self::asset( 'mapa.js' ) ) . '"></script>'
-			. '<script>PallaMapa.tienda(document.getElementById("pl-mapa-tienda"),' . wp_json_encode( $live ) . ').catch(function(){});</script>';
+		return $live;
 	}
 
 	/** Las carreras abiertas por paso, sin datos que no hagan falta en la tienda. */
@@ -607,7 +620,7 @@ final class CVD_Palla {
 		header( 'Cache-Control: no-cache, no-store, must-revalidate' );
 		$shell = wp_json_encode( home_url( '/palla/' ) );
 		$mensajero = wp_json_encode( home_url( '/palla/mensajero/' ) );
-		$files = wp_json_encode( array_map( array( __CLASS__, 'asset' ), array( 'app.js', 'textos.js', 'ui.js', 'practica.js', 'app.css', 'tokens.css', 'redesign.css', 'icon.svg', 'fonts/Figtree-var-latin.woff2', 'fonts/Archivo-400.woff2', 'carga/fondo.webp', 'carga/halo.webp', 'carga/icono.webp' ) ), JSON_UNESCAPED_SLASHES );
+		$files = wp_json_encode( array_map( array( __CLASS__, 'asset' ), array( 'app.js', 'textos.js', 'ui.js', 'practica.js', 'vivo.js', 'mapa.js', 'ruta.js', 'app.css', 'tokens.css', 'redesign.css', 'vivo.css', 'icon.svg', 'fonts/Figtree-var-latin.woff2', 'fonts/Archivo-400.woff2', 'carga/fondo.webp', 'carga/halo.webp', 'carga/icono.webp' ) ), JSON_UNESCAPED_SLASHES );
 		$hoy = wp_json_encode( rest_url( self::NS . '/palla/hoy' ), JSON_UNESCAPED_SLASHES );
 		echo "const CACHE='palla-" . esc_js( CVD_VERSION . '.' . self::REV ) . "',DATA='palla-datos',SHELL={$shell},FILES={$files},HOY={$hoy};\n";
 		// 3.14.69.5: instalar nunca falla ni tarda más de 10 s (con mala señal un archivo fallaba, el SW nuevo no entraba y el
