@@ -22,7 +22,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class CVD_Palla {
 	/** franja-textos-1512: revisión de los archivos de Pa'llá (suma al ?v= y a la caché del service worker). */
-	const REV = 'kit1712mapa'; // 16-dic noche: «Carreras» y «Carrera nueva» con el mapa protagonista, sin la «P» y firma en ⓘ (antes kit1712qa, kit1712vivo, kit1612; sube la caché del service worker sin tocar CVD_VERSION)
+	const REV = 'kit1712limpio'; // 16-dic 22:xx: mapa desde nuestro dominio, «Disponible» fino, textos de ayuda fuera (antes kit1712mapa, kit1712qa, kit1712vivo, kit1612:
+	// 16-dic noche: «Carreras» y «Carrera nueva» con el mapa protagonista, sin la «P» y firma en ⓘ (antes kit1712qa, kit1712vivo, kit1612; sube la caché del service worker sin tocar CVD_VERSION)
 	/** 3.14.178: huella SHA-256 (pública) del certificado de la firma nueva de las APK (3-dic-2026). */
 	public const HUELLA_NUEVA = 'CD:DB:B4:0C:52:41:80:3C:55:21:77:9E:9E:6C:53:23:1B:5B:3E:24:61:4C:51:9C:19:82:AC:D2:90:B8:BC:2D';
 	public const OPTION = 'cvd_palla';
@@ -184,6 +185,69 @@ final class CVD_Palla {
 		return $path;
 	}
 
+	/**
+	 * mapa-dominio-1712: /palla/mapa/cuba-AAAAMMDD.pmtiles y /palla/mapa/fonts/… salen de casaviva.company (mismo origen:
+	 * sin CORS). Antes venían de 179-236-242-212.sslip.io, que solo permite el origen https://casaviva.company: dentro de la
+	 * app Android (otro origen) el navegador bloqueaba las teselas y el mapa quedaba en blanco. Copia en disco
+	 * (wp-content/uploads/cvd-palla-mapa) y, si falta, se baja del VPS una vez. Las peticiones Range (pmtiles) se sirven con 206.
+	 */
+	private static function mapa_proxy( string $rel ): void {
+		$rel = rawurldecode( $rel );
+		$ok_tile = (bool) preg_match( '#^cuba(-\d{8})?\.pmtiles$#', $rel );
+		$ok_font = (bool) preg_match( '#^fonts/[A-Za-z0-9 %_-]+/\d+-\d+\.pbf$#', $rel ) && false === strpos( $rel, '..' );
+		if ( ! $ok_tile && ! $ok_font ) { status_header( 404 ); exit; }
+		$up  = wp_upload_dir( null, false );
+		$dir = trailingslashit( $up['basedir'] ) . 'cvd-palla-mapa/';
+		$f   = $dir . $rel;
+		if ( ! is_file( $f ) || 0 === filesize( $f ) ) {
+			wp_mkdir_p( dirname( $f ) );
+			$tmp = $f . '.tmp' . wp_rand( 1000, 9999 );
+			$out = fopen( $tmp, 'wb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			if ( ! $out ) { status_header( 502 ); exit; }
+			$ch = curl_init( 'https://179-236-242-212.sslip.io/mapa/' . str_replace( '%2F', '/', rawurlencode( $rel ) ) );
+			curl_setopt_array( $ch, array( CURLOPT_FILE => $out, CURLOPT_FOLLOWLOCATION => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => $ok_tile ? 600 : 60 ) );
+			$done = curl_exec( $ch );
+			$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
+			curl_close( $ch );
+			fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			if ( ! $done || 200 !== $code ) { @unlink( $tmp ); status_header( 502 ); exit; } // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			rename( $tmp, $f );
+		}
+		$size  = (int) filesize( $f );
+		$start = 0;
+		$end   = $size - 1;
+		$status = 200;
+		$range = (string) ( $_SERVER['HTTP_RANGE'] ?? '' );
+		if ( '' !== $range && preg_match( '/bytes=(\d*)-(\d*)/', $range, $m ) && ( '' !== $m[1] || '' !== $m[2] ) ) {
+			if ( '' === $m[1] ) { $start = max( 0, $size - (int) $m[2] ); }
+			else { $start = (int) $m[1]; if ( '' !== $m[2] ) { $end = min( (int) $m[2], $size - 1 ); } }
+			if ( $start > $end || $start >= $size ) { status_header( 416 ); header( 'Content-Range: bytes */' . $size ); exit; }
+			$status = 206;
+		}
+		while ( ob_get_level() ) { ob_end_clean(); }
+		status_header( $status );
+		header( 'Content-Type: ' . ( $ok_tile ? 'application/octet-stream' : 'application/x-protobuf' ) );
+		header( 'Accept-Ranges: bytes' );
+		header( 'Cache-Control: public, max-age=31536000, immutable' );
+		header( 'X-Content-Type-Options: nosniff' );
+		if ( 206 === $status ) { header( 'Content-Range: bytes ' . $start . '-' . $end . '/' . $size ); }
+		header( 'Content-Length: ' . ( $end - $start + 1 ) );
+		if ( 'HEAD' !== ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) {
+			$fh = fopen( $f, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			fseek( $fh, $start );
+			$left = $end - $start + 1;
+			while ( $left > 0 && ! feof( $fh ) ) {
+				$chunk = fread( $fh, (int) min( 1048576, $left ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				if ( false === $chunk || '' === $chunk ) { break; }
+				echo $chunk; // phpcs:ignore WordPress.Security.EscapeOutput
+				$left -= strlen( $chunk );
+				flush();
+			}
+			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+		exit;
+	}
+
 	public static function route(): void {
 		self::asset_links();
 		$uri = (string) ( $_SERVER['REQUEST_URI'] ?? '' );
@@ -196,6 +260,8 @@ final class CVD_Palla {
 			wp_safe_redirect( home_url( $destino ) . ( '' !== $q ? '?' . $q : '' ), 302 );
 			exit;
 		}
+		// mapa-dominio-1712 (Ernesto 16-dic 22:08: «no carga el mapa»): teselas y letras del mapa desde nuestro dominio.
+		if ( 0 === strpos( $path, '/palla/mapa/' ) ) { self::mapa_proxy( substr( $path, strlen( '/palla/mapa/' ) ) ); }
 		if ( '' === $kind ) { return; }
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) { define( 'DONOTCACHEPAGE', true ); }
 		do_action( 'litespeed_control_set_nocache', 'Pa\'llá: app del mensajero' );

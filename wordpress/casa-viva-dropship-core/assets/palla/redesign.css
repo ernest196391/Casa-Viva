@@ -161,3 +161,12 @@
 .cvx-mapa .maplibregl-ctrl-attrib.maplibregl-compact { margin: 6px; min-height: 18px; padding: 0; background: rgba(255,255,255,.6); border-radius: 9px; }
 .cvx-mapa .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button { width: 18px; height: 18px; background-size: 16px; }
 .cvx-mapa .maplibregl-ctrl-attrib.maplibregl-compact.maplibregl-compact-show { padding: 1px 22px 1px 6px; }
+
+/* ronda2-1712 (Ernesto 16-dic 22:08): «Disponible» más pequeño y fino, como Permisos opción 1. */
+.cvx-main--carreras .cvx-disp { font: 500 15px/20px var(--cv-fuente); gap: 8px; }
+.cvx-main--carreras .cvx-punto-mini { width: 8px; height: 8px; }
+.cvx-main--carreras .cvx-linea { min-height: 44px; }
+.cvx-main--carreras .cvx-switch { width: 38px; height: 22px; border-radius: 22px; }
+.cvx-main--carreras .cvx-switch i { top: 2px; left: 2px; width: 18px; height: 18px; }
+.cvx-main--carreras .cvx-switch[aria-pressed="true"] i { transform: translateX(16px); }
+.cvx-main--carreras .cvx-label, .cvx-main--carreras .cvx-linea b { font-size: 14px; }

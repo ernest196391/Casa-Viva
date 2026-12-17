@@ -176,7 +176,7 @@
 			+ '<input id="pl-cod" class="cvx-sr" inputmode="none" autocomplete="one-time-code" value="' + esc(digs) + '" aria-label="' + esc(tx('escribeCodigo')) + '">'
 			+ (mal ? '<p class="cvx-err" role="alert">' + esc(tx('codigoMal')) + '</p>' : '')
 			+ '<p class="cvx-sub" style="margin-top:20px">' + esc(tx('noTeLlega')) + ' <button type="button" class="cvx-enlace" data-act="codigo-sms">' + esc(tx('mandameloSms')) + '</button></p>'
-			+ '<p class="cvx-sub">' + esc(tx('pideloEnTienda')) + '</p></main>'
+			+ '</main>'
 			+ acciones(btn(tx('entrar'), 'entrar'))
 			+ '<div class="cvx-teclas">' + keys + '</div></div>';
 	}
@@ -201,9 +201,9 @@
 			+ '<div class="cvx-linea"><span class="cvx-disp"><i class="cvx-punto-mini' + (disp.on ? ' is-on' : '') + '"></i>' + esc(disp.on ? tx('disponible') : tx('desconectado')) + '</span>'
 			+ '<button type="button" class="cvx-switch" data-act="' + (disp.on ? 'disp-off' : 'disp-on') + '" role="switch" aria-pressed="' + (disp.on ? 'true' : 'false') + '" aria-label="' + esc(tx('disponible')) + '"><i></i></button></div>'
 			+ '<div class="cvx-linea"><span class="cvx-label">' + esc(tx('hoy')) + '</span><b>' + esc(ganado) + ' ' + esc(tx('cup')) + '</b></div>'
-			+ '<div class="cvx-mapa">' + MAPA + '<div data-mapa-inicio></div><span class="cvx-punto" aria-hidden="true"></span></div>'
+			+ '<div class="cvx-mapa">' + MAPA + '<div data-mapa-inicio></div></div>'
 			+ (curso ? '<a class="cvx-row" href="#lista"><span class="cvx-row__txt">' + esc(curso) + '</span><span>›</span></a>' : '')
-			+ '<p class="cvx-sub" style="display:flex;gap:8px;align-items:flex-start;margin-top:16px">' + ico('campana') + '<span>' + esc(tx('avisoSonido')) + '</span></p>'
+
 			+ '</main>', '', 'carreras');
 	}
 	// seguimiento-vivo-1712 · S7 «Carrera nueva»: mapa con la ruta tienda → cliente, la mensajería en CUP y «No» / «Sí».
@@ -267,7 +267,7 @@
 		var o = (m.pending && m.pending.offer) || (m.offers && m.offers[0]) || {};
 		return shell(m, top('') + '<main class="cvx-main">'
 			+ '<h1 class="cvx-h cvx-h--ico"><span class="cvx-circulo">' + ico('check') + '</span>' + esc(tx('anotado')) + '</h1>'
-			+ '<p class="cvx-sub cvx-sub--ancho">' + esc(tx('anotadoDetalle')) + '</p>'
+
 			+ '<p class="cvx-cifra">' + esc(feeDe(o)) + '</p>'
 			+ rutaCorta(o.from || 'Casa Viva', o.zone || '')
 			+ '</main>');
@@ -530,7 +530,7 @@
 			+ '<div class="cvx-buscar"><span aria-hidden="true">' + ico('lupa') + '</span><input id="pl-tarifa" type="search" value="' + esc(q) + '" data-act="busca-tarifa" aria-label="' + esc(tx('buscaReparto')) + '" placeholder="' + esc(tx('buscaReparto')) + '">'
 			+ (q ? '<button type="button" class="cvx-iconbtn" data-act="tarifa-borrar" aria-label="' + esc(tx('borrar')) + '">' + ico('x') + '</button>' : '') + '</div>'
 			+ resultado
-			+ '<p class="cvx-sub" style="display:flex;gap:8px;align-items:center;margin:16px 0">' + ico('wifi') + esc(tx('funcionaSinSenal')) + '</p>'
+
 			+ (recHtml ? '<p class="cvx-label">' + esc(tx('recientes')) + '</p>' + recHtml : '')
 			+ '<p style="text-align:center;margin-top:16px"><a class="cvx-enlace" href="#tarifas/todos">' + esc(tx('verTodos')) + ' ›</a></p>'
 			+ '</main>', '', 'tarifas');
@@ -571,7 +571,7 @@
 			+ fila('play', tx('probarCarrera'), '', 'probar')
 			+ fila('power', tx('desconectarme'), '', 'disp-off')
 			+ '<button type="button" class="cvx-row" data-act="sesion-preguntar">' + ico('power') + '<span class="cvx-row__txt">' + esc(tx('cerrarSesion')) + '</span></button>'
-			+ '</main>', acciones(btn(tx('escribirTienda'), '', { href: m.escribir || '#', icono: 'chat' }) + '<p class="cvx-pie-link">' + esc(tx('pideEnlace')) + '</p>'), 'ayuda');
+			+ '</main>', acciones(btn(tx('escribirTienda'), '', { href: m.escribir || '#', icono: 'chat' }) ), 'ayuda');
 	}
 	function pantallaZonas(m) {
 		var elegidas = m.zonas || [];
@@ -581,7 +581,7 @@
 			return '<button type="button" class="cvx-chip" data-act="chip" data-zona="' + esc(z) + '" aria-pressed="' + on + '">' + (on ? ico('check') : '') + esc(z) + '</button>';
 		}).join('');
 		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('zonasTitulo')) + '</h1>'
-			+ '<p class="cvx-sub">' + esc(m.solo ? tx('zonasAviso') : tx('zonasTodas')) + '</p><div class="cvx-chips">' + chips + '</div>'
+			+ '<div class="cvx-chips">' + chips + '</div>'
 			+ '<div class="cvx-linea"><span>' + esc(tx('soloMisZonas')) + '</span><button type="button" class="cvx-switch" id="pl-solo" data-act="solo" role="switch" aria-pressed="' + (m.solo ? 'true' : 'false') + '" aria-label="' + esc(tx('soloMisZonas')) + '"><i></i></button></div>'
 			+ '<div class="cvx-linea"><span>' + esc(tx('meDesconecto')) + '</span><input id="pl-hasta" class="cvx-hora" type="time" value="' + esc(m.hasta || '') + '" aria-label="' + esc(tx('meDesconecto')) + '"></div>'
 			+ '</main>', acciones(btn(tx('guardar'), 'ajustes-guardar')));
@@ -594,7 +594,7 @@
 			+ '<div class="cvx-buscar"><span>' + ico('lupa') + '</span><input id="pl-busca-compa" type="search" data-act="busca-compa" value="' + esc(m.buscaCompa || '') + '" aria-label="' + esc(tx('buscarCompanero')) + '"></div>' + rows + '</main>');
 	}
 	function pantallaMensajeria(m) {
-		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('tuMensajeria')) + '</h1><p>' + esc(tx('mensajeriaExplica')) + '</p>'
+		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('tuMensajeria')) + '</h1>'
 			+ '<p style="margin-top:16px"><a class="cvx-enlace" href="#tarifas">' + esc(tx('verTodos')) + '</a></p></main>');
 	}
 	function pantallaSuelto(m) {

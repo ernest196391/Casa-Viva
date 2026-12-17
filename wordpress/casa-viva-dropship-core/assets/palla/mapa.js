@@ -16,7 +16,8 @@
 	var GL = VEN || 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/';
 	var PMT = VEN ? VEN + 'pmtiles.js' : 'https://cdn.jsdelivr.net/npm/pmtiles@4.3.0/dist/pmtiles.js';
 	// El mapa lleva la fecha en el nombre: al subir uno nuevo al VPS se cambia aquí (y la caché del teléfono no se mezcla).
-	var BASE = window.PALLA_MAPA_BASE || 'https://179-236-242-212.sslip.io/mapa/';
+	// mapa-dominio-1712: desde nuestro dominio (/palla/mapa/, mismo origen, sin CORS); antes 179-236-242-212.sslip.io.
+	var BASE = window.PALLA_MAPA_BASE || (VEN ? VEN.replace(/wp-content\/plugins\/casa-viva-dropship-core\/assets\/pv\/vendor\/$/, 'palla/mapa/') : 'https://casaviva.company/palla/mapa/');
 	var TILES = BASE + 'cuba-20261031.pmtiles';
 	var HABANA = [23.125, -82.38];
 	var NEGRO = '#121212', AMARILLO = '#FFC21A';
