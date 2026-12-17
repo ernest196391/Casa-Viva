@@ -656,17 +656,17 @@
 			customer: { name: 'Cliente de ejemplo', address: 'Dirección de ejemplo', zone: 'Siboney, Playa', phone: '5350000000' },
 			items: ['Cojín decorativo', 'Cojín decorativo', 'Cojín decorativo', 'Cojín decorativo'],
 			pickup: { place: 'Casa Viva · Conill A esq. 45 #864', zone: 'Nuevo Vedado', hours: 'de 10:00 a. m. a 5:00 p. m.' },
-			money: { prepaid: !!opts.prepaid, transfer: !!opts.transfer, productsText: opts.prepaid ? '' : '44 USD', feeText: '2.300 CUP', products: { USD: 44 } },
+			money: { prepaid: !!opts.prepaid, transfer: !!opts.transfer, productsText: opts.prepaid ? '' : '44 USD', feeText: '2.800 CUP', products: { USD: 44 } },
 			pase: opts.pase || null, map: 'https://www.google.com/maps/search/?api=1&query=Siboney'
 		};
 	}
 	function demoOferta() {
-		return { id: 4521, number: '4521', from: 'Casa Viva · Nuevo Vedado', zone: 'Siboney, Playa', when: 'hoy por la tarde', items: [1, 2, 3, 4], feeText: '2.300 CUP', collect: '44 USD' };
+		return { id: 4521, number: '4521', from: 'Casa Viva · Nuevo Vedado', zone: 'Siboney, Playa', when: 'hoy por la tarde', items: [1, 2, 3, 4], feeText: '2.800 CUP', collect: '44 USD' };
 	}
 
 	function captura(id) {
 		var C = w.PALLA || {};
-		var base = { view: 'carreras', C: C, permisosOk: true, hoy: { dinero: { earnedText: '6.600', pendingText: '88 USD', rows: [{ zone: 'Siboney, Playa', feeText: '2.300 CUP' }, { zone: 'Arimao, La Lisa', feeText: '2.400 CUP' }, { zone: 'Cubanacán, Playa', feeText: '1.900 CUP' }] } }, disp: { on: true }, carreras: [], ofertas: [], tarifas: C.tarifas || w.PALLA_TARIFAS || [], capturaNombre: id };
+		var base = { view: 'carreras', C: C, permisosOk: true, hoy: { dinero: { earnedText: '8.100', pendingText: '88 USD', rows: [{ zone: 'Siboney, Playa', feeText: '2.800 CUP' }, { zone: 'Arimao, La Lisa', feeText: '2.900 CUP' }, { zone: 'Cubanacán, Playa', feeText: '2.400 CUP' }] } }, disp: { on: true }, carreras: [], ofertas: [], tarifas: C.tarifas || w.PALLA_TARIFAS || [], capturaNombre: id };
 		var c = demoCarrera();
 		var map = {
 			'01-carga': { loading: true, hoy: null, permisosOk: false },
@@ -677,15 +677,15 @@
 			'05-inicio': { verInicio: true },
 			'06-carrera-nueva': { offers: [demoOferta()], ofertaLeft: 10 },
 			'06-carrera-nueva-anotado': { pending: { offer: demoOferta(), id: 4521 }, offers: [demoOferta()] },
-			'07-resultado-es-tuya': { fase: { tipo: 'tuya', id: 4521, fee: '2.300 CUP', zona: 'Siboney, Playa' } },
+			'07-resultado-es-tuya': { fase: { tipo: 'tuya', id: 4521, fee: '2.800 CUP', zona: 'Siboney, Playa' } },
 			'07-resultado-la-cogio-otro': { fase: { tipo: 'otro' } },
 			'08-recoger': { view: 'carrera', carrera: c },
 			'09-detalle': { view: 'pedido', carrera: c },
 			'10-entregar': { view: 'carrera', carrera: demoCarrera({ stage: 'route' }) },
 			'11-cobrar': { view: 'cobrar', carrera: demoCarrera({ stage: 'route' }), form: { como: 'efectivo' } },
 			'11-cobrar-ya-pagado': { view: 'cobrar', carrera: demoCarrera({ stage: 'route', prepaid: true }) },
-			'12-entregado': { view: 'hecho', carrera: demoCarrera({ stage: 'delivered' }), cobro: { efectivo: true, fee: '2.300 CUP' } },
-			'12-entregado-transferencia': { view: 'hecho', carrera: demoCarrera({ stage: 'delivered', transfer: true }), cobro: { efectivo: false, fee: '2.300 CUP' } },
+			'12-entregado': { view: 'hecho', carrera: demoCarrera({ stage: 'delivered' }), cobro: { efectivo: true, fee: '2.800 CUP' } },
+			'12-entregado-transferencia': { view: 'hecho', carrera: demoCarrera({ stage: 'delivered', transfer: true }), cobro: { efectivo: false, fee: '2.800 CUP' } },
 			'13-algo-pasa': { view: 'algo', carrera: c },
 			'14-pasar': { view: 'pasar', carrera: c, companeros: [{ id: 1, name: 'Yoel M.' }, { id: 2, name: 'Dayan F.' }, { id: 3, name: 'Andrés L.' }, { id: 4, name: 'Lisandra V.' }], form: { to: 1 } },
 			'14-pasar-esperando': { view: 'esperando', carrera: demoCarrera({ pase: { toName: 'Yoel M.' } }) },
