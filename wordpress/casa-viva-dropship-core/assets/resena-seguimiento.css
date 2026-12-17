@@ -11,7 +11,7 @@
 .cvdr-seccion{padding:0 0 26px;margin:0 0 26px;border-bottom:1px solid var(--cvdr-linea)}
 .cvdr-pregunta{font-size:22px;font-weight:500;line-height:1.25;margin-bottom:18px!important}
 .cvdr-producto{font-size:16px;color:var(--cvdr-gris);margin:-8px 0 16px!important}
-.cvdr-estrellas{display:flex;gap:18px;margin:0 0 16px}
+.cvdr-estrellas{display:flex;gap:17px;margin:0 0 16px}
 .cvdr-estrella{width:48px;height:48px;padding:1px;border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
 .cvdr-estrella svg{width:46px;height:46px;fill:none;stroke:var(--cvdr-gris);stroke-width:1.3;stroke-linejoin:round;transition:fill 120ms ease,transform 120ms ease}
 .cvdr-estrella.is-on svg{fill:var(--cvdr-amarillo);stroke:var(--cvdr-amarillo)}
@@ -54,3 +54,28 @@
 @keyframes cvdr-sale{from{opacity:1}to{opacity:0}}
 @keyframes cvdr-check{from{transform:scale(.8)}to{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.cvdr *{animation:none!important;transition:none!important}}
+
+/* Dentro de la tarjeta blanca de /seguimiento/: el bloque ocupa todo su ancho, en crema, como la pantalla del diseño. */
+.cvd-tracking .cvdr-caja{margin:28px calc(-1 * clamp(24px,6vw,52px)) calc(-1 * clamp(24px,6vw,52px));padding:8px 24px 28px;border-radius:0 0 20px 20px}
+.cvdr-r1 .cvdr-seccion:last-of-type{border-bottom:0;margin-bottom:0;padding-bottom:0}
+.cvdr-estrellas{gap:17px}
+.cvdr-comentario{margin-top:36px}
+.cvdr-permiso{margin-top:20px;align-items:flex-start}
+.cvdr-permiso .cvdr-casilla{margin-top:2px}
+.cvdr-r1 .cvdr-acciones{margin-top:190px}
+.cvdr-gracias{padding-top:70px;min-height:calc(100dvh - 300px);display:flex;flex-direction:column}
+.cvdr-gracias .cvdr-acciones{margin-top:auto;padding-top:120px}
+
+/* Versión final (17-dic): nada por debajo de 14 px; casilla centrada en vertical con su texto de dos líneas;
+   «Enviar» desactivado hasta las dos notas, sin avisos; contorno de R3 de 48 px (con borde incluido). */
+.cvdr-producto{font-size:15px!important}
+.cvdr-comentario textarea{font-size:15px}
+.cvdr-comentario textarea::placeholder{font-size:15px}
+.cvdr-permiso{font-size:15px;line-height:1.35;align-items:center}
+.cvdr-permiso .cvdr-casilla{margin-top:0}
+.cvdr-ayuda,.cvdr-estado,.cvdr-nota{font-size:14px}
+.cvdr-nota{font-size:14px!important}
+.cvdr-btn{box-sizing:border-box}
+.cvdr-btn-contorno{height:48px;min-height:48px}
+.cvdr-btn-principal[disabled]{opacity:.45;cursor:default}
+.cvdr-btn-principal[disabled]:active{transform:none}

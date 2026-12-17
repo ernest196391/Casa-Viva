@@ -182,26 +182,23 @@ final class CVD_Resena_Seguimiento {
 		$producto = self::producto_principal( $order );
 		$ya = absint( $order->get_meta( '_cvd_customer_rating', true ) );
 		$h = '<div class="cvdr-caja" data-cvdr' . $datos . '><form class="cvdr cvdr-r1" data-cvdr-form data-cvdr-confirmar="' . ( $confirmado ? '0' : '1' ) . '" novalidate>';
-		if ( $confirmado ) {
-			$h .= '<div class="cvdr-confirmada"><span class="cvdr-mini-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Entrega confirmada</div>';
-		} else {
-			$h .= '<h2 class="cvdr-titulo cvdr-confirma">Confirma tu entrega</h2>';
-		}
+		// Versión final (17-dic): sin la línea «Entrega confirmada» antes de enviar; las estrellas van dentro de «Confirma tu entrega».
+		if ( ! $confirmado ) { $h .= '<h2 class="cvdr-titulo cvdr-confirma">Confirma tu entrega</h2>'; }
 		if ( $confirmado && $ya ) {
 			$h .= '<input type="hidden" name="estrellas_mensajero" value="' . $ya . '">';
 		} else {
 			$h .= '<section class="cvdr-seccion"><h3 class="cvdr-pregunta">' . ( $mensajero ? '¿Qué tal te trató ' . esc_html( $mensajero ) . '?' : '¿Qué tal te trató tu mensajero?' ) . '</h3>';
 			$h .= self::estrellas( 'estrellas_mensajero', 'Nota al mensajero' );
-			$h .= '<p class="cvdr-ayuda">Tu nota solo la ve la tienda y nos ayuda a mejorar.</p><p class="cvdr-falta" data-cvdr-falta hidden>Toca las estrellas para poner tu nota.</p></section>';
+			$h .= '<p class="cvdr-ayuda">Tu nota solo la ve la tienda y nos ayuda a mejorar.</p></section>';
 		}
 		$h .= '<section class="cvdr-seccion"><h3 class="cvdr-pregunta">¿Qué tal tu producto?</h3>';
 		if ( $producto['nombre'] ) { $h .= '<p class="cvdr-producto">' . esc_html( $producto['nombre'] ) . '</p>'; }
 		$h .= self::estrellas( 'estrellas_producto', 'Nota al producto' );
-		$h .= '<p class="cvdr-falta" data-cvdr-falta hidden>Toca las estrellas para poner tu nota.</p>';
+		$h .= '';
 		$h .= '<label class="cvdr-comentario"><span class="screen-reader-text">Comentario</span><textarea name="comentario_producto" maxlength="400" rows="1" placeholder="Cuéntalo con tus palabras (opcional)"></textarea></label>';
 		$h .= '<label class="cvdr-permiso"><input type="checkbox" name="permiso_publicar" value="si"><span class="cvdr-casilla" aria-hidden="true"></span><span>Pueden publicar mi opinión en la web, con mi nombre e inicial</span></label>';
 		$h .= '<p class="cvdr-ayuda">Tu opinión sincera ayuda a otras familias a elegir.</p></section>';
-		$h .= '<div class="cvdr-acciones"><button type="submit" class="cvdr-btn cvdr-btn-principal">' . ( $confirmado ? 'Enviar' : 'Confirmar entrega' ) . '</button><p class="cvdr-estado" data-cvdr-estado role="status"></p></div>';
+		$h .= '<div class="cvdr-acciones"><button type="submit" class="cvdr-btn cvdr-btn-principal" disabled>Enviar</button><p class="cvdr-estado" data-cvdr-estado role="status"></p></div>';
 		return $h . '</form></div>';
 	}
 

@@ -19,6 +19,17 @@
     }
   }
 
+  function completo(form) {
+    return ['estrellas_mensajero', 'estrellas_producto'].every(function (nombre) {
+      var campo = form.querySelector('[name="' + nombre + '"]');
+      return campo && campo.value;
+    });
+  }
+  function revisar(form) {
+    var boton = form.querySelector('button[type="submit"]');
+    if (boton) boton.disabled = !completo(form);
+  }
+
   function preparar(form) {
     form.querySelectorAll('[data-cvdr-estrellas]').forEach(function (grupo) {
       var campo = form.querySelector('input[name="' + grupo.getAttribute('data-cvdr-estrellas') + '"]');
@@ -27,14 +38,14 @@
         var n = Number(b.getAttribute('data-valor'));
         campo.value = String(n);
         pintar(grupo, n, true);
-        var falta = grupo.parentNode.querySelector('[data-cvdr-falta]'); if (falta) falta.hidden = true;
+        revisar(grupo.closest('form'));
       });
       grupo.addEventListener('keydown', function (e) {
         var n = Number(campo.value || 0);
         if (e.key === 'ArrowRight' || e.key === 'ArrowUp') n = Math.min(5, n + 1);
         else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') n = Math.max(1, n - 1);
         else return;
-        e.preventDefault(); campo.value = String(n); pintar(grupo, n, false);
+        e.preventDefault(); campo.value = String(n); pintar(grupo, n, false); revisar(grupo.closest('form'));
       });
     });
     var ta = form.querySelector('textarea');
@@ -43,17 +54,8 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var estado = form.querySelector('[data-cvdr-estado]');
-      var falta = false;
-      ['estrellas_mensajero', 'estrellas_producto'].forEach(function (nombre) {
-        var campo = form.querySelector('[name="' + nombre + '"]');
-        if (!campo || !campo.value) {
-          falta = true;
-          var grupo = form.querySelector('[data-cvdr-estrellas="' + nombre + '"]');
-          var aviso = grupo && grupo.parentNode.querySelector('[data-cvdr-falta]');
-          if (aviso) aviso.hidden = false;
-        }
-      });
-      if (falta) return;
+      // El botón está desactivado hasta tener las dos notas; si aun así llega, no se envía y no se avisa.
+      if (!completo(form)) return;
       var boton = form.querySelector('button[type="submit"]');
       boton.disabled = true;
       estado.textContent = '';
@@ -98,5 +100,5 @@
   });
 
   var form = caja.querySelector('[data-cvdr-form]');
-  if (form) preparar(form);
+  if (form) { preparar(form); revisar(form); }
 })();

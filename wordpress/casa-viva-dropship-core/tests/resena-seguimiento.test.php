@@ -22,5 +22,11 @@ t( 'vacío', 'vacio' === CVD_Resena_Seguimiento::clean( array( 'permiso_publicar
 t( 'estrellas malas', 'estrellas' === CVD_Resena_Seguimiento::clean( array( 'estrellas_producto' => 9 ) ) );
 $c = CVD_Resena_Seguimiento::clean( array( 'comentario_producto' => str_repeat( 'a', 900 ) ) );
 t( 'comentario cortado a 600', is_array( $c ) && 600 === mb_strlen( $c['comentario_producto'] ) );
+$P = 'CVD_Resena_Seguimiento';
+t( 'R2 con 5 y 4', 'r2' === $P::pantalla( array( 'estrellas_producto' => 5, 'estrellas_mensajero' => 4 ) ) );
+t( 'R3 si producto 3', 'r3' === $P::pantalla( array( 'estrellas_producto' => 3, 'estrellas_mensajero' => 5 ) ) );
+t( 'R3 si mensajero 1', 'r3' === $P::pantalla( array( 'estrellas_producto' => 5, 'estrellas_mensajero' => 1 ) ) );
+t( 'R2 con 4 y 4', 'r2' === $P::pantalla( array( 'estrellas_producto' => 4, 'estrellas_mensajero' => 4 ) ) );
+t( 'enlace Trustpilot', 'https://www.trustpilot.com/evaluate/casaviva.company' === $P::TRUSTPILOT );
 echo "$ok bien, $fail mal\n";
 exit( $fail ? 1 : 0 );
