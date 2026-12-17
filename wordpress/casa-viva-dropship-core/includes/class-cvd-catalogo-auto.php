@@ -56,7 +56,7 @@ final class CVD_Catalogo_Auto {
 	public const PAGINA_COMPRAR = 'como-comprar';
 
 	private static function recogida_horas(): string {
-		return (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 4:00 p. m.' );
+		return (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 5:00 p. m.' );
 	}
 
 	/**

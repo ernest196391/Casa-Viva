@@ -616,7 +616,7 @@ final class CVD_Tarjeta_Carrera {
 				$supplier[] = '' !== $name ? $name : 'el proveedor';
 			}
 		}
-		$hours = (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 4:00 p. m.' );
+		$hours = (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 5:00 p. m.' );
 		$html = '<section class="card"><h2>📦 ' . ( 'pickup' === $stage ? 'Qué recoger y dónde' : 'Lo que llevas' ) . '</h2><ul class="items">';
 		foreach ( CVD_Order_Lines::texts( $order ) as $line ) { $html .= '<li>' . esc_html( $line ) . '</li>'; }
 		$html .= '</ul>';
