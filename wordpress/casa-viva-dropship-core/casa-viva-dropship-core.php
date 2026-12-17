@@ -118,6 +118,7 @@ require_once CVD_DIR . 'includes/class-cvd-triciclub.php'; // 3.14.117: /tricicl
 require_once CVD_DIR . 'includes/class-cvd-triciclub-api.php'; // 3.14.117: casa-viva/v1/triciclub/…
 require_once CVD_DIR . 'includes/class-cvd-triciclub-alta.php'; // 3.14.130: alta de choferes (cualquiera, se aprueba solo) y panel /triciclub/admin
 require_once CVD_DIR . 'includes/class-cvd-resenas-bot.php'; // 3.14.141: /bot/resenas (reseñas reales pedidas por VivaBot, Ernesto 4-nov)
+require_once CVD_DIR . 'includes/class-cvd-resena-seguimiento.php'; // resenas-seguimiento-1612: reseña del cliente desde /seguimiento/ (nace apagado: cvd_resena_seguimiento = no).
 require_once CVD_DIR . 'includes/class-cvd-triciclub-geo.php'; // 3.14.118: direcciones como La Nave (GPS → «Calle 23 e/ L y M», sugerencias)
 require_once CVD_DIR . 'includes/class-cvd-pv-cargar.php'; // 3.14.144: Pa'llá transporte (taxi + triciclo + moto + mensajero, precio mixto; D138–D141). Nace apagado: cvd_pv = no.
 require_once CVD_DIR . 'includes/class-cvd-order-seq.php'; // 3.14.69.11: Nº propio del pedido que nunca salta (Lennys #581).
@@ -205,6 +206,7 @@ add_action(
 			CVD_Triciclub_Api::register();
 			CVD_Triciclub_Alta::register();
 			CVD_Resenas_Bot::register(); // 3.14.141: VivaBot pide UNA reseña real tras la entrega (solo clientes directos) y la guarda con permiso.
+			CVD_Resena_Seguimiento::register(); // resenas-seguimiento-1612: POST/GET /seguimiento/{id}/resena (apagado hasta aprobar el diseño).
 			CVD_Order_Seq::register(); // 3.14.69.11: «Nº 292 · 8.º de hoy» (el #número no cambia).
 			CVD_Ficha_Contesta::register(); // 3.14.65: «Datos de la tienda» y «Preguntar a la tienda» en la ficha; la tienda contesta con enlace firmado (opción cvd_ficha_contesta = no|datos|si).
 			CVD_Catalogo_Auto::register(); // 3.14.84 (D124)
