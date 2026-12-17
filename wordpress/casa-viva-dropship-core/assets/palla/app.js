@@ -1035,6 +1035,8 @@
 		if (P && !vmap.sim) { vmap.sim = c.stage === 'route' ? tienda.slice() : [tienda[0] - 0.0105, tienda[1] - 0.0112]; }
 		if (P && c.stage === 'route' && vmap.simStage === 'pickup') { vmap.sim = tienda.slice(); }
 		vmap.simStage = c.stage;
+		if (P && etapa === 'entienda' && window.PallaVivo.dist(vmap.sim, tienda) > 40) { vmap.sim = [tienda[0] - 0.0002, tienda[1] - 0.0003]; } // práctica: ya está en la puerta
+		if (P && etapa === 'llegaste' && cliente && window.PallaVivo.dist(vmap.sim, cliente) > 60) { vmap.sim = [cliente[0] - 0.0003, cliente[1] - 0.0002]; }
 		var veh = P ? vmap.sim : vmap.me;
 		var nuevo2 = vmap.etapa !== etapa; vmap.etapa = etapa;
 		var base = { veh: veh, rumbo: P ? null : vmap.rumbo, tienda: tienda, nuevoEncuadre: nuevo2 };

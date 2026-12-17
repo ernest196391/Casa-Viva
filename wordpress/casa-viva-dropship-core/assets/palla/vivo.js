@@ -147,7 +147,7 @@
 	// ── el mapa
 	var SVG = {
 		// Moto vista desde arriba: amarilla con contorno asfalto sobre un halo blanco. Mira hacia arriba (0°) y gira con el rumbo.
-		moto: '<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="#fff"/><circle cx="22" cy="22" r="20" fill="none" stroke="rgba(26,23,20,.12)"/>'
+		moto: '<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20.5" fill="#fff" stroke="rgba(26,23,20,.22)" stroke-width="1"/>'
 			+ '<g class="pv-moto__giro"><rect x="19.6" y="8.2" width="4.8" height="6.4" rx="2.4" fill="#1A1714"/>'
 			+ '<rect x="13.6" y="13.6" width="16.8" height="2.4" rx="1.2" fill="#1A1714"/>'
 			+ '<path d="M18.4 16.4h7.2a2 2 0 0 1 2 2v7.2c0 2.6-1.9 4.6-4.2 4.9h-2.8c-2.3-.3-4.2-2.3-4.2-4.9v-7.2a2 2 0 0 1 2-2z" fill="#FFC21A" stroke="#1A1714" stroke-width="1.6"/>'
@@ -255,7 +255,7 @@
 				// el camino más corto (de 350° a 10° no da la vuelta entera)
 				var prev = S.deg[key] == null ? deg : S.deg[key], diff = ((deg - prev) % 360 + 540) % 360 - 180;
 				S.deg[key] = prev + diff;
-				var g = m.getElement().querySelector('.pv-moto__giro');
+				var g = m.getElement().querySelector('svg'); // el halo es redondo: gira el dibujo entero
 				if (g) { g.style.transform = 'rotate(' + Math.round(S.deg[key]) + 'deg)'; }
 			}
 			function pad() {
@@ -289,7 +289,7 @@
 					if (ok(d.tienda)) { marcador('tienda', 'tienda', d.tienda, { label: 'Tienda' }).setLngLat(ll(d.tienda)); }
 					if (ok(d.cliente)) { marcador('cliente', 'cliente', d.cliente, { label: 'Cliente' }).setLngLat(ll(d.cliente)); }
 					if (ok(d.origen)) { marcador('origen', 'punto', d.origen).setLngLat(ll(d.origen)); }
-					if (ok(d.veh)) { var m = marcador('veh', 'moto', d.veh, { label: 'Mensajero' }); mover('veh', m, d.veh, opts.mov == null ? 4000 : opts.mov); girar('veh', m, d.veh, d.rumbo); }
+					if (ok(d.veh)) { var m = marcador('veh', 'moto', d.veh, { label: 'Mensajero' }); mover('veh', m, d.veh, d.nuevoEncuadre ? 0 : (opts.mov == null ? 4000 : opts.mov)); girar('veh', m, d.veh, d.rumbo); }
 					(d.flota || []).forEach(function (f) { if (!ok(f.pos)) { return; } var mf = marcador('f' + f.key, 'moto', f.pos, { label: f.label || '' }); mover('f' + f.key, mf, f.pos, opts.mov == null ? 4000 : opts.mov); girar('f' + f.key, mf, f.pos, f.rumbo); });
 					Object.keys(S.mk).forEach(function (k) { if (!S.mk[k]._pvVisto) { S.mk[k].remove(); delete S.mk[k]; } });
 					lineasPintar(d);
@@ -330,7 +330,7 @@
 	function nombreCorto(n) { // «Dayana Rodríguez» → «Dayana R.»
 		var p = String(n || '').trim().split(/\s+/);
 		if (!p[0]) { return ''; }
-		return p[0] + (p[1] ? ' ' + p[1].charAt(0).toUpperCase() + '.' : '');
+		return p[0] + (p[1] && /^\p{L}/u.test(p[1]) ? ' ' + p[1].charAt(0).toUpperCase() + '.' : '');
 	}
 
 	// ────────────────────────────────────────────────────────── Seguimiento web (cliente V1–V3 y V6; gestora V4)

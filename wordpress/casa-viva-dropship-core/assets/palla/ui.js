@@ -224,7 +224,7 @@
 			+ '<section class="pv-panel" data-pv-panel><span class="pv-asa" aria-hidden="true"></span>' + panel + '</section></div>'
 			+ (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '') + dialogo(m) + '</div>';
 	}
-	function corto(n) { var p = String(n || '').trim().split(/\s+/); return p[0] ? p[0] + (p[1] ? ' ' + p[1].charAt(0).toUpperCase() + '.' : '') : ''; }
+	function corto(n) { var p = String(n || '').trim().split(/\s+/); return p[0] ? p[0] + (p[1] && /^\p{L}/u.test(p[1]) ? ' ' + p[1].charAt(0).toUpperCase() + '.' : '') : ''; }
 	// seguimiento-vivo-1712 · S1–S6: la carrera con el mapa. Las cifras (min, km, %) las pone app.js sin repintar la pantalla.
 	function pantallaVivo(m) {
 		var c = m.carrera || {}, cu = c.customer || {}, v = (m.vivo && m.vivo[c.id]) || {};
@@ -619,7 +619,7 @@
 		if (v === 'mensajeria') { return pantallaMensajeria(m); }
 		if (v === 'carrera' && m.carrera) {
 			if (m.carrera.pase && m.carrera.pase.toName) { return pantallaEsperando(m); }
-			if (m.carrera.stage === 'route') { return pantallaEntregar(m); }
+			// seguimiento-vivo-1712: «en camino» es S4/S5 (pantallaVivo); pantallaEntregar queda para la captura del kit
 			if (m.carrera.stage === 'incident') { return pantallaAlgo(m); }
 			if (m.carrera.stage === 'pickup' || m.carrera.stage === 'route') { return pantallaVivo(m); } // seguimiento-vivo-1712
 			return pantallaRecoger(m);
