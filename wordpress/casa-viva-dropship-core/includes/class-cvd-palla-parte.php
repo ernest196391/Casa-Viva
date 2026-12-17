@@ -99,6 +99,37 @@ final class CVD_Palla_Parte {
 		);
 	}
 
+	/**
+	 * relevo-1712: ids de los mensajeros al tope (pausados), con UNA consulta para toda la lista de compañeros
+	 * (paused() por cada uno serían ~50 consultas en cada «hoy»). Mismas reglas que saldo(): cut_of, cuenta y pagos.
+	 */
+	public static function paused_ids(): array {
+		static $memo = null;
+		if ( null !== $memo ) { return $memo; }
+		$memo = array();
+		$desde = self::desde();
+		if ( ! self::pausa_on() || ! $desde ) { return $memo; }
+		$orders = wc_get_orders( array(
+			'limit' => 2000, 'type' => 'shop_order', 'date_created' => '>=' . $desde,
+			'meta_key' => '_cvd_messenger_user_id', 'meta_compare' => 'EXISTS',
+			'status' => array_keys( wc_get_order_statuses() ),
+		) );
+		$acum = array();
+		foreach ( $orders as $o ) {
+			if ( ! $o instanceof WC_Order || ! self::cuenta( $o ) ) { continue; }
+			$uid = absint( $o->get_meta( '_cvd_messenger_user_id', true ) );
+			if ( ! $uid ) { continue; }
+			$acum[ $uid ] = ( $acum[ $uid ] ?? 0 ) + self::cut_of( $o );
+		}
+		foreach ( self::pagos() as $pago ) {
+			$uid = (int) ( $pago['user'] ?? 0 );
+			if ( isset( $acum[ $uid ] ) ) { $acum[ $uid ] -= (int) ( $pago['amount'] ?? 0 ); }
+		}
+		$tope = self::tope();
+		foreach ( $acum as $uid => $pend ) { if ( $pend > $tope ) { $memo[] = (int) $uid; } }
+		return $memo;
+	}
+
 	public static function paused( int $user_id ): bool {
 		if ( ! $user_id || ! self::pausa_on() ) { return false; }
 		return self::saldo( $user_id )['alTope'];

@@ -1303,7 +1303,7 @@
 	}
 
 	function sheetPasar(c) {
-		var list = (state.hoy && state.hoy.companeros) || [], f = state.form;
+		var list = ((state.hoy && state.hoy.companeros) || []).filter(function (p) { return !p.pausado; }), f = state.form; // relevo-1712
 		var html = '<div class="pl-sheet-head"><h1 class="pl-h1" id="pl-sheet-t">¿A quién se la pasas?</h1><a class="pl-x" href="#carrera/' + c.id + '" aria-label="Cerrar">' + icon('cerrar') + '</a></div>'
 			+ '<p style="margin:0">#' + esc(c.number) + ' sigue siendo tuya hasta que acepte.' + (c.stage === 'route' ? ' Dale el paquete en mano.' : '') + '</p>';
 		if (!list.length) { return html + '<p class="pl-empty">Nadie más usa Pa\'llá todavía.</p>'; }

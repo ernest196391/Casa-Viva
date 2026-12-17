@@ -406,7 +406,7 @@
 	function pantallaPasar(m) {
 		var c = m.carrera || {};
 		var q = (m.buscaCompa || '').toLowerCase();
-		var list = (m.companeros || []).filter(function (p) { return !q || String(p.name).toLowerCase().indexOf(q) !== -1; });
+		var list = (m.companeros || []).filter(function (p) { return !p.pausado && (!q || String(p.name).toLowerCase().indexOf(q) !== -1); }); // relevo-1712: sin los que están al tope
 		var ids = m.recientes || [];
 		var rec = list.filter(function (p) { return ids.indexOf(String(p.id)) !== -1; });
 		if (!rec.length) { rec = list.slice(0, 3); }

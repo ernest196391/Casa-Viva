@@ -157,9 +157,11 @@ final class CVD_Palla_Api {
 	/** Mensajeros a los que se les puede pasar una carrera: los que pueden entrar en Pa'llá (para poder aceptarla), sin mí. */
 	public static function companions( WP_User $me ): array {
 		$list = array();
+		$al_tope = class_exists( 'CVD_Palla_Parte' ) ? CVD_Palla_Parte::paused_ids() : array(); // relevo-1712: una sola consulta
 		foreach ( get_users( array( 'role' => 'cvd_messenger', 'number' => 200 ) ) as $user ) {
 			if ( $user->ID === $me->ID || '' !== CVD_Palla::blocked_reason( $user ) ) { continue; }
-			$list[] = array( 'id' => $user->ID, 'name' => (string) $user->display_name, 'vehiculo' => self::vehiculo_icono( $user->ID ) ); // iconos-1712
+			$pausado = in_array( $user->ID, $al_tope, true ); // relevo-1712: al tope de la parte, no puede recibir carreras pasadas
+			$list[] = array( 'id' => $user->ID, 'name' => (string) $user->display_name, 'vehiculo' => self::vehiculo_icono( $user->ID ), 'pausado' => $pausado ); // iconos-1712
 		}
 		usort( $list, static fn( array $a, array $b ): int => strcasecmp( $a['name'], $b['name'] ) );
 		return array_slice( $list, 0, 60 );
@@ -202,6 +204,8 @@ final class CVD_Palla_Api {
 		if ( CVD_Tarjeta_Carrera::is_test( $order ) ) { $out = array( 'result' => 'test', 'message' => self::message( 'test', $number ) ); }
 		elseif ( ! in_array( $stage, array( 'pickup', 'route' ), true ) ) { $out = array( 'result' => 'not_now', 'message' => '#' . $number . ': ahora no se puede pasar (si hay un problema avisado, la tienda decide).' ); }
 		elseif ( ! $to instanceof WP_User || $to->ID === $me->ID || '' !== CVD_Palla::blocked_reason( $to ) ) { $out = array( 'result' => 'bad_to', 'message' => 'Elige a un compañero que use Pa\'llá.' ); }
+		// relevo-1712: quien está al tope de la parte de la app no puede aceptar carreras pasadas; se dice antes de pedírselo.
+		elseif ( class_exists( 'CVD_Palla_Parte' ) && CVD_Palla_Parte::paused( $to->ID ) ) { $out = array( 'result' => 'bad_to', 'message' => self::first( (string) $to->display_name ) . ' no puede coger carreras ahora. Elige a otro compañero.' ); }
 		else {
 			$order->update_meta_data( '_cvd_palla_pase', wp_json_encode( array( 'from' => $me->ID, 'to' => $to->ID, 'at' => current_time( 'mysql', true ) ) ) );
 			$order->update_meta_data( '_cvd_palla_pase_to', $to->ID );
@@ -260,6 +264,10 @@ final class CVD_Palla_Api {
 				$order->save();
 				$out = array( 'result' => 'not_now', 'message' => '#' . $number . ': ya no se puede pasar (la tienda tiene un problema abierto o cambió el pedido).' );
 			} elseif ( class_exists( 'CVD_Palla_Parte' ) && CVD_Palla_Parte::paused( $me->ID ) ) { // parte-app-1612: al tope, no recibe carreras pasadas
+				// relevo-1712: el pase se cierra (no se queda colgado); la carrera sigue con quien la tenía.
+				self::clear_pass( $order );
+				$order->add_order_note( 'Pa\'llá: ' . $me->display_name . ' no pudo aceptar el pase (está al tope de la parte de la app). La carrera sigue con quien la tenía.' );
+				$order->save();
 				$out = array( 'result' => 'parte_tope', 'message' => CVD_Palla_Parte::PAUSA_TEXTO );
 			} else {
 				$from = get_userdata( $pass['from'] );
