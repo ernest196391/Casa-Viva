@@ -484,7 +484,16 @@
 			+ '<p class="cvx-label">' + esc(tx('tuMensajeria')) + '</p><p class="cvx-cifra">' + esc((d.earnedText || '0') + ' ' + tx('cup')) + '</p>'
 			+ '<p class="cvx-nota">' + esc(tx('ganasteHoy')) + '</p>');
 		return shell(m, top('') + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('tabDinero')) + '</h1>' + seg
-			+ hoyBloque + rows + '</main>', acciones(btn(tx('comoLlegarTienda'), '', { href: (m.C && m.C.storeMap) || '#' })), 'dinero');
+			+ hoyBloque + rows + parteHtml(m) + '</main>', acciones(btn(tx('comoLlegarTienda'), '', { href: (m.C && m.C.storeMap) || '#' })), 'dinero');
+	}
+	// parte-app-1612: línea discreta con la parte de la app (acumulado y pagado), aviso suave y, si pasó del tope, la pausa.
+	function parteHtml(m) {
+		var p = (m.hoy && m.hoy.parteApp) || m.parteApp;
+		if (!p || !p.linea) { return ''; }
+		var h = '<div class="cvx-parte"><p class="cvx-parte__l">' + esc(p.linea) + '</p>';
+		if (p.pausado) { h += '<p class="cvx-parte__l cvx-parte__p">' + esc(p.pausaTexto || '') + '</p>' + (p.formas ? '<p class="cvx-parte__l">' + esc(p.formas) + '</p>' : ''); }
+		else if (p.aviso) { h += '<p class="cvx-parte__l">' + esc(p.aviso) + '</p>'; }
+		return h + '</div>';
 	}
 	function tarifaFilas(rows) { return rows || []; }
 	// qa-1712: «Cotorro» daba 3.600 CUP (Alberro, la 1.ª fila del municipio). Ahora gana el barrio que se llama así.

@@ -90,6 +90,7 @@ final class CVD_Palla_Api {
 			'ofertas'  => self::offers(),
 			'carreras' => $mine,
 			'dinero'   => self::money_today( $me ),
+			'parteApp' => class_exists( 'CVD_Palla_Parte' ) ? CVD_Palla_Parte::view( $me->ID ) : null, // parte-app-1612
 			'pases'    => self::passes_for( $me ),     // 3.14.67.1: carreras que un compañero me quiere pasar
 			'companeros' => self::companions( $me ), // a quién puedo pasar una carrera (solo nombre)
 			'push'     => class_exists( 'CVD_Palla_Push' ) ? CVD_Palla_Push::status_for( $me ) : array( 'allowed' => false, 'key' => '' ), // 3.14.69.1
@@ -258,6 +259,8 @@ final class CVD_Palla_Api {
 				self::clear_pass( $order );
 				$order->save();
 				$out = array( 'result' => 'not_now', 'message' => '#' . $number . ': ya no se puede pasar (la tienda tiene un problema abierto o cambió el pedido).' );
+			} elseif ( class_exists( 'CVD_Palla_Parte' ) && CVD_Palla_Parte::paused( $me->ID ) ) { // parte-app-1612: al tope, no recibe carreras pasadas
+				$out = array( 'result' => 'parte_tope', 'message' => CVD_Palla_Parte::PAUSA_TEXTO );
 			} else {
 				$from = get_userdata( $pass['from'] );
 				$now = current_time( 'mysql', true );
@@ -975,6 +978,10 @@ final class CVD_Palla_Api {
 		$order = self::order_param( $request );
 		if ( ! $order ) { return self::out( array( 'result' => 'not_found', 'message' => 'No encuentro esa carrera.' ) ); }
 		$number = (string) $order->get_order_number();
+		// parte-app-1612: pasó del tope de la parte de la app → no coge carreras nuevas (las suyas siguen).
+		if ( class_exists( 'CVD_Palla_Parte' ) && CVD_Palla_Parte::paused( $me->ID ) && absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) !== (int) $me->ID ) {
+			return self::out( array( 'result' => 'parte_tope', 'number' => $number, 'message' => CVD_Palla_Parte::PAUSA_TEXTO . ' ' . CVD_Palla_Parte::FORMAS ) );
+		}
 		// 3.14.191: libre pero aún no salió al grupo → todavía no se puede coger desde la app (a la vez que el grupo).
 		if ( 'offered' === CVD_Delivery::status( $order ) && ! self::group_ready( $order ) ) {
 			return self::out( array( 'result' => 'not_yet', 'number' => $number, 'message' => '#' . $number . ' sale en unos segundos. Inténtalo de nuevo.' ) );

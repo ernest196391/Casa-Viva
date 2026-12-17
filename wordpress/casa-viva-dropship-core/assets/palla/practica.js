@@ -142,6 +142,13 @@
 		DISP.legacy = false;
 		return dispView();
 	}
+	function parteEjemplo() {
+		var k = (/[?&]parte=(ejemplo|aviso|tope)(?:&|$)/.exec(location.search) || [])[1];
+		if (!k) { return null; }
+		var e = { ejemplo: [1250, 250], aviso: [2250, 0], tope: [3750, 0] }[k];
+		var f = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' CUP'; };
+		return { linea: 'Parte de la app: ' + f(e[0]) + ' · Pagado: ' + f(e[1]), aviso: k === 'aviso' ? 'Puedes ir pagando cuando quieras.' : '', pausado: k === 'tope', pausaTexto: k === 'tope' ? 'Ponte al día con la parte de la app para seguir cogiendo carreras.' : '', formas: k === 'tope' ? 'En la tienda, por transferencia o dejándolo en cada mensajería.' : '' };
+	}
 	function hoy() {
 		var rows = [], earned = 0, pending = {};
 		W.orders.forEach(function (o) {
@@ -158,6 +165,7 @@
 			pases: pasesParaMi(), companeros: COMPAS,
 			disp: dispView(), // 3.14.83: 🟢 Disponible / ⚪ No disponible
 			carreras: W.orders.filter(function (o) { return ['pickup', 'route', 'incident'].indexOf(stage(o)) !== -1; }).map(card),
+			parteApp: parteEjemplo(), // parte-app-1612: solo con ?practica=1&parte=ejemplo|aviso|tope (capturas); si no, nada
 			dinero: { label: days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ' · ' + rows.length + (rows.length === 1 ? ' carrera entregada' : ' carreras entregadas'), delivered: rows.length, earned: earned, earnedText: String(earned).replace(/\B(?=(\d{3})+(?!\d))/g, '.'), pending: pending, pendingText: moneyText(pending), deadline: deadline(hour()), rows: rows }
 		};
 	}

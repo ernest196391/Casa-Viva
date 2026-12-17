@@ -257,7 +257,7 @@ final class CVD_Delivery {
 		if ( $current && ! in_array( $current, array_map( 'absint', wp_list_pluck( $messengers, 'ID' ) ), true ) ) {
 			echo '<option value="' . esc_attr( $current ) . '" selected>Mensajero actual (no disponible)</option>';
 		}
-		foreach ( $messengers as $messenger ) { echo '<option value="' . esc_attr( $messenger->ID ) . '" ' . selected( $current, $messenger->ID, false ) . '>' . esc_html( $messenger->display_name ) . '</option>'; }
+		foreach ( $messengers as $messenger ) { echo '<option value="' . esc_attr( $messenger->ID ) . '" ' . selected( $current, $messenger->ID, false ) . '>' . esc_html( $messenger->display_name . ( class_exists( 'CVD_Palla_Parte' ) && CVD_Palla_Parte::paused( (int) $messenger->ID ) ? ' · al tope (parte de la app)' : '' ) ) . '</option>'; } // parte-app-1612
 		echo '</select></p>';
 	}
 
@@ -1045,6 +1045,9 @@ final class CVD_Delivery {
 		if ( in_array( $status, array( 'incident', 'failed', 'returned', 'cancelled' ), true ) ) { $html .= '<p class="cvd-tracking-alert">Casa Viva está revisando esta entrega. Te contactaremos si necesitamos confirmar algún dato.</p>'; }
 		$confirmed = (bool) $order->get_meta( '_cvd_customer_confirmed_at', true );
 		if ( in_array( $status, array( 'delivered', 'cash_returned', 'closed' ), true ) ) {
+			// resenas-seguimiento-1612 (diseño aprobado por Ernesto 16-dic 23:28): bloque de reseñas; si sale, sustituye a «Confirma tu entrega».
+			$cvdr = class_exists( 'CVD_Resena_Seguimiento' ) ? CVD_Resena_Seguimiento::bloque( $order ) : '';
+			if ( '' !== $cvdr ) { $html .= $cvdr; } else
 			if ( $confirmed ) { $html .= '<div class="cvd-confirmed-delivery"><strong>Entrega confirmada</strong><span>Gracias por evaluar el servicio.</span></div>'; }
 			else { $html .= '<form class="cvd-delivery-rating" data-delivery-rating><h2>Confirma tu entrega</h2><p>Tu confirmación no libera pagos automáticamente; Casa Viva verificará la operación.</p><label>Evaluación<select name="rating" required><option value="">Selecciona</option><option value="5">5 · Excelente</option><option value="4">4 · Muy buena</option><option value="3">3 · Buena</option><option value="2">2 · Regular</option><option value="1">1 · Mala</option></select></label><label>Comentario opcional<textarea name="comment" maxlength="400" rows="3"></textarea></label><button class="cvd-primary" type="submit">Confirmar entrega</button><span data-rating-status></span></form>'; }
 		}

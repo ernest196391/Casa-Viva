@@ -170,3 +170,7 @@
 .cvx-main--carreras .cvx-switch i { top: 2px; left: 2px; width: 18px; height: 18px; }
 .cvx-main--carreras .cvx-switch[aria-pressed="true"] i { transform: translateX(16px); }
 .cvx-main--carreras .cvx-label, .cvx-main--carreras .cvx-linea b { font-size: 14px; }
+/* parte-app-1612: parte de la app en «Mi dinero», discreta y pequeña */
+.cvx-parte { margin: 20px 0 4px; padding-top: 12px; border-top: 1px solid var(--cv-separador); }
+.cvx-parte__l { font-size: 14px; line-height: 1.4; color: var(--cv-gris); margin: 0 0 2px; }
+.cvx-parte__p { color: var(--cv-texto, inherit); font-weight: 500; }

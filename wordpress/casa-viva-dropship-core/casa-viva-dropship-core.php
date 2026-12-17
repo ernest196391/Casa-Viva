@@ -118,6 +118,8 @@ require_once CVD_DIR . 'includes/class-cvd-triciclub.php'; // 3.14.117: /tricicl
 require_once CVD_DIR . 'includes/class-cvd-triciclub-api.php'; // 3.14.117: casa-viva/v1/triciclub/…
 require_once CVD_DIR . 'includes/class-cvd-triciclub-alta.php'; // 3.14.130: alta de choferes (cualquiera, se aprueba solo) y panel /triciclub/admin
 require_once CVD_DIR . 'includes/class-cvd-resenas-bot.php'; // 3.14.141: /bot/resenas (reseñas reales pedidas por VivaBot, Ernesto 4-nov)
+require_once CVD_DIR . 'includes/class-cvd-resena-seguimiento.php';
+require_once CVD_DIR . 'includes/class-cvd-palla-parte.php'; // parte-app-1612: parte de Pa'llá por mensajero, pagos de la tienda y pausa al pasar del tope. // resenas-seguimiento-1612: reseña del cliente desde /seguimiento/ (nace apagado: cvd_resena_seguimiento = no).
 require_once CVD_DIR . 'includes/class-cvd-triciclub-geo.php'; // 3.14.118: direcciones como La Nave (GPS → «Calle 23 e/ L y M», sugerencias)
 require_once CVD_DIR . 'includes/class-cvd-pv-cargar.php'; // 3.14.144: Pa'llá transporte (taxi + triciclo + moto + mensajero, precio mixto; D138–D141). Nace apagado: cvd_pv = no.
 require_once CVD_DIR . 'includes/class-cvd-order-seq.php'; // 3.14.69.11: Nº propio del pedido que nunca salta (Lennys #581).
@@ -200,11 +202,13 @@ add_action(
 			CVD_Contabilidad::register(); // 3.14.125: costo de cada línea guardado al vender + /bot/contabilidad para el cierre diario (Ernesto 4-nov, D135).
 			CVD_Palla::register(); // 3.14.61: Pa'llá (interruptor cvd_palla: no | prueba | si; testers en cvd_palla_testers).
 			CVD_Palla_Entrar::register(); CVD_Pv_Alta_Aviso::register(); CVD_Palla_Inicio::register(); CVD_Palla_Api::register(); // 3.14.61: GET hoy · POST cojo · POST carrera (mismos caminos que el «Yo» y la tarjeta de carrera).
-			CVD_Palla_Push::register(); // 3.14.69.3: avisos al teléfono; encendido solo «🛵 Carrera libre» (cvd_palla_push_tipos).
+			CVD_Palla_Push::register();
+			if ( class_exists( 'CVD_Palla_Parte' ) ) { CVD_Palla_Parte::register(); } // parte-app-1612 // 3.14.69.3: avisos al teléfono; encendido solo «🛵 Carrera libre» (cvd_palla_push_tipos).
 			CVD_Triciclub::register(); // 3.14.117: Triciclub (interruptor cvd_tc: no | prueba | si; D129–D130).
 			CVD_Triciclub_Api::register();
 			CVD_Triciclub_Alta::register();
 			CVD_Resenas_Bot::register(); // 3.14.141: VivaBot pide UNA reseña real tras la entrega (solo clientes directos) y la guarda con permiso.
+			CVD_Resena_Seguimiento::register(); // resenas-seguimiento-1612: POST/GET /seguimiento/{id}/resena (apagado hasta aprobar el diseño).
 			CVD_Order_Seq::register(); // 3.14.69.11: «Nº 292 · 8.º de hoy» (el #número no cambia).
 			CVD_Ficha_Contesta::register(); // 3.14.65: «Datos de la tienda» y «Preguntar a la tienda» en la ficha; la tienda contesta con enlace firmado (opción cvd_ficha_contesta = no|datos|si).
 			CVD_Catalogo_Auto::register(); // 3.14.84 (D124)

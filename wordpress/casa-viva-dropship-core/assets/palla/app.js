@@ -309,6 +309,11 @@
 				}, 1000);
 				return;
 			}
+			if (d.result === 'parte_tope') { // parte-app-1612: pasó del tope; aviso privado, la carrera sigue libre
+				stopNotYet(id); stopPending(id);
+				showToast(d.message || 'Ponte al día con la parte de la app para seguir cogiendo carreras.');
+				load(); return;
+			}
 			if (out === 'pending') {
 				stopNotYet(id);
 				var closes = d.closesIn == null ? 10 : Math.max(0, Math.min(60, parseInt(d.closesIn, 10) || 0));
