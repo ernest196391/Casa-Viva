@@ -79,3 +79,10 @@
 .cvdr-btn-contorno{height:48px;min-height:48px}
 .cvdr-btn-principal[disabled]{opacity:.45;cursor:default}
 .cvdr-btn-principal[disabled]:active{transform:none}
+
+/* El tema pone Cinzel en mayúsculas a los h2: los títulos del bloque van en Figtree, como el diseño. */
+.cvdr-caja .cvdr h2,.cvdr-caja .cvdr h3,.cvdr-caja .cvdr-titulo,.cvdr-caja .cvdr-pregunta,.cvdr-caja .cvdr-confirma{font-family:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;text-transform:none!important;letter-spacing:-.01em;text-align:left!important}
+.cvdr-caja .cvdr-pregunta{letter-spacing:normal}
+.cvdr-btn{text-align:center}
+/* Con el bloque de reseñas, fuera «Seguir comprando» (no está en el diseño). */
+.cvd-tracking:has(.cvdr-caja) .cvd-tracking-shop{display:none}
