@@ -31,6 +31,7 @@ final class CVD_Resena_Seguimiento {
 
 	public static function register(): void {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'assets' ) );
 	}
 
 	public static function on(): bool {
@@ -43,6 +44,9 @@ final class CVD_Resena_Seguimiento {
 			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'save' ), 'permission_callback' => '__return_true' ),
 		) );
 		$auth = array( 'CVD_Bot_Bridge', 'authorized' );
+		register_rest_route( self::NS, '/seguimiento/(?P<id>\d+)/resena/trustpilot', array(
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'trustpilot_click' ), 'permission_callback' => '__return_true' ),
+		) );
 		register_rest_route( self::NS, '/bot/resenas/seguimiento/pendientes', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'pending' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/bot/resenas/seguimiento/(?P<id>\d+)/copiada', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'copied' ), 'permission_callback' => $auth ) );
 	}
@@ -87,8 +91,171 @@ final class CVD_Resena_Seguimiento {
 			'trustpilot_clic'      => in_array( $in['trustpilot_clic'] ?? false, array( true, 1, '1', 'true', 'si' ), true ),
 		);
 		if ( null === $out['estrellas_producto'] && null === $out['estrellas_mensajero'] && '' === $out['comentario_producto'] && '' === $out['comentario_mensajero'] ) { return 'vacio'; }
-		$out['queja'] = ( null !== $out['estrellas_producto'] && $out['estrellas_producto'] <= 2 ) || ( null !== $out['estrellas_mensajero'] && $out['estrellas_mensajero'] <= 2 );
+		$out['queja'] = self::es_baja( $out['estrellas_producto'], $out['estrellas_mensajero'] );
 		return $out;
+	}
+
+
+	public const TRUSTPILOT = 'https://www.trustpilot.com/evaluate/casaviva.company';
+
+	/** R3 si cualquiera de las dos notas es de 1 a 3; si no, R2 (Ernesto, 16-dic 23:28). */
+	public static function es_baja( ?int $producto, ?int $mensajero ): bool {
+		return ( null !== $producto && $producto <= 3 ) || ( null !== $mensajero && $mensajero <= 3 );
+	}
+
+	public static function pantalla( array $r ): string {
+		$p = isset( $r['estrellas_producto'] ) && null !== $r['estrellas_producto'] ? (int) $r['estrellas_producto'] : null;
+		$m = isset( $r['estrellas_mensajero'] ) && null !== $r['estrellas_mensajero'] ? (int) $r['estrellas_mensajero'] : null;
+		return self::es_baja( $p, $m ) ? 'r3' : 'r2';
+	}
+
+	private static function mensajero_corto( WC_Order $order ): string {
+		$id = absint( $order->get_meta( '_cvd_messenger_user_id', true ) );
+		$u = $id ? get_userdata( $id ) : null;
+		$n = $u ? (string) $u->display_name : '';
+		return '' !== $n && class_exists( 'CVD_Live_Tracking' ) ? CVD_Live_Tracking::short_name( $n ) : '';
+	}
+
+	private static function producto_principal( WC_Order $order ): array {
+		foreach ( $order->get_items() as $item ) {
+			$nombre = wp_strip_all_tags( (string) $item->get_name() );
+			$nombre = trim( (string) preg_split( '/\s[—–]\s/u', $nombre )[0] );
+			return array( 'id' => (int) $item->get_product_id(), 'nombre' => $nombre );
+		}
+		return array( 'id' => 0, 'nombre' => '' );
+	}
+
+	private static function tienda_wa( WC_Order $order ): string {
+		return preg_replace( '/\D+/', '', (string) get_option( 'cvd_central_whatsapp', '' ) );
+	}
+
+	public static function assets(): void {
+		if ( ! self::on() || ! is_page( 'seguimiento' ) ) { return; }
+		$rev = CVD_VERSION . ( class_exists( 'CVD_Palla' ) ? '.' . CVD_Palla::REV : '' );
+		wp_enqueue_style( 'cvd-resena-seguimiento', CVD_URL . 'assets/resena-seguimiento.css', array(), $rev );
+		wp_enqueue_script( 'cvd-resena-seguimiento', CVD_URL . 'assets/resena-seguimiento.js', array(), $rev, true );
+	}
+
+	private static function estrellas( string $campo, string $etiqueta ): string {
+		$h = '<div class="cvdr-estrellas" role="radiogroup" aria-label="' . esc_attr( $etiqueta ) . '" data-cvdr-estrellas="' . esc_attr( $campo ) . '">';
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$h .= '<button type="button" class="cvdr-estrella" role="radio" aria-checked="false" data-valor="' . $i . '" aria-label="' . $i . ' de 5">'
+				. '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45 6.2 20.5l1.1-6.45-4.7-4.6 6.5-.95z"/></svg></button>';
+		}
+		return $h . '</div><input type="hidden" name="' . esc_attr( $campo ) . '" value="">';
+	}
+
+	private static function gracias( WC_Order $order, array $r ): string {
+		$baja = 'r3' === self::pantalla( $r );
+		$wa = self::tienda_wa( $order );
+		$texto = 'Hola, sobre mi pedido #' . $order->get_order_number() . ': ';
+		$h = '<div class="cvdr cvdr-gracias" data-cvdr-gracias="' . ( $baja ? 'r3' : 'r2' ) . '">';
+		$h .= '<div class="cvdr-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>';
+		if ( $baja ) {
+			$h .= '<h2 class="cvdr-titulo">Gracias por contárnoslo.</h2><p class="cvdr-sub">Sentimos que no saliera como esperabas. Queremos arreglarlo contigo.</p>';
+			$h .= '<div class="cvdr-acciones">';
+			if ( $wa ) { $h .= '<a class="cvdr-btn cvdr-btn-principal" data-cvdr-que-paso href="https://wa.me/' . esc_attr( $wa ) . '?text=' . rawurlencode( $texto ) . '" target="_blank" rel="noopener">Cuéntanos qué pasó</a>'; }
+			$h .= '<p class="cvdr-nota">Y si quieres, también puedes contarlo en Trustpilot.</p>';
+			$h .= '<a class="cvdr-btn cvdr-btn-contorno" data-cvdr-trustpilot href="' . esc_url( self::TRUSTPILOT ) . '" target="_blank" rel="noopener">Opinar en Trustpilot</a></div>';
+		} else {
+			$h .= '<h2 class="cvdr-titulo">¡Gracias por comprar<br>con Casa Viva!</h2><p class="cvdr-sub">Si tienes un minuto, cuéntalo también en Trustpilot.</p>';
+			$h .= '<div class="cvdr-acciones"><a class="cvdr-btn cvdr-btn-principal" data-cvdr-trustpilot href="' . esc_url( self::TRUSTPILOT ) . '" target="_blank" rel="noopener">Opinar en Trustpilot</a></div>';
+		}
+		return $h . '</div>';
+	}
+
+	/**
+	 * Bloque de /seguimiento/ (diseño aprobado por Ernesto el 16-dic-2026 a las 23:28). '' si no toca (apagado, sin entregar, antiguo).
+	 * - Sin confirmar: sustituye el formulario «Confirma tu entrega» (las estrellas del mensajero ocupan el lugar de «Evaluación»).
+	 * - Confirmado antes sin reseña: «Entrega confirmada» + R1.
+	 * - Con reseña: R2 o R3.
+	 */
+	public static function bloque( WC_Order $order ): string {
+		if ( ! self::on() ) { return ''; }
+		$saved = $order->get_meta( self::META, true );
+		$datos = ' data-cvdr-pedido="' . esc_attr( (string) $order->get_id() ) . '" data-cvdr-clave="' . esc_attr( $order->get_order_key() ) . '"'
+			. ' data-cvdr-base="' . esc_url( rest_url( 'casa-viva/v1/seguimiento/' ) ) . '"';
+		if ( is_array( $saved ) ) { return '<div class="cvdr-caja" data-cvdr' . $datos . '>' . self::gracias( $order, $saved ) . '</div>'; }
+		if ( '' !== self::why_not( $order ) ) { return ''; }
+		$confirmado = (bool) $order->get_meta( '_cvd_customer_confirmed_at', true );
+		$mensajero = self::mensajero_corto( $order );
+		$producto = self::producto_principal( $order );
+		$ya = absint( $order->get_meta( '_cvd_customer_rating', true ) );
+		$h = '<div class="cvdr-caja" data-cvdr' . $datos . '><form class="cvdr cvdr-r1" data-cvdr-form data-cvdr-confirmar="' . ( $confirmado ? '0' : '1' ) . '" novalidate>';
+		if ( $confirmado ) {
+			$h .= '<div class="cvdr-confirmada"><span class="cvdr-mini-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Entrega confirmada</div>';
+		} else {
+			$h .= '<h2 class="cvdr-titulo cvdr-confirma">Confirma tu entrega</h2>';
+		}
+		if ( $confirmado && $ya ) {
+			$h .= '<input type="hidden" name="estrellas_mensajero" value="' . $ya . '">';
+		} else {
+			$h .= '<section class="cvdr-seccion"><h3 class="cvdr-pregunta">' . ( $mensajero ? '¿Qué tal te trató ' . esc_html( $mensajero ) . '?' : '¿Qué tal te trató tu mensajero?' ) . '</h3>';
+			$h .= self::estrellas( 'estrellas_mensajero', 'Nota al mensajero' );
+			$h .= '<p class="cvdr-ayuda">Tu nota solo la ve la tienda y nos ayuda a mejorar.</p><p class="cvdr-falta" data-cvdr-falta hidden>Toca las estrellas para poner tu nota.</p></section>';
+		}
+		$h .= '<section class="cvdr-seccion"><h3 class="cvdr-pregunta">¿Qué tal tu producto?</h3>';
+		if ( $producto['nombre'] ) { $h .= '<p class="cvdr-producto">' . esc_html( $producto['nombre'] ) . '</p>'; }
+		$h .= self::estrellas( 'estrellas_producto', 'Nota al producto' );
+		$h .= '<p class="cvdr-falta" data-cvdr-falta hidden>Toca las estrellas para poner tu nota.</p>';
+		$h .= '<label class="cvdr-comentario"><span class="screen-reader-text">Comentario</span><textarea name="comentario_producto" maxlength="400" rows="1" placeholder="Cuéntalo con tus palabras (opcional)"></textarea></label>';
+		$h .= '<label class="cvdr-permiso"><input type="checkbox" name="permiso_publicar" value="si"><span class="cvdr-casilla" aria-hidden="true"></span><span>Pueden publicar mi opinión en la web, con mi nombre e inicial</span></label>';
+		$h .= '<p class="cvdr-ayuda">Tu opinión sincera ayuda a otras familias a elegir.</p></section>';
+		$h .= '<div class="cvdr-acciones"><button type="submit" class="cvdr-btn cvdr-btn-principal">' . ( $confirmado ? 'Enviar' : 'Confirmar entrega' ) . '</button><p class="cvdr-estado" data-cvdr-estado role="status"></p></div>';
+		return $h . '</form></div>';
+	}
+
+	/** Apunta que el cliente tocó «Opinar en Trustpilot» (para el CRM). */
+	public static function trustpilot_click( WP_REST_Request $request ) {
+		$order = self::authorized_order( $request );
+		if ( is_wp_error( $order ) ) { return $order; }
+		$r = $order->get_meta( self::META, true );
+		if ( is_array( $r ) && empty( $r['trustpilot_clic'] ) ) {
+			$r['trustpilot_clic'] = true;
+			$order->update_meta_data( self::META, $r );
+			$order->delete_meta_data( self::COPIED );
+			$order->save();
+		}
+		return rest_ensure_response( array( 'ok' => true ) );
+	}
+
+	/** Publica el comentario del producto en su ficha, como «Nombre I.», solo con permiso, comentario y nota de 4–5. */
+	private static function publicar( WC_Order $order, array $row ): int {
+		if ( 'si' !== $row['permiso_publicar'] || '' === $row['comentario_producto'] || null === $row['estrellas_producto'] || $row['estrellas_producto'] < 4 ) { return 0; }
+		$producto = self::producto_principal( $order );
+		if ( ! $producto['id'] ) { return 0; }
+		$nombre = class_exists( 'CVD_Resenas_Bot' ) ? CVD_Resenas_Bot::display_name( (string) $order->get_billing_first_name(), (string) $order->get_billing_last_name() ) : '';
+		if ( '' === $nombre ) { return 0; }
+		$ya = get_comments( array( 'post_id' => $producto['id'], 'type' => 'review', 'status' => 'all', 'number' => 1, 'fields' => 'ids',
+			'meta_query' => array( array( 'key' => '_cvd_resena_pedido', 'value' => (string) $order->get_id() ) ) ) );
+		if ( $ya ) { return (int) $ya[0]; }
+		$comment = wp_insert_comment( array( 'comment_post_ID' => $producto['id'], 'comment_author' => $nombre, 'comment_content' => $row['comentario_producto'],
+			'comment_type' => 'review', 'comment_approved' => 1, 'comment_author_email' => '' ) );
+		if ( ! $comment ) { return 0; }
+		update_comment_meta( $comment, 'rating', (int) $row['estrellas_producto'] );
+		update_comment_meta( $comment, 'verified', 1 );
+		update_comment_meta( $comment, '_cvd_resena_origen', 'seguimiento' );
+		update_comment_meta( $comment, '_cvd_resena_pedido', (string) $order->get_id() );
+		if ( class_exists( 'WC_Comments' ) ) { WC_Comments::clear_transients( $producto['id'] ); }
+		return (int) $comment;
+	}
+
+	/** Si la entrega aún no estaba confirmada, la confirma con la nota del mensajero (igual que el antiguo «Confirma tu entrega»). */
+	private static function confirmar( WC_Order $order, ?int $mensajero ): void {
+		if ( $order->get_meta( '_cvd_customer_confirmed_at', true ) || null === $mensajero ) { return; }
+		$order->update_meta_data( '_cvd_customer_confirmed_at', current_time( 'mysql', true ) );
+		$order->update_meta_data( '_cvd_customer_rating', $mensajero );
+		$order->update_meta_data( '_cvd_messenger_rating_counted', 'yes' );
+		$order->update_meta_data( '_cvd_customer_confirmation_fingerprint', hash_hmac( 'sha256', (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ), wp_salt( 'nonce' ) ) );
+		$order->add_order_note( 'Cliente confirmó la entrega y evaluó el servicio con ' . $mensajero . '/5.' );
+		$user_id = absint( $order->get_meta( '_cvd_messenger_user_id', true ) );
+		if ( $user_id ) {
+			$count = absint( get_user_meta( $user_id, '_cvd_rating_count', true ) );
+			$total = (float) get_user_meta( $user_id, '_cvd_rating_total', true );
+			update_user_meta( $user_id, '_cvd_rating_count', $count + 1 );
+			update_user_meta( $user_id, '_cvd_rating_total', $total + $mensajero );
+			update_user_meta( $user_id, '_cvd_rating_average', round( ( $total + $mensajero ) / ( $count + 1 ), 2 ) );
+		}
 	}
 
 	// ------------------------------------------------------------ acceso por el enlace de seguimiento
@@ -146,7 +313,12 @@ final class CVD_Resena_Seguimiento {
 		if ( 'estrellas' === $clean ) { return new WP_Error( 'cvd_resena_estrellas', 'Las estrellas van del 1 al 5.', array( 'status' => 422 ) ); }
 		if ( 'vacio' === $clean ) { return new WP_Error( 'cvd_resena_vacio', 'Pon al menos una nota o un comentario.', array( 'status' => 422 ) ); }
 
-		$product_ids = array_values( array_unique( array_map( static fn( $i ) => (int) $i->get_product_id(), $order->get_items() ) ) );
+		if ( null === $clean['estrellas_producto'] || null === $clean['estrellas_mensajero'] ) {
+			self::unlock( $order->get_id() );
+			return new WP_Error( 'cvd_resena_faltan', 'Toca las estrellas para poner tu nota.', array( 'status' => 422 ) );
+		}
+		$clean['comentario_producto'] = mb_substr( $clean['comentario_producto'], 0, 400 );
+		$product_ids = array_values( array_unique( array_filter( array( self::producto_principal( $order )['id'] ) ) ) ); // solo el producto principal
 		$row = $clean + array(
 			'origen'       => 'pagina',
 			'productos'    => $product_ids,
@@ -159,6 +331,8 @@ final class CVD_Resena_Seguimiento {
 			self::unlock( $order->get_id() );
 			return new WP_Error( 'cvd_resena_ya', 'Ya recibimos tu opinión de este pedido. ¡Gracias!', array( 'status' => 409 ) );
 		}
+		self::confirmar( $order, $clean['estrellas_mensajero'] );
+		$row['publicada'] = self::publicar( $order, $row );
 		$order->update_meta_data( self::META, $row );
 		$order->add_order_note( sprintf( 'El cliente opinó desde el seguimiento: producto %s, mensajero %s%s.',
 			null === $row['estrellas_producto'] ? '—' : $row['estrellas_producto'] . '/5',
@@ -166,7 +340,7 @@ final class CVD_Resena_Seguimiento {
 			$row['queja'] ? ' (nota baja: conviene atenderle)' : '' ) );
 		$order->save();
 		self::unlock( $order->get_id() );
-		return rest_ensure_response( array( 'ok' => true, 'mensaje' => '¡Gracias por comprar en Casa Viva!', 'trustpilot' => 'https://www.trustpilot.com/evaluate/casaviva.company' ) );
+		return rest_ensure_response( array( 'ok' => true, 'pantalla' => self::pantalla( $row ), 'html' => self::gracias( $order, $row ), 'trustpilot' => self::TRUSTPILOT ) );
 	}
 
 	/** Candado con add_option (único por nombre en la tabla de opciones). Un candado de más de 30 s se considera abandonado. */
