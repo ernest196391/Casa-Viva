@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
  * Solo lee productos publicados y visibles; los precios salen siempre de WooCommerce.
  */
 final class CVD_Product_Search {
-	private const CACHE_KEY = 'cvd_product_search_index_v2'; // v2 (3.14.97): SKU, más descripción y palabra del tipo
+	private const CACHE_KEY = 'cvd_product_search_index_v3'; // v3 (16-dic-2026): etiquetas, atributos y descripción sin la FAQ. v2 (3.14.97): SKU, más descripción y palabra del tipo
 	private const MAX_RESULTS = 12;
 	private const MAX_SHOP_RESULTS = 200;
 
@@ -97,7 +97,7 @@ final class CVD_Product_Search {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'assets' ), 36 );
 		add_action( 'woocommerce_before_shop_loop', array( __CLASS__, 'render_form' ), 5 );
 		add_action( 'woocommerce_no_products_found', array( __CLASS__, 'render_form' ), 5 );
-		foreach ( array( 'save_post_product', 'woocommerce_update_product', 'woocommerce_product_set_stock_status', 'deleted_post', 'edited_product_cat' ) as $hook ) {
+		foreach ( array( 'save_post_product', 'woocommerce_update_product', 'woocommerce_product_set_stock_status', 'deleted_post', 'edited_product_cat', 'edited_product_tag', 'woocommerce_attribute_updated' ) as $hook ) {
 			add_action( $hook, array( __CLASS__, 'flush' ) );
 		}
 	}
@@ -148,6 +148,12 @@ final class CVD_Product_Search {
 		}
 		$ids = self::search( (string) $query->get( 's' ), self::MAX_SHOP_RESULTS );
 		if ( ! $ids ) {
+			// 16-dic-2026: si el motor no encuentra nada, la tienda dice «No encontramos productos…» en vez de volver
+			// a la búsqueda de WordPress, que enseñaba coincidencias sueltas sin relación.
+			if ( self::terms( (string) $query->get( 's' ) ) ) {
+				$query->set( 'post__in', array( 0 ) );
+				self::drop_wp_search( $query );
+			}
 			return;
 		}
 		$query->set( 'post__in', $ids );
@@ -156,6 +162,11 @@ final class CVD_Product_Search {
 			$query->set( 'orderby', 'post__in' );
 			$query->set( 'order', 'ASC' );
 		}
+		self::drop_wp_search( $query );
+	}
+
+	/** Quita la búsqueda por texto de WordPress en esta consulta: manda solo la lista de IDs del motor tolerante. */
+	private static function drop_wp_search( WP_Query $query ): void {
 		add_filter(
 			'posts_search',
 			static function ( $search, $current ) use ( $query ) {
@@ -186,7 +197,12 @@ final class CVD_Product_Search {
 	public static function rest_search( WP_REST_Request $request ) {
 		$query = mb_substr( sanitize_text_field( (string) $request->get_param( 'q' ) ), 0, 120 );
 		$limit = max( 1, min( self::MAX_RESULTS, absint( $request->get_param( 'limit' ) ?: 6 ) ) );
-		$response = rest_ensure_response( array( 'query' => $query, 'products' => self::cards( self::search( $query, $limit ) ) ) );
+		$products = self::cards( self::search( $query, $limit ) );
+		$payload  = array( 'query' => $query, 'products' => $products );
+		if ( ! $products && self::terms( $query ) ) {
+			$payload['message'] = sprintf( 'No encontramos productos para «%s». Prueba con otra palabra.', $query );
+		}
+		$response = rest_ensure_response( $payload );
 		// Con la tienda de una gestora los precios son suyos: ni el móvil ni la caché de Hostinger deben guardarlos.
 		$gestora = class_exists( 'CVD_Gestora_Store' ) && CVD_Gestora_Store::active_gestora();
 		$response->header( 'Cache-Control', $gestora ? 'private, no-store' : 'public, max-age=120' );
@@ -245,7 +261,45 @@ final class CVD_Product_Search {
 		return (string) preg_replace( '/(?<!c)h/', '', $w );
 	}
 
-	/** @return array<int, array{id:int, name:string, words:string[], extra:string[]}> */
+	/**
+	 * Descripción larga sin el bloque de preguntas frecuentes (16-dic-2026).
+	 * Las preguntas y sus respuestas («¿Sirve en cocina eléctrica? La ficha no lo indica») hacían coincidir productos
+	 * que no son lo que se busca. Se quita el bloque entero: es lo más simple y seguro, y lo que la FAQ afirma de
+	 * verdad ya está en el nombre, la descripción, las etiquetas o los atributos. Lo que venga después de la FAQ se conserva.
+	 */
+	public static function without_faq( string $html ): string {
+		$clean = preg_replace( '#<h3[^>]*>\s*Preguntas frecuentes\s*</h3>\s*<div[^>]*class="[^"]*cvd-seo-faq[^"]*"[^>]*>.*?</div>#isu', ' ', $html );
+		$clean = is_string( $clean ) ? $clean : $html;
+		// FAQ sin el div conocido: desde el título hasta el siguiente <h3> o el final.
+		$clean = preg_replace( '#<h[2-4][^>]*>\s*Preguntas frecuentes\s*</h[2-4]>.*?(?=<h[2-3][^>]*>|$)#isu', ' ', $clean );
+		return is_string( $clean ) ? $clean : $html;
+	}
+
+	/** @return string[] Palabras (ya en singular) de las etiquetas y los atributos del producto. */
+	private static function labels( WC_Product $product ): array {
+		$parts = array();
+		$tags  = wp_get_post_terms( $product->get_id(), 'product_tag', array( 'fields' => 'names' ) );
+		if ( is_array( $tags ) ) {
+			$parts = array_merge( $parts, $tags );
+		}
+		foreach ( $product->get_attributes() as $attribute ) {
+			if ( is_object( $attribute ) && method_exists( $attribute, 'is_taxonomy' ) ) {
+				$values = $attribute->is_taxonomy() ? wc_get_product_terms( $product->get_id(), $attribute->get_name(), array( 'fields' => 'names' ) ) : $attribute->get_options();
+				$parts[] = wc_attribute_label( $attribute->get_name(), $product );
+			} elseif ( is_string( $attribute ) ) {
+				$values = array( $attribute );
+			} else {
+				continue;
+			}
+			foreach ( (array) $values as $value ) {
+				$parts[] = (string) $value;
+			}
+		}
+		$text = self::normalize( implode( ' ', array_map( 'strval', $parts ) ) );
+		return '' === $text ? array() : array_values( array_unique( array_map( array( __CLASS__, 'stem' ), explode( ' ', $text ) ) ) );
+	}
+
+	/** @return array<int, array{id:int, name:string, words:string[], labels:string[], extra:string[]}> */
 	private static function index(): array {
 		$cached = get_transient( self::CACHE_KEY );
 		if ( is_array( $cached ) ) {
@@ -258,11 +312,12 @@ final class CVD_Product_Search {
 				continue;
 			}
 			$cats = wp_get_post_terms( $product->get_id(), 'product_cat', array( 'fields' => 'names' ) );
-			$extra = self::normalize( implode( ' ', is_wp_error( $cats ) ? array() : $cats ) . ' ' . $product->get_sku() . ' ' . $product->get_short_description() . ' ' . wp_trim_words( $product->get_description(), 120, '' ) );
+			$extra = self::normalize( implode( ' ', is_wp_error( $cats ) ? array() : $cats ) . ' ' . $product->get_sku() . ' ' . $product->get_short_description() . ' ' . wp_trim_words( self::without_faq( $product->get_description() ), 120, '' ) );
 			$index[] = array(
 				'id'    => $product->get_id(),
 				'name'  => self::normalize( $product->get_name() ),
 				'words' => array_values( array_unique( array_map( array( __CLASS__, 'stem' ), explode( ' ', self::normalize( $product->get_name() ) ) ) ) ),
+				'labels' => self::labels( $product ), // etiquetas y atributos (16-dic-2026)
 				'extra' => array_values( array_unique( array_map( array( __CLASS__, 'stem' ), array_filter( explode( ' ', $extra ) ) ) ) ),
 				'stock' => $product->is_in_stock() ? 1 : 0,
 				'first' => self::stem( (string) strtok( self::normalize( $product->get_name() ), ' ' ) ), // tipo de producto (primera palabra)
@@ -287,6 +342,36 @@ final class CVD_Product_Search {
 		return $best;
 	}
 
+	/**
+	 * 16-dic-2026: ¿el producto es de lo que se busca? La palabra principal (o un sinónimo) debe coincidir con una palabra
+	 * entera o con su principio (plurales, «bici» → «bicicleta»). No vale que esté dentro de otra palabra («bici» dentro de
+	 * «exhibición» sacaba neveras de exhibición) ni que otra palabra sea solo el principio de ella («celula», de «células
+	 * muertas», es el principio de «celular», sinónimo de «teléfono», y sacaba unos guantes exfoliantes).
+	 */
+	private static function main_word_match( string $term, array $row, array $aliases ): bool {
+		$variants = array_merge( array( $term ), array_map( array( __CLASS__, 'stem' ), $aliases[ $term ] ?? array() ) );
+		$words    = array_merge( $row['words'], $row['labels'] ?? array(), $row['extra'] );
+		foreach ( $variants as $variant ) {
+			if ( $variant === ( $row['first'] ?? '' ) ) {
+				return true;
+			}
+			foreach ( $words as $word ) {
+				if ( $word === $variant || ( mb_strlen( $variant ) >= 3 && 0 === strpos( $word, $variant ) ) ) {
+					return true;
+				}
+			}
+		}
+		if ( mb_strlen( $term ) >= 4 ) {
+			$sound = self::sound( $term );
+			foreach ( $row['words'] as $word ) {
+				if ( self::sound( $word ) === $sound ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/** Puntuación de un término (con sus sinónimos) contra un producto. */
 	private static function term_score( string $term, array $row, array $aliases ): int {
 		$variants = array_merge( array( $term ), array_map( array( __CLASS__, 'stem' ), $aliases[ $term ] ?? array() ) );
@@ -297,6 +382,12 @@ final class CVD_Product_Search {
 			$name = self::word_score( $variant, $row['words'] );
 			if ( $name ) {
 				$best = max( $best, $name * 3 - $penalty );
+				continue;
+			}
+			// Etiquetas y atributos: menos que el nombre (x3), más que la descripción (x1). Coincidencia exacta = 6.
+			$labels = self::word_score( $variant, $row['labels'] ?? array() );
+			if ( $labels ) {
+				$best = max( $best, $labels * 2 - $penalty );
 				continue;
 			}
 			$extra = self::word_score( $variant, $row['extra'] );
@@ -323,10 +414,14 @@ final class CVD_Product_Search {
 		foreach ( self::index() as $row ) {
 			$total = 0;
 			$matched = 0;
-			foreach ( $terms as $term ) {
+			$main = false; // ¿coincide la palabra principal (la primera útil, normalmente el tipo de producto)?
+			foreach ( $terms as $i => $term ) {
 				$score = self::term_score( $term, $row, $aliases );
 				$total += $score;
 				$matched += $score > 0 ? 1 : 0;
+				if ( 0 === $i ) {
+					$main = self::main_word_match( $term, $row, $aliases );
+				}
 			}
 			if ( ! $matched ) {
 				continue;
@@ -334,11 +429,13 @@ final class CVD_Product_Search {
 			$entry = array( $row['id'], $total + $row['stock'], $matched );
 			if ( $matched === count( $terms ) ) {
 				$all[] = $entry;
-			} else {
+			} elseif ( $main ) {
+				// 16-dic-2026: si nada cumple todas las palabras, solo se aceptan coincidencias parciales que tengan la
+				// palabra principal («cafetera voladora» → cafeteras). Antes salían celulares, laptops o fundas.
 				$partial[] = $entry;
 			}
 		}
-		// Primero lo que cumple todas las palabras; si no hay nada, lo que cumple más palabras.
+		// Primero lo que cumple todas las palabras; si no hay nada, lo parcial relacionado; si tampoco, vacío.
 		$results = $all ?: $partial;
 		usort( $results, static fn( $a, $b ) => array( $b[2], $b[1] ) <=> array( $a[2], $a[1] ) );
 		return array_slice( array_map( static fn( $r ) => (int) $r[0], $results ), 0, $limit );
