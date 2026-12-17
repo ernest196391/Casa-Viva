@@ -174,3 +174,6 @@
 .cvx-parte { margin: 20px 0 4px; padding-top: 12px; border-top: 1px solid var(--cv-separador); }
 .cvx-parte__l { font-size: 14px; line-height: 1.4; color: var(--cv-gris); margin: 0 0 2px; }
 .cvx-parte__p { color: var(--cv-texto, inherit); font-weight: 500; }
+/* iconos-1712: vehículo del compañero en las listas (32 px) */
+.cvx-veh { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.cvx-veh img { display: block; width: 32px; height: 32px; filter: drop-shadow(0 1px 0.75px rgba(26,23,20,.28)); }

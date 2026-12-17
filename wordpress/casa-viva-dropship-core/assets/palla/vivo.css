@@ -107,3 +107,10 @@
 .pv-osm--i a { display: none; font-size: 9px; line-height: 12px; color: #6F675F; background: rgba(246,241,230,.85); padding: 1px 5px; border-radius: 4px; text-decoration: none; margin-left: 3px; }
 .pv-osm--i[open] { display: flex; align-items: center; }
 .pv-osm--i[open] a { display: inline-block; }
+/* iconos-1712: iconos de vehículo aprobados por Ernesto (48 px en el mapa, 32 px en listas), giran con el rumbo */
+.pv-mk--moto { width: 48px; height: 48px; filter: none; }
+.pv-mk--moto img.pv-veh { display: block; width: 48px; height: 48px; filter: drop-shadow(0 1px 0.75px rgba(26,23,20,.28)); transition: transform 300ms ease; }
+.pv-veh-lista { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.pv-veh-lista img, .pv-avatar--veh img { display: block; width: 32px; height: 32px; filter: drop-shadow(0 1px 0.75px rgba(26,23,20,.28)); }
+.pv-avatar--veh { background: none; }
+@media (prefers-reduced-motion: reduce) { .pv-mk--moto img.pv-veh { transition: none; } }

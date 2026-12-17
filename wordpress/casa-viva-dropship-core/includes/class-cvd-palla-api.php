@@ -159,7 +159,7 @@ final class CVD_Palla_Api {
 		$list = array();
 		foreach ( get_users( array( 'role' => 'cvd_messenger', 'number' => 200 ) ) as $user ) {
 			if ( $user->ID === $me->ID || '' !== CVD_Palla::blocked_reason( $user ) ) { continue; }
-			$list[] = array( 'id' => $user->ID, 'name' => (string) $user->display_name );
+			$list[] = array( 'id' => $user->ID, 'name' => (string) $user->display_name, 'vehiculo' => self::vehiculo_icono( $user->ID ) ); // iconos-1712
 		}
 		usort( $list, static fn( array $a, array $b ): int => strcasecmp( $a['name'], $b['name'] ) );
 		return array_slice( $list, 0, 60 );
@@ -293,6 +293,7 @@ final class CVD_Palla_Api {
 			'name'      => (string) $me->display_name,
 			'first'     => self::first( (string) $me->display_name ),
 			'vehicle'   => trim( (string) get_user_meta( $me->ID, '_cvd_vehicle', true ) ),
+			'vehiculo'  => self::vehiculo_icono( $me->ID ), // iconos-1712
 			'available' => 'yes' === get_user_meta( $me->ID, '_cvd_messenger_available', true ),
 		);
 	}
@@ -742,6 +743,7 @@ final class CVD_Palla_Api {
 			if ( $delivered && self::delivered_ts( $order ) > time() - 12 * HOUR_IN_SECONDS ) {
 				$out += array(
 					'name'  => $user ? self::short_name( (string) $user->display_name ) : '',
+					'vehiculo' => $user ? self::vehiculo_icono( $user->ID ) : 'moto', // iconos-1712
 					'store' => $store,
 					'dest'  => $dest,
 					'trail' => array_map( static fn( $p ): array => array( (float) $p[0], (float) $p[1] ), array_slice( $trail, -300 ) ),
@@ -780,9 +782,20 @@ final class CVD_Palla_Api {
 			'enTienda'   => '' !== (string) $order->get_meta( self::EN_TIENDA_META, true ),
 			'eta'        => $eta,
 			'pct'        => $pct,
+			'vehiculo'   => $user ? self::vehiculo_icono( $uid ) : 'moto', // iconos-1712
 			'perfil'     => 'cycling', // mensajeros (moto, bici, triciclo); taxi y negocios: 'driving'
 			'needsPoint' => self::needs_client_point( $order ),
 		);
+	}
+
+	/** iconos-1712: icono del vehículo del mensajero (assets/palla/vehiculos/<clave>.svg). Sin dato o «Otro» → moto. */
+	public static function vehiculo_icono( int $user_id ): string {
+		$v = strtolower( remove_accents( trim( (string) get_user_meta( $user_id, '_cvd_vehicle', true ) ) ) );
+		if ( str_contains( $v, 'bici' ) ) { return 'bici'; }
+		if ( str_contains( $v, 'triciclo' ) || str_contains( $v, 'tricimovil' ) ) { return 'triciclo'; }
+		if ( str_contains( $v, 'confort' ) ) { return 'taxi-confort'; }
+		if ( str_contains( $v, 'taxi' ) || 'auto' === $v || str_contains( $v, 'carro' ) || str_contains( $v, 'coche' ) ) { return 'taxi-basico'; }
+		return 'moto';
 	}
 
 	/** «Yoel Martínez» → «Yoel M.» (nunca el apellido completo ni el número). */

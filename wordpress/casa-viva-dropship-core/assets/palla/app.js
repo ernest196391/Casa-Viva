@@ -567,6 +567,12 @@
 		return snd.ctx;
 	}
 	function soundReady() { return !!(snd.ctx && snd.ctx.state === 'running'); }
+	// iconos-1712: el vehículo del mensajero (moto, bici…) para su icono en el mapa. En práctica, ?veh=bici|triciclo|…
+	function miVehiculo() {
+		if (P) { return (/[?&]veh=([a-z-]+)/.exec(location.search) || [])[1] || 'moto'; }
+		var yo = state.hoy && state.hoy.yo;
+		return (yo && (yo.vehiculo || yo.vehicle)) || 'moto';
+	}
 	function honk() { // bocina de moto: dos pitidos fuertes, distintos de WhatsApp
 		var ctx = audioCtx();
 		if (!ctx || ctx.state !== 'running') { return; }
@@ -842,7 +848,7 @@
 		if (!hmap.on || !hmap.box) { return; }
 		var offers = state.hoy && !state.sim ? homeOffers() : (state.sim && state.sim.step !== 'idle' ? [1] : []);
 		var to = offers.length ? storePoint() : null; // con carrera nueva: se ve la tienda donde se recoge
-		mapaJs().then(function () { return window.PallaMapa.mensajero(hmap.box, hmap.me, to, 'tienda'); }).catch(function () {});
+		mapaJs().then(function () { return window.PallaMapa.mensajero(hmap.box, hmap.me, to, 'tienda', miVehiculo()); }).catch(function () {});
 	}
 
 	// ---------- 3.14.197: «Probar una carrera» (solo testers). Todo en este teléfono: no llama al servidor, no crea
@@ -941,7 +947,7 @@
 		var c = findCarrera(cmap.id); if (!c || !cmap.box) { return; }
 		var kind = c.stage === 'pickup' ? 'tienda' : 'casa';
 		var to = kind === 'tienda' ? (C.storeGeo && C.storeGeo.length === 2 ? C.storeGeo : [23.1143, -82.39774]) : (c.dest || null);
-		mapaJs().then(function () { return window.PallaMapa.mensajero(cmap.box, cmap.me, to, kind); }).then(function (txt) {
+		mapaJs().then(function () { return window.PallaMapa.mensajero(cmap.box, cmap.me, to, kind, miVehiculo()); }).then(function (txt) {
 			cmap.text = txt || ''; var el = app.querySelector('[data-mapa-texto]'); if (el) { el.textContent = cmap.text; }
 		}).catch(function () { var el = app.querySelector('[data-mapa-texto]'); if (el) { el.textContent = 'El mapa no cargó ahora (¿señal?). Usa «Ir».'; } });
 	}
@@ -1045,7 +1051,7 @@
 		if (P && etapa === 'llegaste' && cliente && window.PallaVivo.dist(vmap.sim, cliente) > 60) { vmap.sim = [cliente[0] - 0.0003, cliente[1] - 0.0002]; }
 		var veh = P ? vmap.sim : vmap.me;
 		var nuevo2 = vmap.etapa !== etapa; vmap.etapa = etapa;
-		var base = { veh: veh, rumbo: P ? null : vmap.rumbo, tienda: tienda, nuevoEncuadre: nuevo2 };
+		var base = { veh: veh, vehiculo: miVehiculo(), rumbo: P ? null : vmap.rumbo, tienda: tienda, nuevoEncuadre: nuevo2 }; // vehiculo: iconos-1712
 		if (etapa === 'entienda' || etapa === 'llegaste') {
 			base.cliente = etapa === 'llegaste' ? cliente : null;
 			base.hecho = vmap.hecho[c.id] || null;

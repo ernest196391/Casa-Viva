@@ -397,6 +397,12 @@
 			+ (f.err ? '<p class="cvx-err" role="alert">' + esc(f.err) + '</p>' : '') + '</main>',
 			acciones(btn(tx('avisarTienda'), 'problema', { id: c.id })));
 	}
+	// iconos-1712: icono del vehículo del compañero (32 px) en las listas.
+	function vehLista(p) {
+		var v = String((p && p.vehiculo) || 'moto'); if (!/^(moto|bici|triciclo|taxi-basico|taxi-confort)$/.test(v)) { v = 'moto'; }
+		var ss = document.querySelectorAll('script[src*="/palla/ui.js"]'), src = ss.length ? ss[ss.length - 1].src : '';
+		return '<span class="cvx-veh" aria-hidden="true"><img src="' + src.replace(/ui\.js.*$/, 'vehiculos/') + v + '.svg" alt="" width="32" height="32"></span>';
+	}
 	function pantallaPasar(m) {
 		var c = m.carrera || {};
 		var q = (m.buscaCompa || '').toLowerCase();
@@ -408,7 +414,7 @@
 		var elegido = m.form && m.form.to;
 		var filaP = function (p) {
 			var on = String(elegido) === String(p.id);
-			return '<button type="button" class="cvx-row" data-act="pasar-a" data-v="' + esc(p.id) + '" aria-pressed="' + on + '"><span class="cvx-avatar">' + ico('persona') + '</span><span class="cvx-row__txt">' + esc(p.name) + '</span><span class="cvx-radio' + (on ? ' is-on' : '') + '"></span></button>';
+			return '<button type="button" class="cvx-row" data-act="pasar-a" data-v="' + esc(p.id) + '" aria-pressed="' + on + '">' + vehLista(p) + '<span class="cvx-row__txt">' + esc(p.name) + '</span><span class="cvx-radio' + (on ? ' is-on' : '') + '"></span></button>';
 		};
 		var rows = (rec.length ? '<p class="cvx-label">' + esc(tx('recientes')) + '</p>' + rec.map(filaP).join('') : '')
 			+ (resto.length ? '<p class="cvx-label">' + esc(tx('todos')) + '</p>' + resto.map(filaP).join('') : '');
@@ -599,7 +605,7 @@
 	}
 	function pantallaCompaneros(m) {
 		var rows = (m.companeros || []).map(function (p) {
-			return '<div class="cvx-row"><span class="cvx-row__txt">' + esc(p.name) + '</span></div>';
+			return '<div class="cvx-row">' + vehLista(p) + '<span class="cvx-row__txt">' + esc(p.name) + '</span></div>';
 		}).join('') || '<p class="cvx-sub">' + esc(tx('sinCompaneros')) + '</p>';
 		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('buscarCompanero')) + '</h1>'
 			+ '<div class="cvx-buscar"><span>' + ico('lupa') + '</span><input id="pl-busca-compa" type="search" data-act="busca-compa" value="' + esc(m.buscaCompa || '') + '" aria-label="' + esc(tx('buscarCompanero')) + '"></div>' + rows + '</main>');

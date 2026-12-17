@@ -144,6 +144,21 @@
 		return { calc: calc, pct: function () { return st.max; }, perfil: perfil };
 	}
 
+	// iconos-1712 (Ernesto 16-dic 23:12): un icono por vehículo (moto, bici, triciclo, taxi básico, taxi confort), frente arriba, gira con el rumbo.
+	var VEH_BASE = (function () {
+		var ss = document.querySelectorAll('script[src*="/palla/vivo.js"]'), s = ss.length ? ss[ss.length - 1] : null;
+		return s ? s.src.replace(/vivo\.js.*$/, 'vehiculos/') : SELF.replace(/vivo\.js.*$/, 'vehiculos/');
+	})();
+	function vehKey(v) {
+		v = String(v || '');
+		if (/^(moto|bici|triciclo|taxi-basico|taxi-confort)$/.test(v)) { return v; }
+		if (/bici/i.test(v)) { return 'bici'; }
+		if (/triciclo/i.test(v)) { return 'triciclo'; }
+		if (/confort/i.test(v)) { return 'taxi-confort'; }
+		if (/taxi|auto|carro/i.test(v)) { return 'taxi-basico'; }
+		return 'moto';
+	}
+	function vehImg(v, px) { return '<img class="pv-veh" src="' + VEH_BASE + vehKey(v) + '.svg" alt="" width="' + px + '" height="' + px + '" draggable="false">'; }
 	// ── el mapa
 	var SVG = {
 		// Moto vista desde arriba: amarilla con contorno asfalto sobre un halo blanco. Mira hacia arriba (0°) y gira con el rumbo.
@@ -218,14 +233,15 @@
 			}
 			function marcador(key, kind, at, extra) {
 				var m = S.mk[key];
-				if (!m || m._pvKind !== kind) {
+				var vk = kind === 'moto' ? vehKey(extra && extra.veh) : '';
+				if (!m || m._pvKind !== kind + '|' + vk) {
 					if (m) { m.remove(); }
 					var e = document.createElement('div');
 					e.className = 'pv-mk pv-mk--' + kind;
-					e.innerHTML = SVG[kind] || SVG.punto;
+					e.innerHTML = kind === 'moto' ? vehImg(vk, 48) : (SVG[kind] || SVG.punto); // iconos-1712
 					if (extra && extra.label) { e.setAttribute('aria-label', extra.label); e.setAttribute('role', 'img'); }
 					m = new gl.Marker({ element: e, anchor: kind === 'cliente' ? 'bottom' : 'center' });
-					m._pvKind = kind; m.setLngLat(ll(at)).addTo(map); S.mk[key] = m;
+					m._pvKind = kind + '|' + vk; m.setLngLat(ll(at)).addTo(map); S.mk[key] = m;
 				}
 				m._pvVisto = true;
 				return m;
@@ -255,7 +271,7 @@
 				// el camino más corto (de 350° a 10° no da la vuelta entera)
 				var prev = S.deg[key] == null ? deg : S.deg[key], diff = ((deg - prev) % 360 + 540) % 360 - 180;
 				S.deg[key] = prev + diff;
-				var g = m.getElement().querySelector('svg'); // el halo es redondo: gira el dibujo entero
+				var g = m.getElement().querySelector('img,svg'); // iconos-1712: gira el icono del vehículo
 				if (g) { g.style.transform = 'rotate(' + Math.round(S.deg[key]) + 'deg)'; }
 			}
 			function pad() {
@@ -289,8 +305,8 @@
 					if (ok(d.tienda)) { marcador('tienda', 'tienda', d.tienda, { label: 'Tienda' }).setLngLat(ll(d.tienda)); }
 					if (ok(d.cliente)) { marcador('cliente', 'cliente', d.cliente, { label: 'Cliente' }).setLngLat(ll(d.cliente)); }
 					if (ok(d.origen)) { marcador('origen', 'punto', d.origen).setLngLat(ll(d.origen)); }
-					if (ok(d.veh)) { var m = marcador('veh', 'moto', d.veh, { label: 'Mensajero' }); mover('veh', m, d.veh, d.nuevoEncuadre ? 0 : (opts.mov == null ? 4000 : opts.mov)); girar('veh', m, d.veh, d.rumbo); }
-					(d.flota || []).forEach(function (f) { if (!ok(f.pos)) { return; } var mf = marcador('f' + f.key, 'moto', f.pos, { label: f.label || '' }); mover('f' + f.key, mf, f.pos, opts.mov == null ? 4000 : opts.mov); girar('f' + f.key, mf, f.pos, f.rumbo); });
+					if (ok(d.veh)) { var m = marcador('veh', 'moto', d.veh, { label: 'Mensajero', veh: d.vehiculo }); mover('veh', m, d.veh, d.nuevoEncuadre ? 0 : (opts.mov == null ? 4000 : opts.mov)); girar('veh', m, d.veh, d.rumbo); }
+					(d.flota || []).forEach(function (f) { if (!ok(f.pos)) { return; } var mf = marcador('f' + f.key, 'moto', f.pos, { label: f.label || '', veh: f.vehiculo }); mover('f' + f.key, mf, f.pos, opts.mov == null ? 4000 : opts.mov); girar('f' + f.key, mf, f.pos, f.rumbo); });
 					Object.keys(S.mk).forEach(function (k) { if (!S.mk[k]._pvVisto) { S.mk[k].remove(); delete S.mk[k]; } });
 					lineasPintar(d);
 					var foco = (d.enfocar || []).filter(ok);
@@ -397,7 +413,7 @@
 						+ '<p class="pv-min">' + esc(r.arrived && etapa === 'cliente' ? 'Ya está en tu puerta' : (eta || '—')) + '</p>'
 						+ barra(r.arrived && etapa === 'cliente' ? 100 : pct)
 						+ (viejo ? '<p class="pv-viejo">' + ico('reloj') + '<span>Ubicación de hace ' + hace(ago) + ' · se actualiza al volver la señal</span></p>'
-							: '<div class="pv-persona"><span class="pv-avatar">' + ico('persona') + '</span><span class="pv-persona__nombre">' + esc(quien) + '</span>'
+							: '<div class="pv-persona"><span class="pv-avatar pv-avatar--veh">' + vehImg(r.vehiculo, 32) + '</span><span class="pv-persona__nombre">' + esc(quien) + '</span>'
 							+ (etapa === 'cliente' && r.needsPoint && o.marcarCasa ? '<a class="pv-enlace" href="#" data-pv-casa>' + ico('pin') + 'Marcar mi casa</a>' : '')
 							+ (men ? '<a class="pv-tel" href="tel:+' + esc(String(men.tel).replace(/\D/g, '')) + '" aria-label="' + esc('Llamar a ' + (quien || 'tu mensajero')) + '" data-pv-llamar>' + ico('telefono') + '</a>'
 								: (etapa === 'cliente' && r.needsPoint && o.marcarCasa ? '' : '<a class="pv-enlace" href="' + esc(wa('Hola, sobre mi pedido #' + o.numero + ': ')) + '" target="_blank" rel="noopener">' + ico('chat') + 'Escribir a la tienda</a>')) + '</div>');
@@ -411,7 +427,7 @@
 				if (!S.ctrl) { return; }
 				var trail = (r.trail || []).filter(ok);
 				var hecho = c && c.hecho && c.hecho.length > 1 ? c.hecho : null;
-				var d = { tienda: tienda, cliente: cliente, veh: etapa === 'fin' ? (cliente || pos) : pos, enfocar: [], nuevoEncuadre: S.etapaMapa !== etapa };
+				var d = { tienda: tienda, cliente: cliente, veh: etapa === 'fin' ? (cliente || pos) : pos, vehiculo: r.vehiculo, enfocar: [], nuevoEncuadre: S.etapaMapa !== etapa }; // vehiculo: iconos-1712
 				S.etapaMapa = etapa;
 				if (etapa === 'fin') { d.hecho = trail.length > 1 ? trail : (tienda && cliente ? [tienda, cliente] : null); d.enfocar = [tienda, cliente]; }
 				else if (etapa === 'tienda') {
@@ -465,7 +481,7 @@
 		function pintar(d) {
 			var rows = (d && d.rows) || [];
 			cuerpo.innerHTML = '<p class="pv-etiqueta">En reparto · ' + rows.length + '</p>'
-				+ (rows.length ? '<ul class="pv-lista">' + rows.map(function (r) { return '<li><i></i><b>#' + esc(r.number) + ' · ' + esc(nombreCorto(r.name)) + '</b><span>' + esc(estado(r)) + '</span></li>'; }).join('') + '</ul>'
+				+ (rows.length ? '<ul class="pv-lista">' + rows.map(function (r) { return '<li><span class="pv-veh-lista">' + vehImg(r.vehiculo, 32) + '</span><b>#' + esc(r.number) + ' · ' + esc(nombreCorto(r.name)) + '</b><span>' + esc(estado(r)) + '</span></li>'; }).join('') + '</ul>'
 					: '<p class="pv-sub">Ahora no hay nadie en reparto.</p>');
 			root.style.setProperty('--pv-panel', panel.offsetHeight + 'px');
 			if (!S.ctrl) { return; }
@@ -474,7 +490,7 @@
 				if (ok(r.store)) { tienda = r.store; }
 				var p = r.pos && ok([r.pos.lat, r.pos.lon]) ? [+r.pos.lat, +r.pos.lon] : null;
 				if (!p) { return; }
-				flotaPts.push({ key: r.number, pos: p, label: '#' + r.number });
+				flotaPts.push({ key: r.number, pos: p, label: '#' + r.number, vehiculo: r.vehiculo });
 				var to = r.stage === 'cliente' ? r.dest : r.store;
 				if (ok(to) && !(r.stage !== 'cliente' && r.enTienda)) { rutas.push([p, to]); }
 			});
