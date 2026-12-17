@@ -98,3 +98,10 @@
 
 /* el aviso corto, arriba (no tapa el botón del panel) */
 .pv .cvx-toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; }
+/* carreras-mapa-1712 (Ernesto 16-dic): en «Carrera nueva», sin la «P» arriba y la firma en una ⓘ plegable. */
+.pv-osm--i { padding: 0; background: none; }
+.pv-osm--i summary { list-style: none; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; line-height: 18px; color: #6F675F; background: rgba(246,241,230,.75); cursor: pointer; }
+.pv-osm--i summary::-webkit-details-marker { display: none; }
+.pv-osm--i a { display: none; font-size: 9px; line-height: 12px; color: #6F675F; background: rgba(246,241,230,.85); padding: 1px 5px; border-radius: 4px; text-decoration: none; margin-left: 3px; }
+.pv-osm--i[open] { display: flex; align-items: center; }
+.pv-osm--i[open] a { display: inline-block; }

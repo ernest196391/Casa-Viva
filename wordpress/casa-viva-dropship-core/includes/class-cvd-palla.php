@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class CVD_Palla {
 	/** franja-textos-1512: revisión de los archivos de Pa'llá (suma al ?v= y a la caché del service worker). */
-	const REV = 'kit1712qa'; // 17-dic: QA funcional (antes kit1712vivo, kit1612; sube la caché del service worker sin tocar CVD_VERSION)
+	const REV = 'kit1712mapa'; // 16-dic noche: «Carreras» y «Carrera nueva» con el mapa protagonista, sin la «P» y firma en ⓘ (antes kit1712qa, kit1712vivo, kit1612; sube la caché del service worker sin tocar CVD_VERSION)
 	/** 3.14.178: huella SHA-256 (pública) del certificado de la firma nueva de las APK (3-dic-2026). */
 	public const HUELLA_NUEVA = 'CD:DB:B4:0C:52:41:80:3C:55:21:77:9E:9E:6C:53:23:1B:5B:3E:24:61:4C:51:9C:19:82:AC:D2:90:B8:BC:2D';
 	public const OPTION = 'cvd_palla';

@@ -196,7 +196,8 @@
 		var ganado = (m.dinero && (m.dinero.earnedText || '0')) || '0';
 		var n = (m.carreras && m.carreras.length) || 0;
 		var curso = n === 1 ? tx('carreraEnCurso', { n: 1 }) : (n > 1 ? tx('carrerasEnCurso', { n: n }) : '');
-		return shell(m, top('') + '<main class="cvx-main">'
+		// carreras-mapa-1712 (Ernesto 16-dic): sin la «P» arriba; el mapa ocupa todo el alto libre.
+		return shell(m, '<main class="cvx-main cvx-main--carreras">'
 			+ '<div class="cvx-linea"><span class="cvx-disp"><i class="cvx-punto-mini' + (disp.on ? ' is-on' : '') + '"></i>' + esc(disp.on ? tx('disponible') : tx('desconectado')) + '</span>'
 			+ '<button type="button" class="cvx-switch" data-act="' + (disp.on ? 'disp-off' : 'disp-on') + '" role="switch" aria-pressed="' + (disp.on ? 'true' : 'false') + '" aria-label="' + esc(tx('disponible')) + '"><i></i></button></div>'
 			+ '<div class="cvx-linea"><span class="cvx-label">' + esc(tx('hoy')) + '</span><b>' + esc(ganado) + ' ' + esc(tx('cup')) + '</b></div>'
@@ -219,8 +220,10 @@
 	// El marco común del seguimiento: bandas arriba, mapa a sangre (data-pv-app-mapa, lo monta app.js), pastilla y logo, panel crema.
 	function escena(m, pill, pillHref, panel, extra, tipo) {
 		return '<div class="cvx pv pv-app" data-pv-tipo="' + esc(tipo) + '">' + bandas(m) + '<div class="pv-escena"><div class="pv-mapa" data-pv-app-mapa></div>'
-			+ '<header class="pv-top">' + (pillHref ? '<a class="pv-pill" href="' + esc(pillHref) + '">' + esc(pill) + '</a>' : '<span class="pv-pill">' + esc(pill) + '</span>') + '<span class="pv-marca">' + MARCA + '</span></header>'
-			+ (extra || '') + '<a class="pv-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>'
+			+ '<header class="pv-top">' + (pillHref ? '<a class="pv-pill" href="' + esc(pillHref) + '">' + esc(pill) + '</a>' : '<span class="pv-pill">' + esc(pill) + '</span>') + (tipo === 'oferta' ? '' : '<span class="pv-marca">' + MARCA + '</span>') + '</header>'
+			+ (extra || '') + (tipo === 'oferta'
+				? '<details class="pv-osm pv-osm--i"><summary aria-label="© OpenStreetMap">ⓘ</summary><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></details>'
+				: '<a class="pv-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>')
 			+ '<section class="pv-panel" data-pv-panel><span class="pv-asa" aria-hidden="true"></span>' + panel + '</section></div>'
 			+ (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '') + dialogo(m) + '</div>';
 	}

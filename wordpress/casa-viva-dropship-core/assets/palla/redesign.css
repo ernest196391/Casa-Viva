@@ -155,3 +155,9 @@
 .cvx-chev { color: var(--cv-gris); font-size: 22px; line-height: 1; }
 .cvx-bloque { margin: 16px 0; }
 .cvx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* carreras-mapa-1712 (Ernesto 16-dic): en «Carreras» el mapa ocupa todo el alto libre, sin hueco debajo; firma en ⓘ plegada. */
+.cvx-main--carreras .cvx-mapa { flex: 1 1 auto; height: auto; min-height: 280px; margin-bottom: 12px; }
+.cvx-mapa .maplibregl-ctrl-attrib.maplibregl-compact { margin: 6px; min-height: 18px; padding: 0; background: rgba(255,255,255,.6); border-radius: 9px; }
+.cvx-mapa .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button { width: 18px; height: 18px; background-size: 16px; }
+.cvx-mapa .maplibregl-ctrl-attrib.maplibregl-compact.maplibregl-compact-show { padding: 1px 22px 1px 6px; }

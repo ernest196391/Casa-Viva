@@ -288,13 +288,15 @@ final class CVD_Triciclub {
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, telefono, codigo, app, texto FROM {$t} WHERE enviado_at IS NULL AND usado_at IS NULL AND codigo<>'' AND canal='whatsapp' AND vence_at>%s ORDER BY id ASC LIMIT 20", CVD_Triciclub_Db::now() ) );
 		$out = array();
 		foreach ( $rows as $r ) {
-			$out[] = array( 'id' => (int) $r->id, 'phone' => (string) $r->telefono, 'text' => '' !== (string) $r->texto ? (string) $r->texto : self::texto_codigo( (string) $r->codigo, (string) $r->app ) );
+			$out[] = array( 'id' => (int) $r->id, 'phone' => (string) $r->telefono, 'text' => '' !== (string) $r->texto ? (string) $r->texto : self::texto_codigo( (string) $r->codigo, (string) $r->app ), 'app' => (string) $r->app ); // codigos-pv-1712: el bot distingue los códigos de Pa'llá (pv)
 		}
 		// El bot pregunta cada 15 s si Triciclub o Pa'llá están abiertos (y cada 5 min si los dos están cerrados).
 		$orden = array( 'no' => 0, 'prueba' => 1, 'si' => 2 );
 		$modo = self::mode();
 		if ( class_exists( 'CVD_Pv' ) && $orden[ CVD_Pv::mode() ] > $orden[ $modo ] ) { $modo = CVD_Pv::mode(); } // el más abierto de los dos
-		$res = rest_ensure_response( array( 'ok' => true, 'mode' => $modo, 'codigos' => $out ) );
+		// codigos-pv-1712 (16-dic, el código de entrada de Pa'llá nunca salía): el modo de Pa'llá mensajero va aparte; con «si»,
+		// el bot manda los códigos pv aunque Triciclub y Pa'llá transporte sigan en «prueba».
+		$res = rest_ensure_response( array( 'ok' => true, 'mode' => $modo, 'palla_mode' => class_exists( 'CVD_Palla' ) ? CVD_Palla::mode() : 'no', 'codigos' => $out ) );
 		$res->header( 'Cache-Control', 'no-store' );
 		return $res;
 	}

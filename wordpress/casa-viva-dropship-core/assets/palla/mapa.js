@@ -242,6 +242,12 @@
 	}
 	function por(c, from, to) { return [[from].concat(c.coords, [to])]; }
 
+	// MapLibre abre la ⓘ al cargar en pantallas estrechas: se pliega (el texto sale al tocarla).
+	function plegarFirma(el) {
+		var a = el.querySelector('.maplibregl-ctrl-attrib');
+		if (a && !a._plTocada) { a.classList.remove('maplibregl-compact-show'); a.setAttribute('open', ''); }
+		if (a && !a._plEscucha) { a._plEscucha = true; a.addEventListener('click', function () { a._plTocada = true; }); }
+	}
 	function base(gl, el) {
 		if (el._pallaMap) { return el._pallaMap; }
 		if (!el.style.height) { el.style.height = '260px'; }
@@ -265,7 +271,9 @@
 		map.touchZoomRotate.disableRotation();
 		map.keyboard.disableRotation();
 		map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
-		map.addControl(new gl.AttributionControl({ compact: false }), 'bottom-right');
+		var enInicio = !!(el.closest && el.closest('.cvx-mapa')); // carreras-mapa-1712: en «Carreras», la firma va plegada en una ⓘ
+		map.addControl(new gl.AttributionControl({ compact: enInicio }), 'bottom-right');
+		if (enInicio) { plegarFirma(el); map.on('resize', function () { plegarFirma(el); }); }
 		map._pl = { mk: {}, last: {}, deg: {}, styled: false, lines: null, fitted: false };
 		map.on('style.load', function () { map._pl.styled = true; var l = map._pl.lines; if (l) { draw(map, l[0], l[1], l[2]); } });
 		map.on('error', function (e) {
