@@ -277,7 +277,36 @@ final class CVD_Palla {
 			'mapaUrl'  => CVD_URL . 'assets/palla/mapa.js?v=' . CVD_VERSION,
 			// 3.14.108: ruta por calles y minutos reales (assets/palla/ruta.js → nuestro OSRM del VPS). Se carga cuando haga falta.
 			'rutaUrl'  => CVD_URL . 'assets/palla/ruta.js?v=' . CVD_VERSION,
+			'tarifas'  => self::tarifas_rows(),
 		);
+	}
+
+	/** Tarifas de mensajería para la pestaña Tarifas. Salen de la tabla configurable, nunca de un precio fijo en la app. */
+	public static function tarifas_rows(): array {
+		$rows = array();
+		$rates = class_exists( 'CVD_Shipping_Rates' ) ? CVD_Shipping_Rates::rates() : array();
+		if ( ! $rates ) {
+			$path = CVD_DIR . 'data/shipping-rates.csv';
+			if ( is_readable( $path ) ) {
+				$lines = file( $path, FILE_IGNORE_NEW_LINES ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- tabla propia del plugin.
+				foreach ( (array) $lines as $i => $line ) {
+					if ( 0 === $i ) { continue; }
+					$cols = str_getcsv( $line );
+					if ( count( $cols ) < 4 ) { continue; }
+					$rates[] = array( 'municipality' => $cols[0], 'zone' => $cols[1], 'fee' => (int) $cols[2], 'active' => 'yes' === $cols[3] );
+				}
+			}
+		}
+		foreach ( (array) $rates as $r ) {
+			if ( empty( $r['active'] ) && isset( $r['active'] ) ) { continue; }
+			$rows[] = array(
+				'm'   => (string) ( $r['municipality'] ?? '' ),
+				'z'   => (string) ( $r['zone'] ?? '' ),
+				'fee' => absint( $r['fee'] ?? 0 ),
+				'c'   => false,
+			);
+		}
+		return $rows;
 	}
 
 	private static function page(): void {
@@ -290,20 +319,30 @@ final class CVD_Palla {
 		$closed = 'no' === self::mode() && ! $practice;
 		$body = $closed
 			? '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Todavía no está abierta</h1><p>' . esc_html( self::closed_text( 'closed' ) ) . '</p></main>'
-			: '<div id="app" aria-live="polite"><main class="pl-closed pl-loading" role="status"><div class="pl-logo" aria-hidden="true">P</div><div class="pl-bar" aria-hidden="true"></div><p class="pl-dots">Cargando Pa\'llá</p></main></div>' // 3.14.69.15: logo animado
+			: '<div id="app" aria-live="polite"><main class="pl-closed pl-loading" role="status"><p class="pl-dots">Cargando Pa\'llá</p></main></div>'
 				. '<noscript><main class="pl-closed"><h1>Activa JavaScript</h1><p>Pa\'llá necesita JavaScript para funcionar.</p></main></noscript>'
 				. '<script>window.PALLA=' . wp_json_encode( self::config() ) . ';</script>'
+				. '<script src="' . esc_url( self::asset( 'textos.js' ) ) . '" defer></script>'
+				. '<script src="' . esc_url( self::asset( 'vivo.js' ) ) . '" defer></script>'
+				. '<script src="' . esc_url( self::asset( 'ui.js' ) ) . '" defer></script>'
+				. '<script src="' . esc_url( self::asset( 'bici.js' ) ) . '" defer></script>'
 				. ( $practice ? '<script src="' . esc_url( self::asset( 'practica.js' ) ) . '" defer></script>' : '' )
-				. '<script src="' . esc_url( self::asset( 'app.js' ) ) . '" defer></script>';
-		echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-			. '<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#121212"><title>Pa\'llá</title>'
+				. '<script src="' . esc_url( self::asset( 'app.js' ) ) . '" defer></script>'
+				. '<link rel="stylesheet" href="' . esc_url( self::asset( 'carne.css' ) ) . '">'
+				. '<script src="' . esc_url( self::asset( 'carne.js' ) ) . '" defer></script>';
+		echo '<!doctype html><html lang="es" class="cvx-on"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+			. '<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#F6F1E6"><title>Pa\'llá</title>'
 			. '<link rel="manifest" href="' . esc_url( home_url( '/palla/manifest.webmanifest' ) ) . '">'
 			. '<link rel="icon" href="' . esc_url( self::asset( 'icon.svg' ) ) . '" type="image/svg+xml">'
 			. '<link rel="apple-touch-icon" href="' . esc_url( self::asset( 'icon-192.png' ) ) . '">'
 			. '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pa\'llá">'
-			. '<link rel="preload" href="' . esc_url( self::asset( 'fonts/Archivo-400.woff2' ) ) . '" as="font" type="font/woff2" crossorigin>'
+			. '<link rel="preload" href="' . esc_url( self::asset( 'fonts/Figtree-var-latin.woff2' ) ) . '" as="font" type="font/woff2" crossorigin>'
+			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'tokens.css' ) ) . '">'
 			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'app.css' ) ) . '">'
-			. '</head><body>' . $body . '</body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- armado con esc_* arriba.
+			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'redesign.css' ) ) . '">'
+			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'vivo.css' ) ) . '">'
+			. '<link rel="stylesheet" href="' . esc_url( self::asset( 'bici.css' ) ) . '">'
+			. '</head><body class="cvx-on">' . $body . '</body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- armado con esc_* arriba.
 		exit;
 	}
 
@@ -491,8 +530,8 @@ final class CVD_Palla {
 			'scope'            => $scope,
 			'display'          => 'standalone',
 			'orientation'      => 'portrait',
-			'background_color' => '#FFFFFF',
-			'theme_color'      => '#121212',
+			'background_color' => '#F6F1E6',
+			'theme_color'      => '#F6F1E6',
 			'icons'            => array(
 				array( 'src' => self::asset( 'icon-192.png' ), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any' ),
 				array( 'src' => self::asset( 'icon-512.png' ), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any' ),
@@ -512,7 +551,7 @@ final class CVD_Palla {
 		header( 'Cache-Control: no-cache, no-store, must-revalidate' );
 		$shell = wp_json_encode( home_url( '/palla/' ) );
 		$mensajero = wp_json_encode( home_url( '/palla/mensajero/' ) );
-		$files = wp_json_encode( array_map( array( __CLASS__, 'asset' ), array( 'app.js', 'practica.js', 'app.css', 'icon.svg', 'fonts/Archivo-400.woff2', 'fonts/Archivo-600.woff2', 'fonts/Archivo-700.woff2', 'fonts/Archivo-800.woff2' ) ), JSON_UNESCAPED_SLASHES );
+		$files = wp_json_encode( array_map( array( __CLASS__, 'asset' ), array( 'app.js', 'ui.js', 'textos.js', 'vivo.js', 'bici.js', 'practica.js', 'carne.js', 'tokens.css', 'app.css', 'redesign.css', 'vivo.css', 'bici.css', 'carne.css', 'icon.svg', 'fonts/Figtree-var-latin.woff2' ) ), JSON_UNESCAPED_SLASHES );
 		$hoy = wp_json_encode( rest_url( self::NS . '/palla/hoy' ), JSON_UNESCAPED_SLASHES );
 		echo "const CACHE='palla-" . esc_js( CVD_VERSION ) . "',DATA='palla-datos',SHELL={$shell},FILES={$files},HOY={$hoy};\n";
 		// 3.14.69.5: instalar nunca falla ni tarda más de 10 s (con mala señal un archivo fallaba, el SW nuevo no entraba y el

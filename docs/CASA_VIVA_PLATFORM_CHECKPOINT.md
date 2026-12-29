@@ -1,4 +1,12 @@
-# CURRENT — CV-ALT-CURRU: alts de fotos protegidos en la API REST + alt de Curru (2026-12-12)
+# CURRENT — CV-PALLA-BICI-V2: rediseño visual y correcciones UX de Pa'llá (2026-12-29)
+
+- Base main cfe327c (Core 3.14.200). La app en vivo auditada era 3.16.1 y no estaba en git; este cambio trae ese frontend del mensajero y aplica la maqueta Pa'llá Bici v2.
+- Pantallas: Carreras, Carrera nueva (Para ti), Recoger, navegación, Desliza para entregar, resumen, Mi dinero, Tarifas, Ayuda. Pestañas Carreras · Mi dinero · Tarifas · Ayuda.
+- Práctica `#9003`: La cojo → Recogí → navegación → Desliza → resumen, solo en el teléfono. GET `palla/tarifas` lee la tabla configurable.
+- Telemetría de bici con GPS del navegador y pantalla «Mi Garmin y sensores» sin datos inventados.
+- Versión Core 3.14.201. NO fusionado, NO desplegado. Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan.
+
+# PREVIOUS — CV-ALT-CURRU: alts de fotos protegidos en la API REST + alt de Curru (2026-12-12)
 
 - Los alts de 15 productos 8xxx (Kevin) que CV-02 puso el 12-dic a las 00:53 (Cuba) los pisó el retoque posterior a la publicación de Kevin: VPS /root/kevin-agotados-1212/retoque.mjs (lanzado por fin.sh, terminó 01:00), con PUT /wc/v3/products/<id> images[].alt = nombre / «nombre – foto N». No está programado: ejecución única ya terminada. Ese script no está en git.
 - Nuevo CVD_Alt_Protegido: en peticiones REST, un alt de foto no vacío no se sustituye por otro distinto; si está vacío se rellena. Fuera de REST no cambia nada. Foto de Curru (botón Ayuda y cabecera del asistente) con alt «Curru, asistente de Casa Viva».

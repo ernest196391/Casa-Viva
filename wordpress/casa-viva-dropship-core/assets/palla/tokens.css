@@ -1,0 +1,50 @@
+/* Pa'llá · app del mensajero · tokens del kit (16-dic-2026). Medidas en px CSS a 390 px de ancho. */
+:root {
+  --cv-crema: #F6F1E6;
+  --cv-crema-carga: #F7F0E1;
+  --cv-asfalto: #1A1714;
+  --cv-amarillo: #FFC21A;
+  --cv-gris: #665E56;
+  --cv-gris-minimo: #6F675F;
+  --cv-separador: #DDD6CA;
+  --cv-interruptor-off: #D9D3C8;
+  --cv-blanco: #FFFFFF;
+  --cv-petroleo: #0D3B45;
+  --cv-error: #C8372D;
+  --cv-fuente: "Figtree", system-ui, sans-serif;
+  --cv-titulo: 500 28px/34px var(--cv-fuente);
+  --cv-cifra: 500 34px/40px var(--cv-fuente);
+  --cv-fila: 400 16px/22px var(--cv-fuente);
+  --cv-pequeno: 400 14px/20px var(--cv-fuente);
+  --cv-boton: 500 16px/22px var(--cv-fuente);
+  --cv-margen: 24px;
+  --cv-e-4: 4px; --cv-e-8: 8px; --cv-e-12: 12px; --cv-e-16: 16px; --cv-e-24: 24px; --cv-e-32: 32px; --cv-e-48: 48px;
+  --cv-radio-pildora: 999px;
+  --cv-radio-icono: 8px;
+  --cv-radio-mapa: 16px;
+  --cv-sombra: none;
+  --cv-boton-alto: 48px;
+  --cv-tactil-min: 44px;
+  --cv-fila-alto: 64px;
+  --cv-fila-compacta: 56px;
+  --cv-subfila: 44px;
+  --cv-interruptor-ancho: 51px;
+  --cv-interruptor-alto: 31px;
+  --cv-barra-arriba: 56px;
+  --cv-barra-pasos: 4px;
+  --cv-banda-sin-senal: 32px;
+  --cv-banda-practica: 32px;
+  --cv-pestanas: 64px;
+  --cv-buscador: 44px;
+  --cv-chip: 36px;
+  --cv-deslizador: 48px;
+  --cv-icono: 24px;
+  --cv-icono-app: 32px;
+  --cv-trazo-icono: 1.5px;
+  --cv-mov-corto: 150ms;
+  --cv-mov-normal: 200ms;
+  --cv-mov-largo: 300ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cvx-on *, .cvx-on *::before, .cvx-on *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

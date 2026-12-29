@@ -53,6 +53,12 @@ final class CVD_Palla_Api {
 		// 3.14.67.1: pasar la carrera a un compañero (él la acepta en su app; hasta entonces sigue siendo de quien la pasa).
 		register_rest_route( self::NS, '/palla/pasar', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'pass_request' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/palla/pase', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'pass_answer' ), 'permission_callback' => $auth ) );
+		register_rest_route( self::NS, '/palla/tarifas', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'tarifas' ), 'permission_callback' => $auth ) );
+	}
+
+	/** GET palla/tarifas: la tabla configurable de mensajería, solo lectura. */
+	public static function tarifas( WP_REST_Request $request ): WP_REST_Response {
+		return self::out( array( 'ok' => true, 'rows' => CVD_Palla::tarifas_rows() ) );
 	}
 
 	/** @return true|WP_Error */
