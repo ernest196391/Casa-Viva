@@ -5,7 +5,8 @@
 - Último SHA verificado: `7c007d52`. Producción no se toca en este PR.
 - Mi dinero: el total de Hoy, Semana y Mes muestra una sola vez `CUP` (`0 CUP`, `10.100 CUP`). El historial ya trae `earnedText` con moneda.
 - Modo noche: `Pasar` queda legible (superficie `#2A2520`, texto `#F6F1E6`). Pasos 1 Recoger · 2 Entregar · 3 Cobrar, Vale y enlaces de navegación usan crema/piedra clara. El icono de `Probar una carrera` gana contraste.
-- Píldora «Nueva versión de Pa'llá lista»: va arriba, con hueco seguro, para no tapar `Escribir a la tienda` ni botones de hoja inferior.
+- Píldora «Nueva versión de Pa'llá lista»: va arriba, con hueco seguro, para no tapar `Escribir a la tienda`, `Atrás` ni botones de hoja inferior.
+- En noche, los campos de Tu vehículo, meta y búsqueda de Tarifas usan superficie oscura y texto crema.
 - Core 3.17.1. Caché SW `palla-3.17.2`. `?demo_update=1` sigue enseñando la píldora.
 - Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
 - Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.

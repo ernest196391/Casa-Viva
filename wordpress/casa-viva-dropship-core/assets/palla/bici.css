@@ -286,7 +286,9 @@ body.bici-noche .bici-seg { background: #2A2622; }
 body.bici-noche .bici-seg button { color: #C8C2B8; }
 body.bici-noche .bici-seg button[aria-selected="true"] { background: #F6F1E6; color: #1A1714; }
 body.bici-noche .bx-pill, body.bici-noche .bx-badge { background: #3A342E; color: #F6F1E6; }
-body.bici-noche .bx-lab input, body.bici-noche .bx-2 input { color: #F6F1E6; }
+body.bici-noche .bx-2 label, body.bici-noche .bx-lab { background: #2A2622; color: #C8C2B8; }
+body.bici-noche .bx-lab input, body.bici-noche .bx-2 input, body.bici-noche .bx-lab input#pl-tel { color: #F6F1E6; background: transparent; }
+body.bici-noche .bx-lab input#pl-tel { background: #2A2520; border-color: #5A534C; }
 body.bici-noche .bici-vivo { background: #1A1714; }
 body.bici-noche .bici-speed { background: #2A2622; color: #F6F1E6; }
 body.bici-noche.cvx-on .cvx-tab[aria-current="page"], body.bici-noche .cvx-tab[aria-current="page"] { color: #F6F1E6; }
