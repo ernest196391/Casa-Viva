@@ -123,6 +123,13 @@ final class CVD_Gestora_Financial_View {
 		// 3.14.49 (Ernesto 22-oct): en la cuenta del dueño, su parte de las ventas de proveedor cuenta como su comisión:
 		// abiertas → Pendientes; cerradas → Listas para cobrar (la tienda se las debe). Las demás cuentas: nada cambia.
 		$prov = class_exists( 'CVD_Supplier_Split' ) ? CVD_Supplier_Split::owner_commissions( $user_id ) : array();
+		// NB-295 (Ernesto 26-dic): diferencia de bajo pedido de ventas de OTRAS gestoras, acreditada aparte a Ernesto.
+		$bp = class_exists( 'CVD_Bajo_Pedido_Owner' ) ? CVD_Bajo_Pedido_Owner::totals_for_owner( $user_id ) : array();
+		foreach ( array( 'pending', 'ready', 'requested', 'paid' ) as $key ) {
+			if ( empty( $bp[ $key ]['count'] ) ) { continue; }
+			$totals[ $key ]['amounts']['USD'] = ( $totals[ $key ]['amounts']['USD'] ?? 0.0 ) + $bp[ $key ]['usd'];
+			$totals[ $key ]['count'] += (int) $bp[ $key ]['count'];
+		}
 		foreach ( array( 'pending', 'ready' ) as $key ) {
 			if ( empty( $prov[ $key ]['count'] ) ) { continue; }
 			$totals[ $key ]['amounts']['USD'] = ( $totals[ $key ]['amounts']['USD'] ?? 0.0 ) + $prov[ $key ]['usd'];

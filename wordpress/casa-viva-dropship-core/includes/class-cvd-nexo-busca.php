@@ -35,8 +35,11 @@ final class CVD_Nexo_Busca {
 
 	public static function assets(): void {
 		if ( ! is_page( 'area-gestoras' ) || ! is_user_logged_in() || ! class_exists( 'CVD_Gestora_App' ) || ! CVD_Gestora_App::enabled_for( wp_get_current_user() ) ) { return; }
-		wp_enqueue_style( 'cvd-gestora-busca', CVD_URL . 'assets/gestora-busca.css', array( 'cvd-gestora-app' ), CVD_VERSION );
-		wp_enqueue_script( 'cvd-gestora-busca', CVD_URL . 'assets/gestora-busca.js', array( 'cvd-gestora-app' ), CVD_VERSION, true );
+		$dep = ( wp_style_is( 'cvd-gestora-app-v2', 'enqueued' ) || wp_style_is( 'cvd-gestora-app-v2', 'registered' ) ) ? 'cvd-gestora-app-v2' : 'cvd-gestora-app';
+		$css_v = CVD_VERSION . '.' . (int) @filemtime( CVD_DIR . 'assets/gestora-busca.css' );
+		$js_v  = CVD_VERSION . '.' . (int) @filemtime( CVD_DIR . 'assets/gestora-busca.js' );
+		wp_enqueue_style( 'cvd-gestora-busca', CVD_URL . 'assets/gestora-busca.css', array( $dep ), $css_v );
+		wp_enqueue_script( 'cvd-gestora-busca', CVD_URL . 'assets/gestora-busca.js', array( $dep ), $js_v, true );
 	}
 
 	/* ------------------------------------------------------------------ tablas */

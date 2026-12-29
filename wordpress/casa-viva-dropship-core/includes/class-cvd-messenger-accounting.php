@@ -118,6 +118,7 @@ final class CVD_Messenger_Accounting {
 		$reference=sanitize_text_field(wp_unslash($_POST['reference']??'')); if(!$reference){wp_die('La referencia es obligatoria.');}
 		global $wpdb; $lock='cvd-messenger-pay-'.$id; if(1!==(int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,5)',$lock))){wp_die('La liquidación está siendo procesada.');}
 		try { $wpdb->query('START TRANSACTION'); $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}cvd_messenger_settlements WHERE id=%d FOR UPDATE",$id),ARRAY_A); if(!$row||'requested'!==$row['status']){throw new RuntimeException('Esta liquidación ya fue procesada.');} $wpdb->update($wpdb->prefix.'cvd_messenger_settlements',array('status'=>'paid','reference'=>$reference,'paid_at'=>current_time('mysql',true),'paid_by'=>get_current_user_id()),array('id'=>$id)); $ledger_ids=$wpdb->get_col($wpdb->prepare("SELECT ledger_id FROM {$wpdb->prefix}cvd_messenger_settlement_items WHERE settlement_id=%d",$id)); if($ledger_ids){$ids=implode(',',array_map('absint',$ledger_ids));$wpdb->query("UPDATE {$wpdb->prefix}cvd_messenger_ledger SET status='paid' WHERE status='reserved' AND id IN ({$ids})");} $wpdb->query('COMMIT'); } catch(Throwable $e){$wpdb->query('ROLLBACK');wp_die(esc_html($e->getMessage()));} finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
+		do_action( 'cvd_messenger_settlement_paid', $id, $reference ); // aviso-pago-mensajero-2712: aviso en Pa'llá al mensajero
 		wp_safe_redirect(home_url('/contabilidad-mensajeros/?pagada=1'));exit;
 	}
 

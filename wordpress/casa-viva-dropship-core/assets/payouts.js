@@ -91,3 +91,36 @@
   form.addEventListener('submit', function () { setTimeout(function () { submit.disabled = true; submit.textContent = 'Enviando…'; }, 0); });
   render();
 }());
+
+/* 29-dic-2026 · Contabilidad: copiar tarjeta, móvil, monto o resumen de un pago en un toque, con aviso «Copiado ✓». */
+(function () {
+  'use strict';
+  function fallback(t) {
+    var a = document.createElement('textarea');
+    a.value = t; a.setAttribute('readonly', '');
+    a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.appendChild(a); a.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (x) { ok = false; }
+    a.remove();
+    return ok;
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-cvd-copy]');
+    if (!b) return;
+    e.preventDefault();
+    var t = b.getAttribute('data-cvd-copy') || '';
+    var label = b.getAttribute('data-cvd-label') || b.textContent;
+    b.setAttribute('data-cvd-label', label);
+    function done(ok) {
+      if (!ok) { window.prompt('Copia este texto:', t); }
+      b.textContent = ok ? 'Copiado ✓' : label;
+      b.classList.toggle('is-copied', ok);
+      clearTimeout(b._cvdT);
+      b._cvdT = setTimeout(function () { b.textContent = label; b.classList.remove('is-copied'); }, 1800);
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(t).then(function () { done(true); }, function () { done(fallback(t)); });
+    } else { done(fallback(t)); }
+  });
+}());

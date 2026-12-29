@@ -230,9 +230,9 @@ final class CVD_Zona_Dudosa {
 		return $entry;
 	}
 
-	private static function real_fee( string $municipality, string $zone ): int {
+	private static function real_fee( string $municipality, string $zone, ?WC_Order $order = null ): int {
 		if ( ! class_exists( 'CVD_Shipping_Rates' ) ) { return 0; }
-		$q = CVD_Shipping_Rates::quote( $municipality, $zone );
+		$q = CVD_Shipping_Rates::quote( $municipality, $zone, $order ? CVD_Shipping_Rates::order_size_counts( $order ) : null ); // nb305
 		return 'zone' === ( $q['status'] ?? '' ) ? absint( $q['fee'] ?? 0 ) : 0;
 	}
 
@@ -245,7 +245,7 @@ final class CVD_Zona_Dudosa {
 			$reports = $order->get_meta( self::REPORT_META, true );
 			foreach ( is_array( $reports ) ? $reports : array() as $r ) {
 				if ( 'abierto' !== ( $r['status'] ?? '' ) || ! empty( $r['notified'] ) ) { continue; }
-				$prev = self::previous_confirmed( $order ); $real_fee = self::real_fee( $order->get_billing_city(), (string) $r['real_zone'] ); $charged = (int) ( $r['charged_fee'] ?? 0 );
+				$prev = self::previous_confirmed( $order ); $real_fee = self::real_fee( $order->get_billing_city(), (string) $r['real_zone'], $order ); $charged = (int) ( $r['charged_fee'] ?? 0 );
 				$out[] = array( 'order' => $oid, 'report' => (int) $r['id'], 'at' => $r['at'], 'messenger' => (string) $r['messenger'], 'municipality' => $order->get_billing_city(), 'real_zone' => (string) $r['real_zone'], 'note' => (string) ( $r['note'] ?? '' ),
 					'charged_zone' => (string) $r['charged_zone'], 'charged_fee' => $charged, 'real_fee' => $real_fee, 'delta' => $real_fee ? $real_fee - $charged : null, 'previous_confirmed' => $prev, 'rule' => self::rule_text( $prev ) );
 			}

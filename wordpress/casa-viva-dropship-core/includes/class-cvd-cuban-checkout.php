@@ -60,6 +60,7 @@ final class CVD_Cuban_Checkout {
 		add_filter( 'default_checkout_billing_country', array( __CLASS__, 'default_country' ) );
 		add_filter( 'default_checkout_shipping_country', array( __CLASS__, 'default_country' ) );
 		add_filter( 'woocommerce_checkout_get_value', array( __CLASS__, 'checkout_value' ), 10, 2 );
+		add_action( 'woocommerce_checkout_create_order', array( __CLASS__, 'drop_team_last_name' ), 15, 2 );
 		add_filter( 'woocommerce_checkout_update_customer_data', array( __CLASS__, 'keep_team_profile' ) );
 		add_filter( 'woocommerce_checkout_fields', array( __CLASS__, 'checkout_fields' ) );
 		add_filter( 'woocommerce_cart_needs_shipping_address', '__return_false' );
@@ -92,6 +93,41 @@ final class CVD_Cuban_Checkout {
 			. '<strong>' . esc_html( CVD_Attribution::OTHER_GESTORA_TEXT ) . '</strong> La venta es tuya: la hiciste tú.</p>';
 	}
 
+	/** 27-dic: ¿hay sesión de alguien del equipo (gestora, influencer, mensajero, admin)? Incluye roles de equipo extra (p. ej. cvd_clerk). */
+	public static function team_logged_in(): bool {
+		if ( ! is_user_logged_in() ) { return false; }
+		$user = wp_get_current_user();
+		if ( array_intersect( (array) $user->roles, self::TEAM_ROLES ) ) { return true; }
+		foreach ( (array) $user->roles as $role ) {
+			if ( 0 === strpos( (string) $role, 'cvd_' ) ) { return true; }
+		}
+		return user_can( $user, 'cvd_manage_sales' ) || user_can( $user, 'manage_woocommerce' );
+	}
+
+	/**
+	 * 27-dic (Zayri): si el pedido lo hace alguien del equipo con sesión y el apellido oculto que llegó es el de SU cuenta,
+	 * se quita: es del perfil de la gestora, no del cliente. El nombre completo del cliente va en «Nombre y apellidos».
+	 */
+	public static function drop_team_last_name( $order, $data = null ): void {
+		if ( ! $order instanceof WC_Order || ! self::team_logged_in() ) { return; }
+		$uid  = get_current_user_id();
+		$mine = array_filter( array_map( 'trim', array(
+			(string) get_user_meta( $uid, 'last_name', true ),
+			(string) get_user_meta( $uid, 'billing_last_name', true ),
+			(string) get_user_meta( $uid, 'shipping_last_name', true ),
+		) ), 'strlen' );
+		if ( ! $mine ) { return; }
+		foreach ( array( 'billing', 'shipping' ) as $type ) {
+			$get = "get_{$type}_last_name";
+			$set = "set_{$type}_last_name";
+			$ln  = trim( (string) $order->$get() );
+			if ( '' === $ln ) { continue; }
+			foreach ( $mine as $m ) {
+				if ( 0 === strcasecmp( $ln, $m ) ) { $order->$set( '' ); break; }
+			}
+		}
+	}
+
 	public static function default_country(): string {
 		return 'CU';
 	}
@@ -102,6 +138,11 @@ final class CVD_Cuban_Checkout {
 		}
 		// 3.13.67: la forma de pago se elige cada vez (Zelle/PayPal piden consultar antes): nunca se precarga del pedido anterior.
 		if ( 'billing_cvd_payment_kind' === $input || self::ASSEMBLY_FIELD === $input ) { // 3.13.70: el armado, igual
+			return '';
+		}
+		// 27-dic (Zayri): «Apellidos» está oculto (un solo campo «Nombre y apellidos»), pero Woo lo precargaba con los
+		// apellidos de la cuenta con sesión: los pedidos de la gestora salían «Yeila Blanco Santiago». Para el equipo va vacío.
+		if ( in_array( $input, array( 'billing_last_name', 'shipping_last_name' ), true ) && self::team_logged_in() ) {
 			return '';
 		}
 		if ( 'billing_state' === $input && ! array_key_exists( strtoupper( (string) $value ), self::provinces() ) ) {
@@ -407,7 +448,7 @@ final class CVD_Cuban_Checkout {
 			'priority'    => 90,
 		);
 		$fields['billing']['billing_address_1']['label'] = 'Calle, número y edificio';
-		$fields['billing']['billing_address_1']['placeholder'] = 'Ej.: Calle 26 #123 · vacío = el mensajero la pide por teléfono';
+		$fields['billing']['billing_address_1']['placeholder'] = 'Ej.: Calle 26 #123';
 		$fields['billing']['billing_address_1']['required'] = false; // 3.14.63: vacía → ADDRESS_PENDING en el pedido (save_order_fields)
 		$fields['billing']['billing_address_1']['class'] = array( 'form-row-wide', 'cvd-delivery-field' );
 		$fields['billing']['billing_address_1']['autocomplete'] = 'address-line1';
@@ -489,10 +530,10 @@ final class CVD_Cuban_Checkout {
 			$messenger_options = CVD_Direct_Dispatch::checkout_options();
 			if ( count( $messenger_options ) > 1 ) {
 				$fields['billing'][ CVD_Direct_Dispatch::CHECKOUT_FIELD ] = array(
-					'type' => 'select', 'label' => '¿Tienes algún mensajero preferido?', 'required' => false,
+					'type' => 'select', 'label' => 'Mensajero', 'required' => false,
 					'options' => $messenger_options, 'default' => '0',
-					'description' => 'Si eliges uno, el pedido le llega directo a él y no sale al grupo.',
-					'class' => array( 'form-row-wide', 'cvd-delivery-field' ), 'priority' => 132,
+					'description' => '',
+					'class' => array( 'form-row-wide', 'cvd-delivery-field' ), 'priority' => 105,
 				);
 			}
 		}

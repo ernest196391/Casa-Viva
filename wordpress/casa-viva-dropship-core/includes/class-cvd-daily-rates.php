@@ -55,6 +55,23 @@ final class CVD_Daily_Rates {
 	public static function register(): void {
 		add_action( 'woocommerce_checkout_order_created', array( __CLASS__, 'remember_order_rate' ), 6 );
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( __CLASS__, 'remember_order_rate' ), 6 );
+		// 27-dic-2026 (Ernesto): también pedidos manuales, de ajuste de comisión y cualquier otro creado fuera del checkout.
+		add_action( 'woocommerce_new_order', array( __CLASS__, 'remember_new_order_rate' ), 20, 2 );
+		add_action( 'woocommerce_order_status_changed', array( __CLASS__, 'remember_new_order_rate' ), 20, 1 );
+	}
+
+	/**
+	 * 27-dic-2026: guarda la tasa del día en pedidos que no pasan por el checkout (venta manual, ajuste de comisión…).
+	 * Solo si aún no la tiene (remember_order_rate nunca pisa) y solo si el pedido se creó hace menos de 48 h,
+	 * para no ponerle la tasa de hoy a un pedido viejo. No toca importes.
+	 */
+	public static function remember_new_order_rate( $order_id, $order = null ): void {
+		if ( ! $order instanceof WC_Order ) { $order = wc_get_order( $order_id ); }
+		if ( ! $order instanceof WC_Order || 'shop_order' !== $order->get_type() ) { return; }
+		if ( '' !== (string) $order->get_meta( '_cvd_cup_rate', true ) ) { return; }
+		$created = $order->get_date_created();
+		if ( $created && time() - $created->getTimestamp() > 2 * DAY_IN_SECONDS ) { return; }
+		self::remember_order_rate( $order );
 	}
 
 	public static function remember_order_rate( $order ): void {

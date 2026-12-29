@@ -1246,4 +1246,196 @@ final class CVD_Programa {
 			return $id ? new WP_REST_Response( self::report() ) : new WP_Error( 'cvd_programa', 'No se pudo calcular.', array( 'status' => 500 ) );
 		}, 'permission_callback' => $auth ) );
 	}
+
+	/* ================= 3.16.1: Mi equipo y Mi piedra dentro del Área de Gestoras v2 (Design System v2) ================= */
+
+	private static function v2_when( ?array $run ): string {
+		if ( ! $run ) { return 'Se calcula cada noche. Mañana verás aquí tus números.'; }
+		$ts  = strtotime( $run['computed_at'] . ' UTC' );
+		$day = wp_date( 'Y-m-d', $ts ) === wp_date( 'Y-m-d' ) ? 'hoy' : ( wp_date( 'Y-m-d', $ts ) === wp_date( 'Y-m-d', time() - DAY_IN_SECONDS ) ? 'ayer' : wp_date( 'j/n', $ts ) );
+		return 'Calculado ' . $day . ' a las ' . wp_date( 'H:i', $ts ) . ' con las ventas entregadas y cobradas de este mes. Se actualiza cada noche.';
+	}
+
+	private static function v2_shadow(): string {
+		return 'si' === self::mode() ? '' : '<div class="cv2-note-soft" role="note">En prueba: así se calcularía; todavía no se paga.</div>';
+	}
+
+	private static function v2_stone_name( string $slug, string $empty = 'Sin piedra' ): string {
+		$s = CVD_Programa_Calc::stone( $slug );
+		return $s ? (string) $s['name'] : $empty;
+	}
+
+	public static function render_equipo_v2( WP_User $user ): string {
+		list( $run, $data, $me ) = self::me_in_latest( $user );
+		$people = $data['people'] ?? array();
+		$invite = CVD_Registration::invite_url( $user );
+		$l1     = $me['level1'] ?? array();
+		$l2     = $me['level2'] ?? array();
+		$from   = array();
+		foreach ( (array) ( $data['lines'] ?? array() ) as $l ) {
+			if ( (int) $l['user'] !== $user->ID || ! in_array( $l['kind'], array( 'red1', 'red2' ), true ) ) { continue; }
+			$src = (int) $l['source'];
+			$key = 'red1' === $l['kind'] ? $src : (int) ( $people[ $src ]['inviter'] ?? $people[ (string) $src ]['inviter'] ?? 0 );
+			$from[ $key ] = ( $from[ $key ] ?? 0 ) + (float) $l['amount'];
+		}
+		usort( $l1, static function ( $a, $b ) use ( $from ) {
+			return (float) ( $from[ $b ] ?? 0 ) <=> (float) ( $from[ $a ] ?? 0 );
+		} );
+		$rate = (float) ( $data['params']['rate_cup'] ?? 0 );
+		$p1   = CVD_Programa_Calc::pct( CVD_Programa_Calc::DEFAULTS['red1_pct'] );
+		$p2   = CVD_Programa_Calc::pct( CVD_Programa_Calc::DEFAULTS['red2_pct'] );
+		ob_start();
+		?>
+		<p class="cv2-muted cv2-prog-lead">Las gestoras que invitaste y lo que te dejan este mes.</p>
+		<?php echo self::v2_shadow(); // phpcs:ignore ?>
+		<div class="cv2-prog-kpis">
+			<div class="cv2-prog-kpi"><span>Te dejan este mes</span><strong><?php echo esc_html( self::usd( $me['red_pay'] ?? 0 ) ); ?></strong><small><?php echo $rate && ! empty( $me['red_pay'] ) ? esc_html( '≈ ' . self::cup( round( $me['red_pay'] * $rate ) ) ) : 'Ventas entregadas y cobradas'; ?></small></div>
+			<div class="cv2-prog-kpi"><span>Invitadas</span><strong><?php echo esc_html( (string) count( $l1 ) ); ?></strong><small>Te dan el <?php echo esc_html( $p1 ); ?></small></div>
+			<div class="cv2-prog-kpi"><span>Sus invitadas</span><strong><?php echo esc_html( (string) count( $l2 ) ); ?></strong><small>Te dan el <?php echo esc_html( $p2 ); ?> (desde Plata)</small></div>
+		</div>
+		<?php if ( $me && ! empty( $me['red_lost'] ) ) : ?>
+			<div class="cv2-note-soft is-warn"><?php echo esc_html( $me['red_lost_reason'] . ': este mes se quedan sin cobrar ' . self::usd( $me['red_lost'] ) . '.' ); ?><?php echo 'Sin venta propia entregada este mes' === $me['red_lost_reason'] ? ' Entrega al menos 1 venta tuya este mes y lo cobras.' : ''; ?></div>
+		<?php endif; ?>
+		<?php if ( $me && ! empty( $me['red_gross'] ) && ( $me['red_pay'] + 0.005 ) < $me['red_gross'] ) : ?>
+			<p class="cv2-muted">El fondo del mes cubre <?php echo esc_html( self::usd( $me['red_pay'] ) ); ?> de <?php echo esc_html( self::usd( $me['red_gross'] ) ); ?>: lo de la red sale del 15 % de la ganancia que deja tu equipo.</p>
+		<?php endif; ?>
+		<div class="cv2-card">
+			<h2 class="cv2-h2" style="margin-bottom:8px">Tus invitadas</h2>
+			<?php if ( ! $l1 ) : ?>
+				<p class="cv2-muted">Todavía no has invitado a nadie. Cuando una gestora se registre con tu enlace, saldrá aquí.</p>
+			<?php else : ?>
+				<div class="cv2-prog-list">
+				<?php foreach ( $l1 as $id ) :
+					$p      = $people[ $id ] ?? $people[ (string) $id ] ?? array();
+					$joined = (string) ( $p['joined'] ?? '' );
+					$left   = $joined ? max( 0, 12 - (int) floor( ( time() - strtotime( $joined ) ) / ( 30.44 * DAY_IN_SECONDS ) ) ) : 12;
+					?>
+					<div class="cv2-prog-row">
+						<span class="cv2-avatar cv2-avatar-sm" aria-hidden="true"><?php echo esc_html( mb_strtoupper( mb_substr( (string) ( $p['name'] ?? '?' ), 0, 1 ) ) ); ?></span>
+						<div class="cv2-prog-row-text"><b><?php echo esc_html( (string) ( $p['name'] ?? '' ) ); ?></b><small><?php echo esc_html( ( $joined ? 'Desde ' . wp_date( 'j/n/Y', strtotime( $joined ) ) . ' · ' : '' ) . ( $left ? 'te da el ' . $p1 . ' ' . $left . ( 1 === $left ? ' mes más' : ' meses más' ) : 'ya pasaron los 12 meses' ) ); ?></small></div>
+						<div class="cv2-prog-row-end"><span class="cv2-pill"><?php echo esc_html( self::v2_stone_name( (string) ( $p['title'] ?? '' ), 'Empezando' ) ); ?></span><b><?php echo esc_html( self::usd( $from[ $id ] ?? 0 ) ); ?></b></div>
+					</div>
+				<?php endforeach; ?>
+				</div>
+				<?php if ( $l2 ) : ?><p class="cv2-muted" style="margin-top:8px">Y <?php echo esc_html( count( $l2 ) . ( 1 === count( $l2 ) ? ' gestora invitada' : ' gestoras invitadas' ) ); ?> por ellas (2.º nivel), que te dan el <?php echo esc_html( $p2 ); ?> si eres Plata ese mes. Va incluido en lo de cada una.</p><?php endif; ?>
+			<?php endif; ?>
+			<p class="cv2-micro" style="margin-top:10px">Solo cuentan ventas entregadas y cobradas, sobre el precio de Casa Viva (sin lo que suben ellas ni la mensajería). Lo pone Casa Viva: tus invitadas cobran su comisión completa.</p>
+		</div>
+		<div class="cv2-card">
+			<h2 class="cv2-h2" style="margin-bottom:6px">Invita a otra gestora</h2>
+			<p class="cv2-muted">Ganas el <?php echo esc_html( $p1 ); ?> de lo que venda durante 12 meses. Por invitar no se cobra nada: solo cuando ella vende y entrega.</p>
+			<?php if ( $invite ) : ?>
+				<div class="cv2-link-row">
+					<input id="cv2-equipo-invite" readonly value="<?php echo esc_attr( $invite ); ?>" aria-label="Tu enlace para invitar">
+					<button type="button" class="cv2-btn cv2-btn-xs" data-copy="#cv2-equipo-invite" data-copy-label="Enlace copiado">Copiar</button>
+				</div>
+				<a class="cv2-btn cv2-btn-white cv2-btn-full" href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( 'Únete como gestora de Casa Viva: vendes sin poner dinero y ganas comisión por cada venta. Regístrate aquí: ' . $invite ) ); ?>" target="_blank" rel="noopener">Mandar por WhatsApp</a>
+			<?php else : ?><p class="cv2-muted">Tu enlace sale cuando tu cuenta tenga código.</p><?php endif; ?>
+		</div>
+		<p class="cv2-micro cv2-prog-when"><?php echo esc_html( self::v2_when( $run ) ); ?></p>
+		<?php
+		return (string) ob_get_clean();
+	}
+
+	public static function render_piedra_v2( WP_User $user ): string {
+		list( $run, $data, $me ) = self::me_in_latest( $user );
+		$stone   = (string) ( $me['stone'] ?? '' );
+		$title   = (string) ( $me['title'] ?? '' );
+		$next    = $me['next'] ?? CVD_Programa_Calc::next_stone( $stone );
+		$current = CVD_Programa_Calc::stone( $stone );
+		$have    = (float) ( $me['next']['have'] ?? 0 );
+		$goal    = (float) ( $next['points'] ?? 0 );
+		$owner   = class_exists( 'CVD_Supplier_Split' ) && CVD_Supplier_Split::owner_gestor_user() === (int) $user->ID;
+		$video   = esc_url( trim( (string) get_option( 'cvd_programa_video_url', '' ) ) );
+		$v       = self::vales( $user, $run, $data );
+		$month   = CVD_Programa_Calc::MONTHS[ (int) substr( $v['period'], 5, 2 ) ] ?? '';
+		$n       = count( array_filter( $v['counted'], static fn( $c ) => ! $c['refund'] ) );
+		ob_start();
+		?>
+		<p class="cv2-muted cv2-prog-lead">Sube de piedra con la ganancia que dejan tus ventas y las de tu equipo.</p>
+		<?php echo self::v2_shadow(); // phpcs:ignore ?>
+		<?php if ( '' !== $video ) : ?>
+		<div class="cv2-card">
+			<h2 class="cv2-h2" style="margin-bottom:8px">Así funciona (1 minuto)</h2>
+			<video src="<?php echo $video; // phpcs:ignore ?>" controls playsinline preload="metadata" style="display:block;width:100%;max-width:360px;margin:0 auto;border-radius:12px;background:#000"></video>
+		</div>
+		<?php endif; ?>
+		<div class="cv2-card cv2-prog-stone">
+			<span class="cv2-prog-gem" aria-hidden="true"><?php echo self::gem_svg(); // phpcs:ignore ?></span>
+			<div>
+				<span class="cv2-label">Tu título</span>
+				<div class="cv2-prog-stone-name"><?php echo esc_html( CVD_Programa_Calc::stone( $title )['name'] ?? 'Todavía sin piedra' ); ?></div>
+				<p class="cv2-muted"><?php echo esc_html( $current ? 'Este mes mantienes ' . $current['name'] . '.' : 'Este mes todavía no llegas a Bronce.' ); ?> El título no se pierde; el bono se cobra el mes que lo mantienes.</p>
+			</div>
+		</div>
+		<div class="cv2-prog-kpis">
+			<div class="cv2-prog-kpi"><span>Tus puntos este mes</span><strong><?php echo esc_html( self::pts2( $me['own_points'] ?? 0 ) ); ?></strong><small><?php echo esc_html( self::usd( $me['own_sales_usd'] ?? 0 ) . ' vendidos y cobrados' ); ?></small></div>
+			<div class="cv2-prog-kpi"><span>Puntos del equipo</span><strong><?php echo esc_html( self::pts( $me['team_points'] ?? 0 ) ); ?></strong><small>Tú + tus invitadas + las de ellas</small></div>
+			<?php if ( $owner ) : ?>
+			<div class="cv2-prog-kpi"><span>De ellos, de proveedor</span><strong><?php echo esc_html( self::pts2( $me['supplier_points'] ?? 0 ) ); ?></strong><small>Tu parte de las ventas de proveedor de las gestoras. Sin bono</small></div>
+			<?php endif; ?>
+		</div>
+		<?php if ( $next ) : ?>
+		<div class="cv2-card">
+			<div class="cv2-prog-row-head"><h2 class="cv2-h2">Para llegar a <?php echo esc_html( $next['name'] ); ?></h2><span class="cv2-pill"><?php echo esc_html( self::pts( $next['points'] ) . ' puntos' ); ?></span></div>
+			<div class="cv2-prog-bar" role="img" aria-label="<?php echo esc_attr( 'Llevas ' . self::pts( $have ) . ' de ' . self::pts( $goal ) ); ?>"><i style="width:<?php echo esc_attr( (string) ( $goal > 0 ? min( 100, round( 100 * $have / $goal ) ) : 0 ) ); ?>%"></i></div>
+			<p class="cv2-muted"><b>Te faltan <?php echo esc_html( self::pts( max( 0, $goal - $have ) ) ); ?> puntos.</b> <?php if ( ! empty( $me['next']['own_usd_missing'] ) ) : ?>Y vender tú <?php echo esc_html( self::usd( $me['next']['own_usd_missing'] ) ); ?> más este mes (mínimo propio de <?php echo esc_html( $next['name'] ); ?>: <?php echo esc_html( self::usd( $next['min_own_usd'] ) ); ?>).<?php endif; ?></p>
+			<p class="cv2-micro" style="margin-top:6px">Cada invitada cuenta como mucho el 60 % de lo que pide la piedra, para que no dependa de una sola persona. Tus ventas cuentan enteras.</p>
+		</div>
+		<?php endif; ?>
+		<div class="cv2-card">
+			<h2 class="cv2-h2" style="margin-bottom:6px">Tu bono de este mes</h2>
+			<?php if ( $owner ) : ?>
+				<p class="cv2-muted">Tu cuenta no cobra bono de piedra: en las ventas de proveedor ya ganas tu parte del reparto. Tu red sí se cobra como la de cualquier madrina.</p>
+			<?php elseif ( ! $current ) : ?>
+				<p class="cv2-muted">Llega a Bronce (65 puntos del equipo y 1 venta tuya entregada) y cobras 5.000 CUP ese mes.</p>
+			<?php else : $cov = (float) ( $me['coverage'] ?? 0 ); ?>
+				<div class="cv2-prog-bonus"><?php echo esc_html( self::cup( $me['bonus_pay_cup'] ?? 0 ) ); ?><?php echo $cov < 0.999 ? esc_html( ' de ' . self::cup( $current['bonus_cup'] ) ) : ''; ?></div>
+				<p class="cv2-muted"><?php echo $cov >= 0.999 ? 'El fondo del mes lo cubre entero.' : esc_html( 'El fondo cubre el ' . round( 100 * $cov ) . ' %. Los bonos salen del 15 % de la ganancia que deja el equipo; si no alcanza, todas cobran el mismo %.' ); ?></p>
+			<?php endif; ?>
+		</div>
+		<div class="cv2-card">
+			<div class="cv2-prog-row-head"><h2 class="cv2-h2">Tus vales de <?php echo esc_html( $month ); ?></h2><span class="cv2-pill"><?php echo esc_html( $n . ( 1 === $n ? ' vale' : ' vales' ) ); ?></span></div>
+			<p class="cv2-muted" style="margin-bottom:6px">Solo los vales entregados y cobrados este mes. Cada uno dice los puntos que te dio.</p>
+			<?php if ( ! $v['counted'] ) : ?>
+				<p class="cv2-muted">Todavía no tienes vales que cuenten este mes. Cuando un vale tuyo se entregue y se cobre, saldrá aquí al día siguiente.</p>
+			<?php else : ?>
+				<div class="cv2-prog-list">
+				<?php foreach ( $v['counted'] as $c ) : ?>
+					<div class="cv2-prog-row">
+						<span class="cv2-prog-num">#<?php echo esc_html( $c['number'] ); ?></span>
+						<div class="cv2-prog-row-text"><b><?php echo esc_html( $c['refund'] ? 'Devolución de un vale de otro mes' : ( $c['products'] ?: 'Vale #' . $c['number'] ) ); ?></b><small><?php echo esc_html( $c['refund'] ? 'Se resta este mes' : trim( ( $c['made'] ? 'Hecho el ' . $c['made'] : '' ) . ( $c['paid'] ? ' · cobrado el ' . $c['paid'] : '' ) ) ); ?></small></div>
+						<b class="cv2-prog-pts"><?php echo esc_html( ( $c['points'] > 0 ? '+' : '' ) . self::pts2( $c['points'] ) ); ?></b>
+					</div>
+				<?php endforeach; ?>
+					<div class="cv2-prog-row is-total"><span class="cv2-prog-num"></span><div class="cv2-prog-row-text"><b>Total de tus puntos</b></div><b class="cv2-prog-pts"><?php echo esc_html( self::pts2( $v['total'] ) ); ?></b></div>
+				</div>
+			<?php endif; ?>
+			<?php if ( $v['waiting'] ) : ?>
+				<div class="cv2-label" style="margin-top:12px">Todavía no cuentan</div>
+				<div class="cv2-prog-list">
+				<?php foreach ( $v['waiting'] as $w ) : ?>
+					<div class="cv2-prog-row">
+						<span class="cv2-prog-num">#<?php echo esc_html( $w['number'] ); ?></span>
+						<div class="cv2-prog-row-text"><b><?php echo esc_html( $w['products'] ?: 'Vale #' . $w['number'] ); ?></b><small><?php echo esc_html( ( $w['made'] ? 'Hecho el ' . $w['made'] . ' · ' : '' ) . $w['why'] ); ?></small></div>
+						<span class="cv2-prog-pts">—</span>
+					</div>
+				<?php endforeach; ?>
+				</div>
+			<?php endif; ?>
+		</div>
+		<div class="cv2-card">
+			<h2 class="cv2-h2" style="margin-bottom:6px">Cómo se ganan puntos</h2>
+			<p class="cv2-muted" style="margin-bottom:8px"><b>1 punto = 1 USD de ganancia limpia</b> que deja a Casa Viva una venta entregada y cobrada: precio de Casa Viva menos lo que costó el producto y menos tu comisión. Vende los que dan más puntos y subes antes. No cuentan las compras para ti misma ni las pruebas; las devoluciones restan.</p>
+			<div class="cv2-prog-list">
+				<div class="cv2-prog-row is-head"><span class="cv2-prog-row-text"><small>Piedra</small></span><small>Puntos del equipo al mes</small><small>Bono</small></div>
+				<?php foreach ( CVD_Programa_Calc::STONES as $s ) : ?>
+				<div class="cv2-prog-row<?php echo $s[0] === $stone ? ' is-me' : ''; ?>"><span class="cv2-prog-row-text"><b><?php echo esc_html( self::v2_stone_name( (string) $s[0] ) ); ?></b></span><span><?php echo esc_html( number_format( $s[2], 0, ',', '.' ) ); ?></span><span><?php echo esc_html( self::cup( $s[3] ) ); ?></span></div>
+				<?php endforeach; ?>
+			</div>
+		</div>
+		<p class="cv2-micro cv2-prog-when"><?php echo esc_html( self::v2_when( $run ) ); ?></p>
+		<?php
+		return (string) ob_get_clean();
+	}
 }

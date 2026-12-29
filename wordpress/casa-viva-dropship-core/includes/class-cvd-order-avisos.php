@@ -143,7 +143,8 @@ final class CVD_Order_Avisos {
 	/** El evento con los datos de hoy del pedido (teléfonos, total, forma de pago, día). */
 	public static function payload( WC_Order $order, array $event ): array {
 		$gestora_id = 'gestora' === sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ? absint( $order->get_meta( '_cvd_owner_user_id', true ) ) : 0;
-		$gestora = $gestora_id ? get_userdata( $gestora_id ) : null;
+		$gestora_skip_wa = $gestora_id > 0 && 'cancel' === (string) ( $event['type'] ?? '' ) && class_exists( 'CVD_Gestora_Push' ) && CVD_Gestora_Push::has_active_push( $gestora_id ) && ( CVD_Gestora_Push::order_push_sent( $order->get_id(), 'issue_cancelled' ) || (bool) $order->get_meta( '_cvd_gpush_issue_cancelled', true ) );
+		$gestora = ( $gestora_id && ! $gestora_skip_wa ) ? get_userdata( $gestora_id ) : null;
 		$customer_phone = (string) $order->get_meta( '_cvd_whatsapp_verified', true ) ?: ( $order->get_shipping_phone() ?: $order->get_billing_phone() );
 		$when = class_exists( 'CVD_Delivery_When' ) ? CVD_Delivery_When::for_order( $order ) : array( 'date' => '', 'label' => '' );
 		$today = wp_date( 'Y-m-d' );
@@ -169,7 +170,7 @@ final class CVD_Order_Avisos {
 			'by'        => $by ? $by->display_name : '',
 			'source'    => (string) ( $event['source'] ?? '' ),
 			'customer'  => array( 'first' => trim( (string) $order->get_billing_first_name() ), 'phone' => preg_replace( '/\D+/', '', (string) $customer_phone ) ),
-			'gestora'   => $gestora_id ? array( 'id' => $gestora_id, 'name' => $gestora ? $gestora->display_name : (string) $order->get_meta( '_cvd_owner_display_name', true ), 'phone' => class_exists( 'CVD_Sales' ) ? CVD_Sales::user_phone( $gestora_id ) : '' ) : null,
+			'gestora'   => ( $gestora_id && ! $gestora_skip_wa ) ? array( 'id' => $gestora_id, 'name' => $gestora ? $gestora->display_name : (string) $order->get_meta( '_cvd_owner_display_name', true ), 'phone' => class_exists( 'CVD_Sales' ) ? CVD_Sales::user_phone( $gestora_id ) : '' ) : null,
 			'messenger' => is_array( $event['messenger'] ?? null ) ? $event['messenger'] : null,
 			'changes'   => (array) ( $event['changes'] ?? array() ),
 			'items'     => 'cancel' === $event['type'] ? (string) ( $event['before']['items'] ?? $after['items'] ) : $after['items'],

@@ -19,7 +19,7 @@ final class CVD_Mobile_Shop {
 		if ( is_admin() ) { return; }
 		wp_enqueue_style( 'cvd-mobile-shop', CVD_URL . 'assets/mobile-shop.css', array(), CVD_VERSION );
 		if ( function_exists( 'is_product' ) && is_product() ) {
-			wp_enqueue_script( 'cvd-mobile-shop', CVD_URL . 'assets/mobile-shop.js', array( 'jquery' ), CVD_VERSION, true );
+			wp_enqueue_script( 'cvd-mobile-shop', CVD_URL . 'assets/mobile-shop.js', array( 'jquery' ), CVD_VERSION . '.251225', true );
 		}
 	}
 }

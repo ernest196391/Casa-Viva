@@ -55,7 +55,7 @@ final class CVD_Direct_Dispatch {
 		if ( 'note' === $source ) { return 'la nota del cliente'; }
 		$gestora = self::gestora_name( $order );
 		// Elegido en el checkout: «la gestora Ana al hacer el pedido» (o «la tienda…» si lo hizo alguien del equipo).
-		if ( 'checkout' === $source ) { return ( $gestora ? 'el/la gestor/a ' . $gestora : 'la tienda' ) . ' al hacer el pedido'; }
+		if ( 'checkout' === $source ) { return ( $gestora ? 'el/la gestor/a ' . $gestora : 'el cliente' ) . ' al hacer el pedido'; }
 		return $gestora ? 'el/la gestor/a ' . $gestora : 'quien vendió';
 	}
 
@@ -155,13 +155,13 @@ final class CVD_Direct_Dispatch {
 	 */
 	public static function can_choose_at_checkout( ?WP_User $user = null ): bool {
 		$user = $user ?: wp_get_current_user();
-		if ( ! $user->exists() || ! class_exists( 'CVD_Cuban_Checkout' ) ) { return false; }
+		if ( ! class_exists( 'CVD_Cuban_Checkout' ) ) { return false; }
+		// 28-dic-2026 (v3): disponible tanto para gestoras/equipo como para clientes (anónimos o con cuenta).
+		if ( ! $user->exists() ) { return true; }
 		$roles = (array) $user->roles;
-		if ( ! array_intersect( $roles, CVD_Cuban_Checkout::TEAM_ROLES ) ) { return false; }
+		if ( ! array_intersect( $roles, CVD_Cuban_Checkout::TEAM_ROLES ) ) { return true; }
 		if ( array_intersect( $roles, array( 'administrator', 'shop_manager' ) ) ) { return true; }
-		// Lo eligen quienes venden (gestora o influencer), no los mensajeros. Una solicitud de gestora ya tiene el rol,
-		// pero sigue pendiente: esa todavía no ve a los mensajeros.
-		// 4-dic-2026 (#6991): un mensajero aprobado que no es gestora ve el selector solo para elegirse A SÍ MISMO.
+		// Solicitud pendiente de gestora/mensajero todavía no ve la lista hasta aprobarse; mensajero aprobado ve modo 'self'.
 		return 'none' !== self::checkout_mode( $user );
 	}
 
@@ -189,17 +189,23 @@ final class CVD_Direct_Dispatch {
 		);
 	}
 
-	/** Opciones del selector: «No, que salga al grupo» y luego los mensajeros aprobados por nombre. */
+	/** Opciones del selector: asignación automática y luego los mensajeros aprobados deduplicados por nombre. */
 	public static function checkout_options(): array {
-		$options = array( '0' => 'No, que salga al grupo' );
+		$options = array( '0' => 'Asignación automática (más rápido)' );
 		// 4-dic-2026 (#6991): mensajero aprobado sin ser gestora: solo puede elegirse a sí mismo.
 		$user = wp_get_current_user();
 		if ( 'self' === self::checkout_mode( $user ) ) {
 			$options[ (string) $user->ID ] = 'Yo mismo (' . $user->display_name . ')';
 			return $options;
 		}
+		$seen_names = array();
 		foreach ( self::approved_messengers() as $messenger ) {
-			$options[ (string) $messenger->ID ] = $messenger->display_name;
+			$label = trim( preg_replace( '/\s+/', ' ', (string) $messenger->display_name ) );
+			if ( '' === $label ) { continue; }
+			$key = self::normalize( $label );
+			if ( isset( $seen_names[ $key ] ) ) { continue; }
+			$seen_names[ $key ] = true;
+			$options[ (string) $messenger->ID ] = $label;
 		}
 		return $options;
 	}
@@ -216,16 +222,18 @@ final class CVD_Direct_Dispatch {
 			$user = wp_get_current_user();
 			if ( ! self::can_choose_at_checkout( $user ) ) { return; }
 			// 4-dic-2026 (#6991): en modo «self» solo vale elegirse a sí mismo (aunque manipule el formulario).
-			if ( class_exists( 'CVD_Self_Assign_Rules' ) && ! CVD_Self_Assign_Rules::checkout_choice_allowed( self::checkout_mode( $user ), $messenger_id, (int) $user->ID ) ) { return; }
+			$mode = self::checkout_mode( $user );
+			if ( 'self' === $mode && class_exists( 'CVD_Self_Assign_Rules' ) && ! CVD_Self_Assign_Rules::checkout_choice_allowed( $mode, $messenger_id, (int) $user->ID ) ) { return; }
 			if ( ! $order instanceof WC_Order ) { $order = wc_get_order( $order ); }
 			if ( ! $order instanceof WC_Order || $order instanceof WC_Order_Refund || ! self::can_choose( $order ) ) { return; } // can_choose(): recogida no
 			$messenger = get_userdata( $messenger_id );
 			if ( ! $messenger instanceof WP_User || ! self::is_valid_messenger( $messenger ) ) { return; }
 			$order->update_meta_data( self::PREFERRED_META, $messenger->ID );
 			$order->update_meta_data( self::SOURCE_META, 'checkout' );
-			$order->add_order_note( $messenger->ID === (int) $user->ID && 'self' === self::checkout_mode( $user )
+			$who = $user->exists() ? $user->display_name : 'el cliente';
+			$order->add_order_note( $messenger->ID === (int) $user->ID && 'self' === $mode
 				? 'El mensajero ' . $messenger->display_name . ' se eligió a sí mismo al hacer el pedido. Se le asigna directo: no sale a Pa\'llá ni al grupo de mensajeros.'
-				: 'Mensajero elegido al hacer el pedido: ' . $messenger->display_name . ' (lo eligió ' . $user->display_name . '). Se le asigna directo: no sale al grupo de mensajeros.' );
+				: 'Mensajero elegido al hacer el pedido: ' . $messenger->display_name . ' (lo eligió ' . $who . '). Se le asigna directo: no sale al grupo de mensajeros.' );
 			$order->save();
 		} catch ( Throwable $error ) {
 			// Nunca se frena una compra por esto: sin elección, el pedido sale al grupo como siempre.

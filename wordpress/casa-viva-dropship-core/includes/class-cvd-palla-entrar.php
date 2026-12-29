@@ -52,28 +52,125 @@ final class CVD_Palla_Entrar {
 
 	private static function ip(): string { return substr( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ), 0, 45 ); }
 
-	/** POST palla/entrar/codigo {telefono, canal: whatsapp|sms} */
+	// ------------------------------------------------------------------ palla-codigo-correo-1712 (Ernesto 17-dic): código al correo
+
+	/** ¿Es un correo de verdad, al que se puede mandar algo? No los internos sintéticos (@gestoras.casaviva.company, @tienda.casaviva.company…). */
+	public static function email_real( string $email ): bool {
+		$email = trim( $email );
+		if ( '' === $email || ! is_email( $email ) ) { return false; }
+		$dom = strtolower( substr( strrchr( $email, '@' ), 1 ) );
+		if ( 'casaviva.company' === $dom || str_ends_with( $dom, '.casaviva.company' ) ) { return false; }
+		return ! in_array( $dom, array( 'example.com', 'example.org', 'localhost', 'invalid', 'noemail.local' ), true );
+	}
+
+	/** Correo real guardado del usuario, o ''. */
+	public static function email_real_de( int $uid ): string {
+		$u = $uid ? get_userdata( $uid ) : false;
+		$e = $u ? trim( (string) $u->user_email ) : '';
+		return self::email_real( $e ) ? $e : '';
+	}
+
+	/** «r***@gmail.com» */
+	public static function email_oculto( string $email ): string {
+		$at = strpos( $email, '@' );
+		return false === $at ? '' : mb_substr( $email, 0, 1 ) . '***' . substr( $email, $at );
+	}
+
+	/**
+	 * Crea un código de 4 cifras (canal «email»: ni la cola de WhatsApp ni la de SMS lo mandan), válido 30 min,
+	 * con el mismo codigo_hash que CVD_Triciclub::comprobar_codigo y el mismo límite de 3 códigos por hora.
+	 * Devuelve el código (solo para mandarlo por correo, nunca en la respuesta ni en logs) o 'limit'.
+	 */
+	private static function crear_codigo_email( string $tel, string $ip ): string {
+		global $wpdb;
+		$t = CVD_Triciclub_Db::t( 'codigos' );
+		$hace1h = gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS );
+		$por_tel = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$t} WHERE telefono=%s AND created_at>%s AND app<>'pva'", $tel, $hace1h ) );
+		$por_ip = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$t} WHERE ip=%s AND created_at>%s AND app<>'pva'", $ip, $hace1h ) );
+		if ( $por_tel >= 3 || $por_ip >= 100 ) { return 'limit'; }
+		$codigo = str_pad( (string) random_int( 0, 9999 ), 4, '0', STR_PAD_LEFT );
+		$now = CVD_Triciclub_Db::now();
+		$wpdb->insert( $t, array(
+			'telefono'    => $tel,
+			'codigo'      => '', // no hace falta guardarlo en claro: lo manda el correo, no una cola
+			'codigo_hash' => hash_hmac( 'sha256', $tel . '|' . $codigo, wp_salt( 'auth' ) . '|cvd-tc' ),
+			'canal'       => 'email',
+			'app'         => 'pv',
+			'ip'          => substr( $ip, 0, 45 ),
+			'enviado_at'  => $now,
+			'vence_at'    => gmdate( 'Y-m-d H:i:s', time() + 30 * MINUTE_IN_SECONDS ),
+			'created_at'  => $now,
+		) );
+		return $wpdb->insert_id ? $codigo : 'limit';
+	}
+
+	/** Manda el código al correo. Devuelve lo que devuelve wp_mail(). Nunca escribe el código en logs. */
+	public static function mandar_codigo_email( string $email, string $codigo ): bool {
+		$asunto = 'Tu código para entrar en Pa\'llá';
+		$cuerpo = "Hola,\n\nTu código para entrar en Pa'llá es:\n\n    " . $codigo . "\n\nVale 30 minutos. Escríbelo en la app, en la pantalla del código.\n\nSi no lo pediste tú, no hagas nada y no se lo des a nadie.\n\nCasa Viva · Pa'llá";
+		$cab = array( 'Content-Type: text/plain; charset=UTF-8', 'From: Casa Viva · Pa\'llá <' . self::remitente() . '>' );
+		return (bool) wp_mail( $email, $asunto, $cuerpo, $cab );
+	}
+
+	private static function remitente(): string {
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$host = preg_replace( '/^www\./', '', $host );
+		return 'no-reply@' . ( $host ?: 'casaviva.company' );
+	}
+
+	/** POST palla/entrar/codigo {telefono, canal: whatsapp|sms|email}. $email_cuenta: solo lo pasa «Crea tu cuenta» (ya validado). */
 	public static function codigo( WP_REST_Request $request ): WP_REST_Response {
+		return self::codigo_canal( $request, '' );
+	}
+
+	/** Desde «Crea tu cuenta»: el código al correo va al email que escribió la persona (ya pasó validar() y dueno()). */
+	public static function codigo_cuenta( WP_REST_Request $request, string $email_cuenta ): WP_REST_Response {
+		return self::codigo_canal( $request, $email_cuenta );
+	}
+
+	private static function codigo_canal( WP_REST_Request $request, string $email_cuenta ): WP_REST_Response {
 		$tel = CVD_Triciclub::telefono( (string) $request->get_param( 'telefono' ) );
 		if ( '' === $tel ) { return self::out( array( 'ok' => false, 'code' => 'phone', 'message' => 'Escribe tu móvil: 8 números, empieza por 5.' ), 400 ); }
 		// 3.14.179 (Ernesto 3-dic, app Chofer): un chofer nuevo entra igual que por WhatsApp (allí el bot le crea la cuenta);
 		// aquí la cuenta se crea solo después de comprobar el código, o sea, de probar que el móvil es suyo.
-		if ( ! self::usuario( $tel ) && ! self::es_chofer_app( $request ) ) {
+		$uid = self::usuario( $tel );
+		if ( ! $uid && ! self::es_chofer_app( $request ) ) {
 			return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta como mensajero. Date de alta en la tienda o pide acceso al administrador.' ), 404 );
 		}
-		// 3.14.178: el bot no puede escribirse a su propio número: nada de esperar un código que no va a llegar.
-		if ( CVD_Palla::es_movil_del_bot( $tel ) && ! self::sms_activo() ) {
-			return self::out( array( 'ok' => false, 'code' => 'admin', 'message' => 'Este móvil es el del bot de Casa Viva: el código no le puede llegar por WhatsApp. Pídeselo al administrador (te lo da en persona).' ), 409 );
+		// palla-codigo-correo-1712: a qué correo iría el código. En «Crea tu cuenta», el que escribió; en «Entrar con móvil», el guardado si es real.
+		$destino = '' !== $email_cuenta ? ( self::email_real( $email_cuenta ) ? $email_cuenta : '' ) : self::email_real_de( $uid );
+		$disp = '' !== $destino;
+		$pedido = sanitize_key( (string) $request->get_param( 'canal' ) );
+
+		if ( 'email' === $pedido ) {
+			if ( ! $disp ) {
+				return self::out( array( 'ok' => false, 'code' => 'sin_email', 'email_disponible' => false, 'sms' => self::sms_activo(), 'message' => 'Tu cuenta no tiene un correo real guardado. Pídele el código a la tienda o entra con Google.' ), 409 );
+			}
+			$codigo = self::crear_codigo_email( $tel, self::ip() );
+			if ( 'limit' === $codigo ) { return self::out( array( 'ok' => false, 'code' => 'limit', 'email_disponible' => true, 'message' => 'Ya pediste 3 códigos. Espera una hora o pídeselo en la tienda.' ), 429 ); }
+			if ( ! self::mandar_codigo_email( $destino, $codigo ) ) {
+				return self::out( array( 'ok' => false, 'code' => 'correo', 'email_disponible' => true, 'message' => 'No se pudo mandar el correo ahora. Pídele el código a la tienda.' ), 502 );
+			}
+			return self::out( array( 'ok' => true, 'canal' => 'email', 'sms' => self::sms_activo(), 'email_disponible' => true, 'email' => self::email_oculto( $destino ) ) );
 		}
-		$canal = 'sms' === sanitize_key( (string) $request->get_param( 'canal' ) ) ? 'sms' : 'whatsapp';
+
+		// 3.14.178: el bot no puede escribirse a su propio número: nada de esperar un código que no va a llegar.
+		// palla-codigo-correo-1712: ahora puede pedirlo al correo (arriba) o en la tienda.
+		if ( CVD_Palla::es_movil_del_bot( $tel ) && ! self::sms_activo() ) {
+			$msg = $disp
+				? 'Este móvil es el del bot de Casa Viva: el código no te puede llegar por WhatsApp. Toca «Mándamelo al correo» o pídeselo en la tienda.'
+				: 'Este móvil es el del bot de Casa Viva: el código no te puede llegar por WhatsApp. Pídeselo en la tienda: te lo dan en persona.';
+			return self::out( array( 'ok' => false, 'code' => 'admin', 'email_disponible' => $disp, 'sms' => false, 'message' => $msg ), 409 );
+		}
+		$canal = 'sms' === $pedido ? 'sms' : 'whatsapp';
 		if ( 'sms' === $canal && ! self::sms_activo() ) {
-			return self::out( array( 'ok' => false, 'code' => 'sin_sms', 'message' => 'Ahora mismo no mandamos SMS. Pídele el código al administrador.' ), 409 );
+			return self::out( array( 'ok' => false, 'code' => 'sin_sms', 'email_disponible' => $disp, 'message' => $disp ? 'Ahora mismo no mandamos SMS. Toca «Mándamelo al correo» o pídeselo en la tienda.' : 'Ahora mismo no mandamos SMS. Pídele el código en la tienda.' ), 409 );
 		}
 		if ( CVD_Palla::es_movil_del_bot( $tel ) ) { $canal = 'sms'; }
 		$err = CVD_Triciclub::pedir_codigo( $tel, self::ip(), 4, $canal, 'pv' );
-		if ( 'limit' === $err ) { return self::out( array( 'ok' => false, 'code' => 'limit', 'message' => 'Ya pediste 3 códigos. Espera una hora o llama a Casa Viva.' ), 429 ); }
+		if ( 'limit' === $err ) { return self::out( array( 'ok' => false, 'code' => 'limit', 'email_disponible' => $disp, 'message' => 'Ya pediste 3 códigos. Espera una hora o llama a Casa Viva.' ), 429 ); }
 		if ( '' !== $err ) { return self::out( array( 'ok' => false, 'code' => $err, 'message' => 'Revisa el número.' ), 400 ); }
-		return self::out( array( 'ok' => true, 'canal' => $canal, 'sms' => self::sms_activo() ) );
+		return self::out( array( 'ok' => true, 'canal' => $canal, 'sms' => self::sms_activo(), 'email_disponible' => $disp ) );
 	}
 
 	/** POST palla/entrar {telefono, codigo} → {token, enlace} */

@@ -27,6 +27,20 @@ final class CVD_Payouts {
 	public static function register(): void {
 		add_shortcode( 'casa_viva_accounting', array( __CLASS__, 'render_admin' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_action( 'template_redirect', array( __CLASS__, 'no_cache_accounting' ), 0 ); // 29-dic-2026: /contabilidad/ no se guarda en la caché de LiteSpeed.
+	}
+
+	/**
+	 * 29-dic-2026 (Lennys: «no me deja entrar a ver los detalles para pagarle a los gestores»):
+	 * LiteSpeed guardaba /contabilidad/ como página pública con el aviso «Acceso exclusivo de administración»
+	 * y se lo servía también a Lennys con la sesión abierta (caché «hit»), así que no veía los pagos ni el botón
+	 * «Pagar». Esta página es privada: nunca se guarda en caché.
+	 */
+	public static function no_cache_accounting(): void {
+		if ( ! is_page( 'contabilidad' ) ) { return; }
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) { define( 'DONOTCACHEPAGE', true ); }
+		do_action( 'litespeed_control_set_nocache', 'Casa Viva: contabilidad (privada)' );
+		nocache_headers();
 	}
 
 	public static function assets(): void {
@@ -250,7 +264,9 @@ final class CVD_Payouts {
 		$profile = self::profile( $user );
 		$payouts = self::payouts_for_owner( $user->ID );
 		$usd = round( array_sum( array_column( $lines, 'usd' ) ), 2 );
+		// 27-dic-2026 (Ernesto): el saldo en CUP es la suma de cada pedido con la tasa de pago de SU día de venta, no USD × tasa de hoy.
 		$cup = round( array_sum( array_column( $lines, 'cup' ) ), 2 );
+		$avg_rate = ( $usd > 0 && $cup > 0 ) ? (int) round( $cup / $usd ) : 0; // tasa media ponderada
 		$missing = (bool) array_filter( $lines, static fn( array $l ): bool => $l['rate'] <= 0 );
 		$debt_cup = 0.0; $debt_usd = 0.0;
 		foreach ( $debts as $d ) { if ( 'USD' === $d['currency'] ) { $debt_usd += $d['amount']; } else { $debt_cup += $d['amount']; } }
@@ -269,7 +285,7 @@ final class CVD_Payouts {
 			<div class="cvp-card cvp-balance">
 				<small>Disponible para cobrar</small>
 				<strong><?php echo esc_html( CVD_Payout_Math::usd( $usd ) ); ?></strong>
-				<?php if ( $usd > 0 ) : ?><span>≈ <?php echo esc_html( CVD_Payout_Math::cup( $cup ) ); ?><?php echo $missing ? ' (un pedido sin tasa)' : ''; ?> · al tipo elToque del día de cada venta</span><?php else : ?><span>Aún no tienes comisiones listas. Salen aquí cuando el pedido se entrega.</span><?php endif; ?>
+				<?php if ( $usd > 0 ) : ?><span>≈ <?php echo esc_html( CVD_Payout_Math::cup( $cup ) ); ?><?php echo $avg_rate > 0 ? ' · tasa media ' . esc_html( number_format( $avg_rate, 0, ',', '.' ) ) . ' CUP/USD (la de cada venta)' : ''; ?></span><?php else : ?><span>Aún no tienes comisiones listas. Salen aquí cuando el pedido se entrega.</span><?php endif; ?>
 				<?php if ( $debts ) : ?><p class="cvp-debt">Debes a la tienda <b><?php echo esc_html( self::debts_text( $debt_cup, $debt_usd ) ); ?></b>. Se descuenta al cobrar; el resto sigue sumando.</p><?php endif; ?>
 			</div>
 			<?php if ( $lines ) : ?>
@@ -830,12 +846,70 @@ final class CVD_Payouts {
 	private static function open_debits_admin(): array { global $wpdb; return $wpdb->get_results( "SELECT id,owner_user_id,order_id,amount,currency,status,metadata FROM {$wpdb->prefix}cvd_owner_financial_ledger WHERE entry_type='commission_deduction' AND status IN ('open','reserved') ORDER BY id DESC LIMIT 200", ARRAY_A ); }
 	private static function format_totals( array $totals ): string { if ( ! $totals ) { return '0'; } $parts = array(); foreach ( $totals as $currency => $amount ) { $parts[] = esc_html( CVD_Payout_Math::money( (float) $amount, (string) $currency ) ); } return implode( '<br>', $parts ); }
 
+	/**
+	 * 29-dic-2026: detalles para pagar, dentro de la misma tarjeta de Contabilidad (solo administración).
+	 * Antes había un botón «Pagar» que abría ?cvd_pago=ID sin firma; ahora los datos para transferir (titular,
+	 * método, tarjeta, móvil, monto en CUP y USD) y los botones de copiar están aquí mismo, y la ficha
+	 * «Pagar a…» se abre con la sesión o con el enlace firmado de quien mira.
+	 */
+	private static function admin_pay_details( array $payout, array $view ): string {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) { return ''; }
+		$id = (int) $payout['id'];
+		$url = CVD_Payout_Pay_Page::url( $id );
+		$phone8 = class_exists( 'CVD_Payout_Math' ) ? CVD_Payout_Math::phone8( (string) get_user_meta( get_current_user_id(), '_cvd_whatsapp', true ) ) : '';
+		if ( '' !== $phone8 ) {
+			$allowed = array_merge( CVD_Payout_Avisos::phones( 'cvd_payout_admin_phones', array() ), CVD_Payout_Avisos::phones( 'cvd_payout_cash_phones', array() ) );
+			if ( in_array( '53' . $phone8, $allowed, true ) ) { $url = CVD_Payout_Pay_Page::signed_url( $id, $phone8 ); }
+		}
+		$method = self::METHOD_LABELS[ $view['kind'] ] ?? 'Pago';
+		$phone = $view['phone'] ?: CVD_Payout_Math::phone8( $view['whatsapp'] );
+		$rows = array();
+		$rows[] = array( 'Titular', $view['name'], '', '' );
+		$rows[] = array( 'Método', $method, '', '' );
+		if ( 'transfer' === $view['kind'] ) {
+			$card = $view['card'] ? CVD_Payout_Math::card_pretty( $view['card'] ) : ( $view['account'] ?: '(no la puso)' );
+			$rows[] = array( 'Tarjeta', $card, $view['card'] ?: $view['account'], 'Copiar tarjeta' );
+		} elseif ( 'other' === $view['kind'] ) {
+			$rows[] = array( 'Dónde cobra', $view['account'] ?: '(no lo puso)', $view['account'], 'Copiar' );
+		}
+		if ( $phone ) { $rows[] = array( 'Móvil', $phone, $phone, 'Copiar móvil' ); }
+		$plain = static fn( float $n ): string => rtrim( rtrim( number_format( $n, 2, '.', '' ), '0' ), '.' );
+		$summary = array( 'Pago #' . $id . ' · ' . $view['name'], 'Método: ' . $method );
+		if ( 'transfer' === $view['kind'] && ( $view['card'] || $view['account'] ) ) { $summary[] = 'Tarjeta: ' . ( $view['card'] ?: $view['account'] ); }
+		if ( $phone ) { $summary[] = 'Móvil: ' . $phone; }
+		if ( 'mixed' === $view['kind'] ) {
+			$rows[] = array( 'Monto en USD', CVD_Payout_Math::usd( $view['pay'] ), $plain( (float) $view['pay'] ), 'Copiar USD' );
+			$rows[] = array( 'Monto en CUP', CVD_Payout_Math::cup( $view['pay_cup'] ), $plain( (float) $view['pay_cup'] ), 'Copiar CUP' );
+			$summary[] = 'Monto: ' . $view['pay_text'];
+		} else {
+			$pay_plain = $plain( (float) $view['pay'] );
+			$rows[] = array( 'Monto a pagar', $view['pay_text'], $pay_plain, 'Copiar monto' );
+			$other = '';
+			if ( 'USD' !== $view['currency'] ) { $other = CVD_Payout_Math::usd( (float) $view['usd'] ) . ' de comisión'; }
+			elseif ( $view['cup'] > 0 && ! $view['missing_rate'] ) { $other = '≈ ' . CVD_Payout_Math::cup( (float) $view['cup'] ); }
+			if ( '' !== $other ) { $rows[] = array( 'USD' !== $view['currency'] ? 'Equivale a' : 'En CUP', $other, '', '' ); }
+			$summary[] = 'Monto: ' . $view['pay_text'] . ( '' !== $other ? ' (' . $other . ')' : '' );
+		}
+		$h = '<details class="cvd-pay-details"' . ( 'transfer' === $view['kind'] && 'approved' === $view['status'] ? ' open' : '' ) . '><summary>Ver detalles / Pagar</summary><div class="cvd-pay-card">';
+		foreach ( $rows as $row ) {
+			$h .= '<div class="cvd-pay-row"><div><small>' . esc_html( $row[0] ) . '</small><b>' . esc_html( (string) $row[1] ) . '</b></div>';
+			if ( '' !== (string) $row[2] ) { $h .= '<button type="button" class="cvd-pay-copy" data-cvd-copy="' . esc_attr( (string) $row[2] ) . '">' . esc_html( $row[3] ) . '</button>'; }
+			$h .= '</div>';
+		}
+		$n = count( $view['lines'] );
+		$h .= '<p class="cvd-pay-meta">' . esc_html( $n . ( 1 === $n ? ' pedido' : ' pedidos' ) . ( $view['deduction'] > 0 ? ' · ya restada la deuda de ' . CVD_Payout_Math::money( $view['deduction'], $view['deduction_currency'] ) : '' ) ) . '</p>';
+		$h .= '<div class="cvd-pay-actions"><button type="button" class="cvd-pay-copy is-main" data-cvd-copy="' . esc_attr( implode( "\n", $summary ) ) . '">Copiar resumen</button>';
+		$h .= '<a class="cvd-pay-open" href="' . esc_url( $url ) . '">Abrir ficha de pago</a></div>';
+		$h .= '</div></details>';
+		return $h;
+	}
+
 	private static function render_history( array $payouts, bool $admin ): string {
 		if ( ! $payouts ) { return '<div class="cvd-payout-history"><h3>Historial</h3><p>Todavía no hay liquidaciones.</p></div>'; }
 		$labels = array( 'requested' => 'Solicitada', 'approved' => 'Aprobada', 'paid' => 'Pagada', 'rejected' => 'Rechazada' ); $html = '<div class="cvd-payout-history"><h3>Historial de liquidaciones</h3>';
 		foreach ( $payouts as $payout ) { $view = self::view( $payout ); $html .= '<article><div><span class="cvd-badge">' . esc_html( $labels[ $payout['status']] ?? $payout['status'] ) . ( $view['cash'] && 'paid' === $payout['status'] ? ( $view['received_at'] ? ' · recibido' : ' · por recoger' ) : '' ) . '</span><strong>Liquidación #' . esc_html( $payout['id'] ) . '</strong><small>' . esc_html( $view['name'] ) . ' · ' . esc_html( get_date_from_gmt( $payout['created_at'], 'd/m/Y H:i' ) ) . '</small></div><div><b>' . esc_html( $view['pay_text'] ) . '</b>';
 			if ( $admin ) { $html .= '<small>' . esc_html( ( self::METHOD_LABELS[ $view['kind'] ] ?? ucfirst( $payout['method'] ) ) . ( $view['card'] ? ' · ' . CVD_Payout_Math::card_pretty( $view['card'] ) : ( 'other' === $view['kind'] ? ' · ' . $view['account'] : '' ) ) ) . '</small>';
-				if ( in_array( $payout['status'], array( 'requested', 'approved' ), true ) ) { $html .= '<a class="cvp-btn cvp-btn-sm" href="' . esc_url( CVD_Payout_Pay_Page::url( (int) $payout['id'] ) ) . '">Pagar</a><form method="post" enctype="multipart/form-data"><input type="hidden" name="cvd_payout_id" value="' . esc_attr( $payout['id'] ) . '">'; ob_start(); wp_nonce_field( 'cvd_admin_payout_' . $payout['id'], 'cvd_payout_admin_nonce' ); $html .= ob_get_clean(); if ( 'requested' === $payout['status'] ) { $html .= '<button name="cvd_admin_payout_action" value="approve">Aprobar</button>'; } elseif ( $view['cash'] ) { $html .= '<button name="cvd_admin_payout_action" value="pay">Listo para recoger</button>'; } else { $html .= '<input name="cvd_payment_reference" placeholder="Referencia bancaria" required><input accept="image/*" name="cvd_payment_proof" type="file"><button name="cvd_admin_payout_action" value="pay">Marcar pagada</button>'; } $html .= '<button class="is-danger" name="cvd_admin_payout_action" value="reject" formnovalidate>Rechazar</button></form>'; }
+				if ( in_array( $payout['status'], array( 'requested', 'approved' ), true ) ) { $html .= self::admin_pay_details( $payout, $view ) . '<form method="post" enctype="multipart/form-data"><input type="hidden" name="cvd_payout_id" value="' . esc_attr( $payout['id'] ) . '">'; ob_start(); wp_nonce_field( 'cvd_admin_payout_' . $payout['id'], 'cvd_payout_admin_nonce' ); $html .= ob_get_clean(); if ( 'requested' === $payout['status'] ) { $html .= '<button name="cvd_admin_payout_action" value="approve">Aprobar</button>'; } elseif ( $view['cash'] ) { $html .= '<button name="cvd_admin_payout_action" value="pay">Listo para recoger</button>'; } else { $html .= '<input name="cvd_payment_reference" placeholder="Referencia bancaria" required><input accept="image/*" name="cvd_payment_proof" type="file"><button name="cvd_admin_payout_action" value="pay">Marcar pagada</button>'; } $html .= '<button class="is-danger" name="cvd_admin_payout_action" value="reject" formnovalidate>Rechazar</button></form>'; }
 				elseif ( $view['proof'] ) { $html .= '<a href="' . esc_url( CVD_Payout_Pay_Page::proof_url( (int) $payout['id'] ) ) . '" target="_blank" rel="noopener">Ver captura</a>'; } }
 			elseif ( $payout['reference'] ) { $html .= '<small>Referencia: ' . esc_html( $payout['reference'] ) . '</small>'; } $html .= '</div></article>'; }
 		return $html . '</div>';

@@ -94,7 +94,7 @@ final class CVD_Site_Privacy {
 		elseif ( mb_strlen( $text ) < 40 && false === mb_stripos( $text, $p->get_name() ) ) { $text = $p->get_name() . '. ' . $text; }
 		if ( mb_strlen( $text ) <= 100 ) {
 			$market = class_exists( 'CVD_Market_Bridge' ) && CVD_Market_Bridge::is_market_sku( (string) $p->get_sku() );
-			$text = preg_replace( '/[\s.…]+$/u', '', $text ) . '. ' . ( $market ? 'Encargo 24 h en Casa Viva: lo pedimos para ti, te confirmamos en menos de 1 hora y lo tienes en 24 h. Entrega en La Habana.' : 'En Casa Viva, La Habana: entrega a domicilio o recogida en Nuevo Vedado.' );
+			$text = preg_replace( '/[\s.…]+$/u', '', $text ) . '. ' . ( $market ? 'Encargo 24 h en Casa Viva: lo pedimos para ti, te confirmamos en el horario del proveedor y lo tienes en 24 h. Entrega en La Habana.' : 'En Casa Viva, La Habana: entrega a domicilio o recogida en Nuevo Vedado.' );
 		}
 		return $text;
 	}

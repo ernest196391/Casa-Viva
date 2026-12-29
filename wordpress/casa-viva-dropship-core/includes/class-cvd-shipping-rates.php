@@ -31,8 +31,42 @@ final class CVD_Shipping_Rates {
 
 	public static function rest_quote( WP_REST_Request $request ): WP_REST_Response {
 		$municipality = sanitize_text_field( (string) $request->get_param( 'municipality' ) ); $zone = sanitize_text_field( (string) $request->get_param( 'zone' ) );
-		$quote = self::quote( $municipality, $zone );
-		$response = rest_ensure_response( array( 'origin' => 'Casa Viva', 'destination' => implode( ', ', array_filter( array( $zone, $municipality ) ) ), 'feeCup' => absint( $quote['fee'] ?? 0 ), 'status' => sanitize_key( (string) ( $quote['status'] ?? 'pending' ) ), 'label' => sanitize_text_field( (string) ( $quote['label'] ?? '' ) ), 'referenceCup' => absint( $quote['reference'] ?? 0 ), 'official' => 'zone' === ( $quote['status'] ?? '' ) ) );
+		$counts = null;
+		$has_explicit = null !== $request->get_param( 'estandar' ) || null !== $request->get_param( 'grande' ) || null !== $request->get_param( 'muy_grande' );
+		if ( $has_explicit ) {
+			$counts = array(
+				'estandar'   => min( 99, absint( $request->get_param( 'estandar' ) ) ),
+				'grande'     => min( 99, absint( $request->get_param( 'grande' ) ) ),
+				'muy_grande' => min( 99, absint( $request->get_param( 'muy_grande' ) ) ),
+			);
+		} elseif ( null !== $request->get_param( 'qty' ) || null !== $request->get_param( 'size' ) ) {
+			$qty = max( 1, min( 99, absint( $request->get_param( 'qty' ) ?: 1 ) ) );
+			$sz = sanitize_key( (string) ( $request->get_param( 'size' ) ?: 'estandar' ) );
+			if ( ! in_array( $sz, array( 'estandar', 'grande', 'muy_grande' ), true ) ) { $sz = 'estandar'; }
+			$counts = array( 'estandar' => 0, 'grande' => 0, 'muy_grande' => 0 );
+			$counts[ $sz ] = $qty;
+		}
+		$quote = self::quote( $municipality, $zone, $counts );
+		$fee = absint( $quote['fee'] ?? 0 );
+		$cut = ( $fee > 0 && class_exists( 'CVD_Delivery' ) ) ? CVD_Delivery::palla_cut( (float) $fee ) : 0;
+		$response = rest_ensure_response( array(
+			'origin'            => 'Casa Viva',
+			'destination'       => implode( ', ', array_filter( array( $quote['label'] ?? $zone, $municipality ) ) ),
+			'feeCup'            => $fee,
+			'baseFeeCup'        => absint( $quote['base_fee'] ?? $fee ),
+			'sizeSurchargeCup'  => absint( $quote['size_surcharge'] ?? 0 ),
+			'extraSurchargeCup' => absint( $quote['extra_surcharge'] ?? 0 ),
+			'surchargeCup'      => absint( $quote['surcharge'] ?? 0 ),
+			'breakdown'         => sanitize_text_field( (string) ( $quote['breakdown'] ?? '' ) ),
+			'counts'            => $quote['counts'] ?? array( 'estandar' => 1, 'grande' => 0, 'muy_grande' => 0 ),
+			'pallaCutCup'       => $cut,
+			'courierCup'        => max( 0, $fee - $cut ),
+			'ratesConfig'       => self::rates_config(),
+			'status'            => sanitize_key( (string) ( $quote['status'] ?? 'pending' ) ),
+			'label'             => sanitize_text_field( (string) ( $quote['label'] ?? '' ) ),
+			'referenceCup'      => absint( $quote['reference'] ?? 0 ),
+			'official'          => 'zone' === ( $quote['status'] ?? '' ),
+		) );
 		$response->header( 'Cache-Control', 'public, max-age=300' ); return $response;
 	}
 
@@ -40,20 +74,37 @@ final class CVD_Shipping_Rates {
 		if ( ! is_page( array( 'cotizar-mensajeria', 'tarifas-mensajeria' ) ) ) { return; }
 		wp_enqueue_style( 'cvd-shipping-quote', CVD_URL . 'assets/shipping-quote.css', array(), CVD_VERSION );
 		wp_enqueue_script( 'cvd-shipping-quote', CVD_URL . 'assets/shipping-quote.js', array(), CVD_VERSION, true );
-		wp_localize_script( 'cvd-shipping-quote', 'cvdShippingQuote', array( 'endpoint' => rest_url( 'casa-viva/v1/shipping/quote' ), 'localities' => self::localities() ) );
+		wp_localize_script( 'cvd-shipping-quote', 'cvdShippingQuote', array( 'endpoint' => rest_url( 'casa-viva/v1/shipping/quote' ), 'localities' => self::localities(), 'ratesConfig' => self::rates_config() ) );
 	}
 
 	public static function render_quote(): string {
+		$cfg = self::rates_config();
 		ob_start(); ?>
 		<main class="cvd-quote-app" data-cvd-quote>
 			<section class="cvd-quote-card" aria-label="Consultar tarifa">
 				<label>Municipio<select data-quote-municipality><option value="">Selecciona municipio</option><?php foreach ( array_keys( self::localities() ) as $municipality ) : ?><option value="<?php echo esc_attr( $municipality ); ?>"><?php echo esc_html( $municipality ); ?></option><?php endforeach; ?></select></label>
 				<label>Zona o reparto<select data-quote-zone disabled><option value="">Selecciona primero el municipio</option></select></label>
+				<div class="cvd-quote-items" aria-label="Productos del pedido">
+					<div class="cvd-quote-items-head"><span>Productos del pedido</span><small>Un set cuenta como 1</small></div>
+					<div class="cvd-size-row" data-size-row="estandar">
+						<div class="cvd-size-info"><strong>Estándar</strong><small>Toallas, sábanas, sandwichera · 1ro sin recargo, +<?php echo absint( $cfg['extraStd'] ); ?> CUP c/u extra</small></div>
+						<div class="cvd-stepper"><button type="button" data-step="-1" data-size="estandar" aria-label="Quitar estándar">−</button><span data-count="estandar">1</span><button type="button" data-step="1" data-size="estandar" aria-label="Sumar estándar">+</button></div>
+					</div>
+					<div class="cvd-size-row" data-size-row="grande">
+						<div class="cvd-size-info"><strong>Grande</strong><small>Microondas, soporte TV, silla, zapatera, espejo · +<?php echo absint( $cfg['grande'] ); ?> CUP</small></div>
+						<div class="cvd-stepper"><button type="button" data-step="-1" data-size="grande" aria-label="Quitar grande">−</button><span data-count="grande">0</span><button type="button" data-step="1" data-size="grande" aria-label="Sumar grande">+</button></div>
+					</div>
+					<div class="cvd-size-row" data-size-row="muy_grande">
+						<div class="cvd-size-info"><strong>Muy grande</strong><small>Colchón, TV ≥55&quot;, sofá, mueble grande · +<?php echo absint( $cfg['muyGrande'] ); ?> CUP</small></div>
+						<div class="cvd-stepper"><button type="button" data-step="-1" data-size="muy_grande" aria-label="Quitar muy grande">−</button><span data-count="muy_grande">0</span><button type="button" data-step="1" data-size="muy_grande" aria-label="Sumar muy grande">+</button></div>
+					</div>
+				</div>
 				<button class="cvd-primary" data-quote-submit type="button">Ver tarifa</button>
 				<p class="cvd-quote-status" role="status" aria-live="polite"></p>
 			</section>
 			<section class="cvd-quote-card cvd-quote-result" data-quote-result hidden>
 				<p class="cvd-quote-kind" data-quote-kind></p><strong data-quote-price></strong><p data-quote-route></p>
+				<p class="cvd-quote-breakdown" data-quote-breakdown hidden></p>
 				<div class="cvd-quote-actions"><button type="button" data-quote-copy>Copiar</button><button type="button" data-quote-share>Compartir</button></div>
 			</section>
 		</main>
@@ -330,13 +381,125 @@ final class CVD_Shipping_Rates {
 		if ( 'no' === get_option( 'cvd_provisional_fee_on', 'yes' ) ) { return 0; }
 		if ( 'pickup' === $order->get_meta( '_cvd_fulfillment_type', true ) || absint( $order->get_meta( '_cvd_joined_with', true ) ) ) { return 0; }
 		if ( absint( $order->get_meta( '_cvd_shipping_fee_cup', true ) ) ) { return 0; }
-		$quote = self::quote( $order->get_billing_city(), (string) $order->get_meta( '_cvd_locality', true ) );
+		$quote = self::quote( $order->get_billing_city(), (string) $order->get_meta( '_cvd_locality', true ), self::order_size_counts( $order ) );
 		if ( 'zone' === ( $quote['status'] ?? '' ) && absint( $quote['fee'] ?? 0 ) ) { return 0; }
 		$general = absint( $quote['reference'] ?? 0 );
 		return $general ?: absint( get_option( 'cvd_provisional_fee_cup', 2500 ) );
 	}
 
-	public static function quote( string $municipality, string $zone ): array {
+	public static function rates_config(): array {
+		return array(
+			'extraStd'     => absint( get_option( 'cvd_shipping_extra_std_cup', 150 ) ),
+			'grande'       => absint( get_option( 'cvd_shipping_size_grande_cup', 200 ) ),
+			'muyGrande'    => absint( get_option( 'cvd_shipping_size_muy_grande_cup', 300 ) ),
+			'pallaPercent' => min( 100, max( 0, (float) get_option( 'cvd_palla_cut_percent', 10 ) ) ),
+			'pallaCap'     => absint( get_option( 'cvd_palla_cut_cap_cup', 500 ) ),
+		);
+	}
+
+	public static function product_size( int $product_id ): string {
+		if ( $product_id <= 0 ) { return 'estandar'; }
+		$sz = sanitize_key( (string) get_post_meta( $product_id, '_cvd_shipping_size', true ) );
+		if ( ! in_array( $sz, array( 'estandar', 'grande', 'muy_grande' ), true ) && function_exists( 'wc_get_product' ) ) {
+			$p = wc_get_product( $product_id );
+			if ( $p && $p->get_parent_id() ) {
+				$sz = sanitize_key( (string) get_post_meta( $p->get_parent_id(), '_cvd_shipping_size', true ) );
+			}
+		}
+		return in_array( $sz, array( 'estandar', 'grande', 'muy_grande' ), true ) ? $sz : 'estandar';
+	}
+
+	public static function cart_size_counts(): array {
+		$counts = array( 'estandar' => 0, 'grande' => 0, 'muy_grande' => 0 );
+		if ( ! function_exists( 'WC' ) || ! WC()->cart ) { return array( 'estandar' => 1, 'grande' => 0, 'muy_grande' => 0 ); }
+		foreach ( WC()->cart->get_cart() as $item ) {
+			$qty = max( 1, absint( $item['quantity'] ?? 1 ) );
+			$pid = absint( ! empty( $item['variation_id'] ) ? $item['variation_id'] : ( $item['product_id'] ?? 0 ) );
+			$counts[ self::product_size( $pid ) ] += $qty;
+		}
+		return ( $counts['estandar'] + $counts['grande'] + $counts['muy_grande'] ) > 0 ? $counts : array( 'estandar' => 1, 'grande' => 0, 'muy_grande' => 0 );
+	}
+
+	/**
+	 * nb305 (27-dic-2026): guarda en el pedido la tarifa dinámica (zona + recargos por artículos) con su desglose
+	 * y anota la parte de Pa'llá (10 %, tope 500 CUP). Solo toca el pedido que se le pasa; no recalcula pedidos antiguos.
+	 */
+	public static function store_quote( WC_Order $order, array $quote ): void {
+		$fee = absint( $quote['fee'] ?? 0 );
+		$order->update_meta_data( '_cvd_shipping_fee_cup', $fee );
+		$order->update_meta_data( '_cvd_shipping_base_fee_cup', absint( $quote['base_fee'] ?? $fee ) );
+		$order->update_meta_data( '_cvd_shipping_surcharge_cup', absint( $quote['surcharge'] ?? 0 ) );
+		$order->update_meta_data( '_cvd_shipping_breakdown', sanitize_text_field( (string) ( $quote['breakdown'] ?? '' ) ) );
+		if ( isset( $quote['counts'] ) ) { $order->update_meta_data( '_cvd_shipping_counts', wp_json_encode( $quote['counts'] ) ); }
+		$order->update_meta_data( '_cvd_shipping_rate_status', sanitize_key( (string) ( $quote['status'] ?? 'pending' ) ) );
+		$order->update_meta_data( '_cvd_shipping_rate_label', sanitize_text_field( (string) ( $quote['label'] ?? '' ) ) );
+		$order->update_meta_data( '_cvd_shipping_rate_version', self::VERSION );
+		if ( $fee > 0 && class_exists( 'CVD_Delivery' ) ) { CVD_Delivery::apply_palla_cut( $order, (float) $fee ); }
+	}
+
+	/** Tarifa dinámica de un pedido ya armado: zona del pedido + tamaños/cantidades de sus artículos. */
+	public static function quote_for_order( WC_Order $order, ?string $municipality = null, ?string $zone = null ): array {
+		$municipality = null !== $municipality ? $municipality : (string) $order->get_billing_city();
+		$zone = null !== $zone ? $zone : (string) $order->get_meta( '_cvd_locality', true );
+		return self::quote( $municipality, $zone, self::order_size_counts( $order ) );
+	}
+
+	public static function order_size_counts( WC_Order $order ): array {
+		$counts = array( 'estandar' => 0, 'grande' => 0, 'muy_grande' => 0 );
+		foreach ( $order->get_items( 'line_item' ) as $item ) {
+			if ( ! $item instanceof WC_Order_Item_Product ) { continue; }
+			$qty = max( 1, absint( $item->get_quantity() ) );
+			$pid = absint( $item->get_variation_id() ?: $item->get_product_id() );
+			$counts[ self::product_size( $pid ) ] += $qty;
+		}
+		return ( $counts['estandar'] + $counts['grande'] + $counts['muy_grande'] ) > 0 ? $counts : array( 'estandar' => 1, 'grande' => 0, 'muy_grande' => 0 );
+	}
+
+	public static function calculate_surcharges( int $base_fee, array $counts ): array {
+		$cfg = self::rates_config();
+		$n_std = absint( $counts['estandar'] ?? 0 );
+		$n_g   = absint( $counts['grande'] ?? 0 );
+		$n_mg  = absint( $counts['muy_grande'] ?? 0 );
+		$total_qty = $n_std + $n_g + $n_mg;
+		if ( $total_qty <= 0 ) { $n_std = 1; $total_qty = 1; }
+		$norm = array( 'estandar' => $n_std, 'grande' => $n_g, 'muy_grande' => $n_mg );
+		if ( $base_fee <= 0 ) {
+			return array( 'fee' => 0, 'base_fee' => 0, 'size_surcharge' => 0, 'extra_surcharge' => 0, 'surcharge' => 0, 'breakdown' => '', 'counts' => $norm );
+		}
+		$first_label = '';
+		if ( $n_mg > 0 ) {
+			$size_surcharge = $cfg['muyGrande']; $first_label = 'tamaño muy grande +' . $cfg['muyGrande'];
+			$rem_mg = $n_mg - 1; $rem_g = $n_g; $rem_std = $n_std;
+		} elseif ( $n_g > 0 ) {
+			$size_surcharge = $cfg['grande']; $first_label = 'tamaño grande +' . $cfg['grande'];
+			$rem_mg = 0; $rem_g = $n_g - 1; $rem_std = $n_std;
+		} else {
+			$size_surcharge = 0;
+			$rem_mg = 0; $rem_g = 0; $rem_std = max( 0, $n_std - 1 );
+		}
+		$extra_surcharge = ( $rem_std * $cfg['extraStd'] ) + ( $rem_g * $cfg['grande'] ) + ( $rem_mg * $cfg['muyGrande'] );
+		$surcharge = $size_surcharge + $extra_surcharge;
+		$total_fee = $base_fee + $surcharge;
+		$parts = array();
+		if ( $surcharge > 0 ) {
+			$parts[] = 'Zona ' . number_format( $base_fee, 0, ',', '.' );
+			if ( $size_surcharge > 0 ) { $parts[] = $first_label; }
+			if ( $rem_std > 0 ) { $parts[] = $rem_std . ( 1 === $rem_std ? ' adicional +' : ' adicionales +' ) . ( $rem_std * $cfg['extraStd'] ); }
+			if ( $rem_g > 0 ) { $parts[] = $rem_g . ( 1 === $rem_g ? ' grande extra +' : ' grandes extra +' ) . ( $rem_g * $cfg['grande'] ); }
+			if ( $rem_mg > 0 ) { $parts[] = $rem_mg . ( 1 === $rem_mg ? ' muy grande extra +' : ' muy grandes extra +' ) . ( $rem_mg * $cfg['muyGrande'] ); }
+		}
+		return array(
+			'fee'             => $total_fee,
+			'base_fee'        => $base_fee,
+			'size_surcharge'  => $size_surcharge,
+			'extra_surcharge' => $extra_surcharge,
+			'surcharge'       => $surcharge,
+			'breakdown'       => $parts ? implode( ' · ', $parts ) : '',
+			'counts'          => $norm,
+		);
+	}
+
+	public static function quote( string $municipality, string $zone, ?array $counts = null ): array {
 		$municipality_key = self::normalize( $municipality );
 		$match = self::match_zone( $municipality, $zone );
 		$official_key = self::normalize( $match['zone'] );
@@ -345,12 +508,24 @@ final class CVD_Shipping_Rates {
 			if ( empty( $row['active'] ) || self::normalize( $row['municipality'] ) !== $municipality_key ) { continue; }
 			if ( '' === $row['zone'] ) { $general = absint( $row['fee'] ); continue; }
 			if ( $official_key && self::normalize( $row['zone'] ) === $official_key ) {
-				$found = array( 'fee' => absint( $row['fee'] ), 'status' => 'zone', 'label' => $row['zone'] );
+				$base = absint( $row['fee'] );
+				$calc = self::calculate_surcharges( $base, null !== $counts ? $counts : array( 'estandar' => 1, 'grande' => 0, 'muy_grande' => 0 ) );
+				$found = array(
+					'fee'             => $calc['fee'],
+					'base_fee'        => $calc['base_fee'],
+					'size_surcharge'  => $calc['size_surcharge'],
+					'extra_surcharge' => $calc['extra_surcharge'],
+					'surcharge'       => $calc['surcharge'],
+					'breakdown'       => $calc['breakdown'],
+					'counts'          => $calc['counts'],
+					'status'          => 'zone',
+					'label'           => $row['zone'],
+				);
 				// Errata corregida: se guarda lo que escribió el cliente para que la tienda lo vea en la nota.
 				return 'fuzzy' === $match['how'] ? $found + array( 'typed' => $zone, 'matched' => 'fuzzy' ) : $found;
 			}
 		}
-		$pending = array( 'fee' => 0, 'status' => 'pending', 'label' => $zone ?: $municipality, 'reference' => $general );
+		$pending = array( 'fee' => 0, 'base_fee' => 0, 'surcharge' => 0, 'breakdown' => '', 'status' => 'pending', 'label' => $zone ?: $municipality, 'reference' => $general );
 		// Escribió un reparto que no está en la lista de ese municipio: «por confirmar con la tienda» (no 0 en silencio).
 		return '' !== trim( $zone ) && '' !== $municipality_key ? $pending + array( 'unknown' => true ) : $pending;
 	}
@@ -360,7 +535,7 @@ final class CVD_Shipping_Rates {
 		$type = sanitize_key( $data['billing_cvd_fulfillment_type'] ?? 'delivery' );
 		$quote = 'pickup' === $type
 			? array( 'fee' => 0, 'status' => 'pickup', 'label' => class_exists( 'CVD_Gestora_Store' ) ? CVD_Gestora_Store::pickup_label() : 'Recogida en tienda' )
-			: self::quote( sanitize_text_field( $data['billing_city'] ?? '' ), sanitize_text_field( $data['billing_cvd_locality'] ?? '' ) );
+			: self::quote( sanitize_text_field( $data['billing_city'] ?? '' ), sanitize_text_field( $data['billing_cvd_locality'] ?? '' ), self::cart_size_counts() );
 		if ( WC()->session ) { WC()->session->set( 'cvd_shipping_quote', $quote ); }
 	}
 
@@ -372,6 +547,9 @@ final class CVD_Shipping_Rates {
 			echo '<strong>No aplica</strong>';
 		} elseif ( ! empty( $quote['fee'] ) ) {
 			echo '<strong>' . esc_html( number_format_i18n( (int) $quote['fee'], 0 ) ) . ' CUP</strong><small> · ' . esc_html( $quote['label'] ) . '</small>';
+			if ( ! empty( $quote['breakdown'] ) ) {
+				echo '<div style="font-size:.82em;opacity:.8;margin-top:2px">' . esc_html( $quote['breakdown'] ) . '</div>';
+			}
 		} else {
 			echo '<strong>Por confirmar</strong><small> · selecciona un reparto de la lista</small>';
 		}
@@ -380,13 +558,20 @@ final class CVD_Shipping_Rates {
 
 	public static function save_order_rate( WC_Order $order, array $data ): void {
 		$type = sanitize_key( $_POST['billing_cvd_fulfillment_type'] ?? 'delivery' );
+		$counts = self::order_size_counts( $order );
 		$quote = 'pickup' === $type
-			? array( 'fee' => 0, 'status' => 'pickup', 'label' => 'Recogida en tienda' )
-			: self::quote( sanitize_text_field( wp_unslash( $_POST['billing_city'] ?? '' ) ), sanitize_text_field( wp_unslash( $_POST['billing_cvd_locality'] ?? '' ) ) );
-		$order->update_meta_data( '_cvd_shipping_fee_cup', absint( $quote['fee'] ?? 0 ) );
+			? array( 'fee' => 0, 'base_fee' => 0, 'surcharge' => 0, 'breakdown' => '', 'status' => 'pickup', 'label' => 'Recogida en tienda' )
+			: self::quote( sanitize_text_field( wp_unslash( $_POST['billing_city'] ?? '' ) ), sanitize_text_field( wp_unslash( $_POST['billing_cvd_locality'] ?? '' ) ), $counts );
+		$fee = absint( $quote['fee'] ?? 0 );
+		$order->update_meta_data( '_cvd_shipping_fee_cup', $fee );
+		$order->update_meta_data( '_cvd_shipping_base_fee_cup', absint( $quote['base_fee'] ?? $fee ) );
+		$order->update_meta_data( '_cvd_shipping_surcharge_cup', absint( $quote['surcharge'] ?? 0 ) );
+		$order->update_meta_data( '_cvd_shipping_breakdown', sanitize_text_field( (string) ( $quote['breakdown'] ?? '' ) ) );
+		$order->update_meta_data( '_cvd_shipping_counts', wp_json_encode( $quote['counts'] ?? $counts ) );
 		$order->update_meta_data( '_cvd_shipping_rate_status', sanitize_key( $quote['status'] ?? 'pending' ) );
 		$order->update_meta_data( '_cvd_shipping_rate_label', sanitize_text_field( $quote['label'] ?? '' ) );
 		$order->update_meta_data( '_cvd_shipping_rate_version', self::VERSION );
+		if ( $fee > 0 && class_exists( 'CVD_Delivery' ) ) { CVD_Delivery::apply_palla_cut( $order, (float) $fee ); }
 		self::flag_locality( $order, $quote, sanitize_text_field( wp_unslash( $_POST['billing_city'] ?? '' ) ) );
 	}
 
@@ -421,12 +606,15 @@ final class CVD_Shipping_Rates {
 		if ( absint( $order->get_meta( '_cvd_joined_with', true ) ) ) { return 0; } // 3.14.26: va junto con otro vale de la misma clienta (mismo viaje)
 		$fee = absint( $order->get_meta( '_cvd_shipping_fee_cup', true ) );
 		if ( $fee || 'pickup' === $order->get_meta( '_cvd_fulfillment_type', true ) ) { return $fee; }
-		$quote = self::quote( $order->get_billing_city(), (string) $order->get_meta( '_cvd_locality', true ) );
+		$quote = self::quote( $order->get_billing_city(), (string) $order->get_meta( '_cvd_locality', true ), self::order_size_counts( $order ) ); // nb305: con tamaños
 		$fee = absint( $quote['fee'] ?? 0 );
 		// Errata en un pedido ya cerrado (entregado, cobrado o cancelado): no se le cambia la mensajería a posteriori.
 		if ( $fee && ! empty( $quote['typed'] ) && self::is_closed( $order ) ) { return 0; }
 		if ( $fee ) {
 			$order->update_meta_data( '_cvd_shipping_fee_cup', $fee );
+			$order->update_meta_data( '_cvd_shipping_base_fee_cup', absint( $quote['base_fee'] ?? $fee ) );
+			$order->update_meta_data( '_cvd_shipping_surcharge_cup', absint( $quote['surcharge'] ?? 0 ) );
+			$order->update_meta_data( '_cvd_shipping_breakdown', sanitize_text_field( (string) ( $quote['breakdown'] ?? '' ) ) );
 			$order->update_meta_data( '_cvd_shipping_rate_status', 'zone' );
 			$order->update_meta_data( '_cvd_shipping_rate_label', sanitize_text_field( $quote['label'] ?? '' ) );
 			$order->update_meta_data( '_cvd_shipping_rate_version', self::VERSION );

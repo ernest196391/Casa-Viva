@@ -22,6 +22,10 @@ final class CVD_Palla_Inicio {
 	public static function ruta(): void {
 		$path = rtrim( (string) wp_parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '' ), PHP_URL_PATH ), '/' );
 		if ( '/palla/inicio' !== $path ) { return; }
+		if ( class_exists( 'CVD_Pv' ) && 'no' === CVD_Pv::mode() ) {
+			wp_safe_redirect( home_url( '/palla/' ), 302 );
+			exit;
+		}
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'Cache-Control: public, max-age=300' );
 		header( 'Referrer-Policy: no-referrer' );

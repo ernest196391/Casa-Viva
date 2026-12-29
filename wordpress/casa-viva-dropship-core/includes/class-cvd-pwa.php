@@ -42,6 +42,7 @@ final class CVD_PWA {
 
 	public static function add_rewrite_rules(): void {
 		add_rewrite_rule( '^casa-viva-sw\.js$', 'index.php?cvd_service_worker=1', 'top' );
+		add_rewrite_rule( '^service-worker\.js$', 'index.php?cvd_service_worker=1', 'top' );
 	}
 
 	public static function query_vars( array $vars ): array {
@@ -92,8 +93,11 @@ final class CVD_PWA {
 	}
 
 	public static function head(): void {
-		echo '<link rel="manifest" href="' . esc_url( rest_url( 'casa-viva/v1/manifest' ) ) . '">';
-		echo '<meta name="theme-color" content="#2B2420">';
+		$is_gestora_area = is_page( 'area-gestoras' );
+		$manifest_url = $is_gestora_area ? rest_url( 'cvd/v1/gestora/manifest' ) : rest_url( 'casa-viva/v1/manifest' );
+		$theme_color  = $is_gestora_area ? '#0D3B45' : '#2B2420';
+		echo '<link rel="manifest" href="' . esc_url( $manifest_url ) . '">';
+		echo '<meta name="theme-color" content="' . esc_attr( $theme_color ) . '">';
 		echo '<link rel="apple-touch-icon" sizes="180x180" href="' . esc_url( self::icon_url( 'cv-apple-touch-180.png' ) ) . '">';
 		echo '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Casa Viva">';
 	}
@@ -114,7 +118,8 @@ final class CVD_PWA {
 	}
 
 	public static function route(): void {
-		if ( get_query_var( 'cvd_service_worker' ) ) { self::service_worker(); }
+		$req_path = (string) wp_parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '' ), PHP_URL_PATH );
+		if ( get_query_var( 'cvd_service_worker' ) || '/service-worker.js' === $req_path || '/casa-viva-sw.js' === $req_path ) { self::service_worker(); }
 		if ( is_page( 'casa-viva-app' ) && is_user_logged_in() ) {
 			wp_safe_redirect( self::destination( wp_get_current_user() ) );
 			exit;
@@ -133,7 +138,7 @@ final class CVD_PWA {
 		echo "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('casa-viva-')&&k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});\n";
 		echo "self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin)return;if(r.mode==='navigate'){e.respondWith(fetch(r).catch(()=>caches.match(OFFLINE)));return}if(['style','script','image','font'].includes(r.destination)){e.respondWith(caches.match(r).then(x=>x||fetch(r).then(res=>{if(res.ok){const cp=res.clone();caches.open(CACHE).then(c=>c.put(r,cp))}return res})));}});";
 		echo "\nself.addEventListener('push',e=>{e.waitUntil((async()=>{let n={};try{const r=await fetch('/wp-json/casa-viva/v1/push/latest',{credentials:'include',cache:'no-store'});if(r.ok)n=await r.json()}catch(x){}const title=n.title||'Casa Viva';const body=n.message||'Abre Casa Viva para revisar la actualización.';await self.registration.showNotification(title,{body,icon:ICON,badge:BADGE,tag:'cvd-'+(n.id||Date.now()),renotify:true,silent:false,vibrate:[300,120,300],requireInteraction:true,timestamp:Date.now(),data:{url:n.action_url||'/casa-viva-app/'}})})())});\n";
-		echo "self.addEventListener('notificationclick',e=>{e.notification.close();const u=e.notification.data&&e.notification.data.url||'/area-mensajeros/#ofertas';e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{for(const c of cs){if('focus'in c){c.navigate(u);return c.focus()}}return clients.openWindow(u)}))});";
+		echo "self.addEventListener('notificationclick',e=>{e.notification.close();const u=e.notification.data&&e.notification.data.url||'/area-gestoras/';e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{for(const c of cs){if('focus'in c){c.navigate(u);return c.focus()}}return clients.openWindow(u)}))});";
 		exit;
 	}
 
@@ -223,6 +228,6 @@ final class CVD_PWA {
 		$vales = current_user_can( 'manage_woocommerce' ) && class_exists( 'CVD_Vales' ) ? '<a href="' . esc_url( home_url( '/vales/' ) ) . '"><span>🧾</span><h2>Vales y Atascados</h2><p>Ver, corregir y desatascar vales.</p></a>' : ''; // 9-dic-2026 (Ernesto, t102u)
 		// Dependienta (3.13.49): aquí pone su contraseña para entrar con su WhatsApp (como las gestoras).
 		$password = class_exists( 'CVD_Program_Login' ) && CVD_Registration::is_clerk( $user ) ? '<div id="perfil">' . CVD_Program_Login::form( $user ) . '</div>' : '';
-		return '<section class="cvd-operations"><header><h1>Operaciones</h1><div><button data-cvd-enable-notifications type="button">Activar alertas</button><a href="' . esc_url( wp_logout_url( home_url( '/casa-viva-app/' ) ) ) . '">Salir</a></div></header><div class="cvd-operation-grid"><a href="' . esc_url( home_url( '/inventario/' ) ) . '"><span>▦</span><h2>Inventario</h2></a><a href="' . esc_url( home_url( '/ventas/' ) ) . '"><span>✓</span><h2>Pedidos</h2>' . $order_badge . '</a><a href="' . esc_url( home_url( '/mensajeria/' ) ) . '"><span>↗</span><h2>Mensajería</h2></a>' . $accounting . $vales . '</div>' . $password . '</section>';
+		return '<section class="cvd-operations"><header><h1>Operaciones</h1><div><button data-cvd-enable-notifications type="button">Activar alertas</button><a href="' . esc_url( wp_logout_url( home_url( '/casa-viva-app/' ) ) ) . '">Salir</a></div></header><div class="cvd-operation-grid"><a href="' . esc_url( home_url( '/inventario/' ) ) . '"><span>▦</span><h2>Inventario</h2></a><a href="' . esc_url( home_url( '/ventas/' ) ) . '"><span>✓</span><h2>Pedidos</h2>' . $order_badge . '</a><a href="' . esc_url( home_url( '/mensajeria/' ) ) . '"><span>↗</span><h2>Mensajería</h2></a>' . $accounting . $vales . '</div>' . CVD_Palla_Admin::store_cash_panel() . $password . '</section>';
 	}
 }
