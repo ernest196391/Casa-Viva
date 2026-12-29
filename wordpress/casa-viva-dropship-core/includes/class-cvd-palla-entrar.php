@@ -70,6 +70,18 @@ final class CVD_Palla_Entrar {
 		return self::email_real( $e ) ? $e : '';
 	}
 
+	/**
+	 * Destino del código al correo en «Crea tu cuenta».
+	 * Solo el email real ya guardado de ese mensajero/chofer, y solo si coincide con el que escribió.
+	 * Un email arbitrario del request no recibe el código: así no se puede verificar un móvil ajeno.
+	 */
+	public static function email_para_codigo_cuenta( int $uid, string $email_pedido ): string {
+		$guardado = self::email_real_de( $uid );
+		if ( '' === $guardado ) { return ''; }
+		$pedido = strtolower( trim( $email_pedido ) );
+		return ( '' !== $pedido && strtolower( $guardado ) === $pedido ) ? $guardado : '';
+	}
+
 	/** «r***@gmail.com» */
 	public static function email_oculto( string $email ): string {
 		$at = strpos( $email, '@' );
@@ -123,7 +135,7 @@ final class CVD_Palla_Entrar {
 		return self::codigo_canal( $request, '' );
 	}
 
-	/** Desde «Crea tu cuenta»: el código al correo va al email que escribió la persona (ya pasó validar() y dueno()). */
+	/** Desde «Crea tu cuenta»: el código al correo solo sale si ese email ya es el registrado de ese móvil. */
 	public static function codigo_cuenta( WP_REST_Request $request, string $email_cuenta ): WP_REST_Response {
 		return self::codigo_canal( $request, $email_cuenta );
 	}
@@ -137,14 +149,18 @@ final class CVD_Palla_Entrar {
 		if ( ! $uid && ! self::es_chofer_app( $request ) ) {
 			return self::out( array( 'ok' => false, 'code' => 'nuevo', 'message' => 'Ese móvil no está dado de alta como mensajero. Date de alta en la tienda o pide acceso al administrador.' ), 404 );
 		}
-		// palla-codigo-correo-1712: a qué correo iría el código. En «Crea tu cuenta», el que escribió; en «Entrar con móvil», el guardado si es real.
-		$destino = '' !== $email_cuenta ? ( self::email_real( $email_cuenta ) ? $email_cuenta : '' ) : self::email_real_de( $uid );
+		// El código al correo solo va al email real ya registrado de ese móvil. En «Crea tu cuenta» el email del request
+		// tiene que coincidir con ese registro; si aún no hay correo, el alta se verifica por WhatsApp/SMS al móvil.
+		$destino = '' !== $email_cuenta ? self::email_para_codigo_cuenta( $uid, $email_cuenta ) : self::email_real_de( $uid );
 		$disp = '' !== $destino;
 		$pedido = sanitize_key( (string) $request->get_param( 'canal' ) );
 
 		if ( 'email' === $pedido ) {
 			if ( ! $disp ) {
-				return self::out( array( 'ok' => false, 'code' => 'sin_email', 'email_disponible' => false, 'sms' => self::sms_activo(), 'message' => 'Tu cuenta no tiene un correo real guardado. Pídele el código a la tienda o entra con Google.' ), 409 );
+				$msg = '' !== $email_cuenta
+					? 'El código al correo solo se manda al email ya registrado de ese móvil. Pídelo por WhatsApp para verificar que el móvil es tuyo.'
+					: 'Tu cuenta no tiene un correo real guardado. Pídele el código a la tienda o entra con Google.';
+				return self::out( array( 'ok' => false, 'code' => 'sin_email', 'email_disponible' => false, 'sms' => self::sms_activo(), 'message' => $msg ), 409 );
 			}
 			$codigo = self::crear_codigo_email( $tel, self::ip() );
 			if ( 'limit' === $codigo ) { return self::out( array( 'ok' => false, 'code' => 'limit', 'email_disponible' => true, 'message' => 'Ya pediste 3 códigos. Espera una hora o pídeselo en la tienda.' ), 429 ); }

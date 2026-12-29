@@ -140,7 +140,7 @@ final class CVD_Palla_Cuenta {
 		$r->set_param( 'telefono', $tel );
 		$r->set_param( 'canal', (string) $request->get_param( 'canal' ) );
 		$r->set_param( 'app', (string) $request->get_param( 'app' ) );
-		// palla-codigo-correo-1712: si pide canal=email, el código va al email que escribió aquí (ya validado y de esta persona).
+		// canal=email: el código solo sale si ese email ya es el de la cuenta de ese móvil. Si no, hay que verificar por WhatsApp/SMS.
 		return CVD_Palla_Entrar::codigo_cuenta( $r, $email );
 	}
 

@@ -234,6 +234,15 @@ final class CVD_Seller_Store {
 		);
 	}
 
+	/**
+	 * Guardar cambios no publica un borrador.
+	 * $activar_explicito: el vendedor eligió Activo / quitó «Guardarlo pausado».
+	 */
+	public static function conservar_draft_al_editar( string $status_actual, string $status_pedido, bool $activar_explicito = false ): string {
+		if ( 'draft' === $status_actual && ! $activar_explicito ) { return 'draft'; }
+		return $status_pedido;
+	}
+
 	/** Valida y guarda un artículo. $id = 0 crea. Devuelve el WP_Post o WP_Error. */
 	private static function save_item( int $user_id, int $id, array $p ) {
 		$title = trim( sanitize_text_field( (string) ( $p['title'] ?? '' ) ) );
@@ -258,10 +267,14 @@ final class CVD_Seller_Store {
 		foreach ( array_slice( array_map( 'absint', (array) ( $p['photos'] ?? array() ) ), 0, self::MAX_PHOTOS ) as $att ) {
 			if ( $att && (int) get_post_meta( $att, '_cvd_seller_photo_of', true ) === $user_id ) { $photos[] = $att; }
 		}
-		$status = ! empty( $p['paused'] ) ? 'draft' : 'publish';
+		$paused = ! empty( $p['paused'] );
+		$status = $paused ? 'draft' : 'publish';
 		if ( $id ) {
 			$post = get_post( $id );
 			if ( ! $post || self::ITEM !== $post->post_type || (int) $post->post_author !== $user_id || 'trash' === $post->post_status ) { return new WP_Error( 'cvd_seller', 'Ese artículo no es tuyo o ya no existe.', array( 'status' => 404 ) ); }
+			// Quitar «Guardarlo pausado» es la activación explícita del editor; un guardado normal no publica.
+			$activar = array_key_exists( 'paused', $p ) && ! $paused && $price >= self::MIN_PRICE;
+			$status  = self::conservar_draft_al_editar( (string) $post->post_status, $status, $activar );
 			wp_update_post( array( 'ID' => $id, 'post_title' => $title, 'post_content' => $description, 'post_status' => $status ) );
 		} else {
 			if ( count( self::items_of( $user_id, array( 'publish', 'draft' ) ) ) >= self::MAX_ITEMS ) { return new WP_Error( 'cvd_seller', 'Llegaste al máximo de ' . self::MAX_ITEMS . ' artículos.', array( 'status' => 422 ) ); }
