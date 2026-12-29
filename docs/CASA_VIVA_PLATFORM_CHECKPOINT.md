@@ -1,10 +1,11 @@
 # CURRENT — CV-PALLA-BICI-V2: rediseño visual y correcciones UX de Pa'llá (2026-12-29)
 
 - Fase: Pa'llá mensajero. Subfase: suite visual 08–26. Estado: en rama, sin fusionar ni desplegar.
-- Base: merge de `cursor/respaldo-core-3161-hostinger-27aa` (Core 3.16.1 en vivo, incluye `data/shipping-rates.csv`) sobre el rediseño Bici v2.
-- Último SHA verificado: merge `c74a8f81` más el commit de pantallas 08–26. Producción sigue en 3.16.1.
+- Base: `origin/main` `58433151` (PR #389, Core 3.16.1 en vivo y pruebas de CI adaptadas) fusionado en esta rama. El rediseño Bici v2 y Core 3.17.0 se conservan.
+- Último SHA verificado: merge de `origin/main` `58433151` sobre `ca8b9273` (`64e8a8ea`). Producción sigue en 3.16.1.
 - Pantallas 01–07 ya aprobadas. Este subpaso añade 08–26: vehículo, mantenimiento, oferta neta, libreta, radar, tarifas, Garmin, vale, algo pasó, cobro en tienda, sin señal, checklist, espera 10 s, pasar carrera, entrada, revisión, parte, ayuda y zonas.
-- Comercio dinámico con respaldo Casa Viva. CUP y USD siguen separados. GPS se apaga al desconectarse. Caché `palla-3.17.0`. Core 3.17.0.
+- Actualización PWA: el SW nuevo espera; la app llama `reg.update()` al abrir, al volver al frente y cada 15 min. Si no hay carrera, campo ni modal, activa sola y recarga una vez. Si hay carrera, muestra la píldora «Nueva versión de Pa'llá lista». `?demo_update=1` enseña la píldora.
+- Comercio dinámico con respaldo Casa Viva. CUP y USD siguen separados. GPS se apaga al desconectarse. Caché `palla-3.17.1`. Core 3.17.0.
 - Bloqueo: ninguno para seguir en la rama. Siguiente: verificar, PR #388, sin fusionar ni desplegar.
 - Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
 

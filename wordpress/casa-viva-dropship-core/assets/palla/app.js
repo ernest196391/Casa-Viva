@@ -1636,6 +1636,7 @@
 		if (r.view === 'vehiculo' && state.hoy && state.token && !state.blocked && !state.vehLoading && (!state.vehiculo || Date.now() - (state.vehAt || 0) > 60000)) { loadVehiculo(); }
 		if (r.view === 'reputacion' && state.hoy && state.token && !state.blocked && !state.repLoading && (!state.reputacion || Date.now() - (state.repAt || 0) > 60000)) { loadReputacion(); }
 		if ((r.view === 'tarifas') && !state.tarifasLoading && !(state.tarifas || (C && C.tarifas) || []).length) { loadTarifas(); }
+		if (window.PallaUpdate && window.PallaUpdate.sync) { window.PallaUpdate.sync(); }
 		var carreraAbierta = r.id ? findCarrera(r.id) : null;
 		if (carreraAbierta && carreraAbierta.pase && carreraAbierta.pase.at && !state.paseCaducando) {
 			var stamp = Date.parse(String(carreraAbierta.pase.at).replace(' ', 'T') + 'Z');
@@ -2097,6 +2098,7 @@
 		lastView = view;
 		mountCarreraMap();
 		mountHomeMap(); // 3.14.197
+		if (window.PallaUpdate && window.PallaUpdate.sync) { window.PallaUpdate.sync(); }
 	}
 
 	// palla-entrada-1712: lo escrito en «entrar-email» y «crear-cuenta» sobrevive a cada render (toast, error…).
@@ -2696,7 +2698,6 @@
 	}
 
 	if ('serviceWorker' in navigator && C.sw && location.protocol === 'https:') {
-		navigator.serviceWorker.register(C.sw, { scope: C.scope || './' }).catch(function () {});
 		// palla-refresco-sonido-1812: el SW avisa a la app abierta cuando llega un push (o se toca el aviso) → se mira enseguida.
 		navigator.serviceWorker.addEventListener('message', function (e) {
 			if (e.data && e.data.type === 'palla-push') {
@@ -2704,6 +2705,134 @@
 				refrescarYa();
 			}
 		});
+	}
+	iniciarActualizacionPwa();
+	function iniciarActualizacionPwa() {
+		var UPD_KEY = 'palla.sw.updated';
+		var reloading = false;
+		var pending = null;
+		var demo = /(?:^|[?&])demo_update=1(?:&|$)/.test(location.search || '');
+		function toastCorto(text) {
+			state.toast = String(text || '');
+			clearTimeout(toastTimer);
+			toastTimer = setTimeout(function () { state.toast = ''; render(); pintarAvisoUpdate(); }, 2000);
+			render();
+			pintarAvisoUpdate();
+		}
+		try {
+			if (sessionStorage.getItem(UPD_KEY) === '1') {
+				sessionStorage.removeItem(UPD_KEY);
+				setTimeout(function () { toastCorto('Pa\'llá se actualizó'); }, 0);
+			}
+		} catch (eUpd) {}
+		function escribiendo() {
+			var el = document.activeElement;
+			if (!el) { return false; }
+			var tag = (el.tagName || '').toLowerCase();
+			return tag === 'input' || tag === 'textarea' || tag === 'select' || !!el.isContentEditable;
+		}
+		function modalAbierto() {
+			return !!(document.querySelector('dialog[open], .pl-sheet, .pl-scrim, .cvx-dialog, [aria-modal="true"]'));
+		}
+		function carreraActiva() {
+			var r = route();
+			if (['carrera', 'entregado', 'problema', 'suelto', 'pasar', 'pedido', 'cobrar', 'algo', 'esperando'].indexOf(r.view) !== -1) { return true; }
+			var list = (state.hoy && state.hoy.carreras) || [];
+			for (var i = 0; i < list.length; i++) {
+				if (list[i] && ['pickup', 'route', 'incident'].indexOf(list[i].stage) !== -1) { return true; }
+			}
+			return false;
+		}
+		function ocupado() { return carreraActiva() || escribiendo() || modalAbierto(); }
+		function pintarAvisoUpdate() {
+			var old = document.getElementById('palla-update');
+			if (old) { old.parentNode.removeChild(old); }
+			if (!pending && !demo) { return; }
+			if (!demo && !ocupado() && pending) { return; }
+			var bar = document.createElement('div');
+			bar.id = 'palla-update';
+			bar.className = 'palla-update';
+			bar.setAttribute('role', 'status');
+			bar.innerHTML = '<p>Nueva versión de Pa\'llá lista</p><button type="button" data-act="palla-update">Actualizar</button>';
+			document.body.appendChild(bar);
+		}
+		function aplicar(worker) {
+			try { sessionStorage.setItem(UPD_KEY, '1'); } catch (e) {}
+			if (worker) { try { worker.postMessage({ type: 'PALLA_SKIP_WAITING' }); } catch (e2) {} }
+			if (!reloading) {
+				reloading = true;
+				setTimeout(function () { location.reload(); }, 250);
+			}
+		}
+		function ofrecer(reg) {
+			var waiting = reg && (reg.waiting || null);
+			if (!waiting && !demo) { pending = null; pintarAvisoUpdate(); return; }
+			pending = waiting;
+			if (!demo && waiting && !ocupado() && navigator.serviceWorker.controller) {
+				aplicar(waiting);
+				return;
+			}
+			pintarAvisoUpdate();
+		}
+		var visto = false;
+		function mirar(reg) {
+			if (!reg) { return; }
+			if (reg.waiting) { ofrecer(reg); }
+			if (visto) { return; }
+			visto = true;
+			reg.addEventListener('updatefound', function () {
+				var nw = reg.installing;
+				if (!nw) { return; }
+				nw.addEventListener('statechange', function () {
+					if (nw.state === 'installed' && navigator.serviceWorker.controller) { ofrecer(reg); }
+				});
+			});
+		}
+		function chequear() {
+			if (!('serviceWorker' in navigator) || !navigator.onLine) { return; }
+			navigator.serviceWorker.getRegistration().then(function (reg) {
+				if (!reg) { return; }
+				return reg.update().then(function () { mirar(reg); ofrecer(reg); });
+			}).catch(function () {});
+		}
+		function sincronizar() {
+			if (pending || demo) { ofrecer({ waiting: pending }); }
+		}
+		document.addEventListener('click', function (e) {
+			var el = e.target.closest && e.target.closest('[data-act="palla-update"], [data-act="palla-demo-update"]');
+			if (!el) { return; }
+			e.preventDefault();
+			if (el.getAttribute('data-act') === 'palla-demo-update') {
+				demo = true;
+				pending = pending || { postMessage: function () {} };
+				pintarAvisoUpdate();
+				return;
+			}
+			demo = false;
+			aplicar(pending && pending.postMessage ? pending : (pending || null));
+		});
+		if (demo) { pending = pending || { postMessage: function () {} }; pintarAvisoUpdate(); }
+		if ('serviceWorker' in navigator && C.sw && location.protocol === 'https:') {
+			var teniaControl = !!navigator.serviceWorker.controller;
+			navigator.serviceWorker.addEventListener('controllerchange', function () {
+				if (!teniaControl) { teniaControl = true; return; }
+				if (reloading) { return; }
+				reloading = true;
+				try { sessionStorage.setItem(UPD_KEY, '1'); } catch (e) {}
+				location.reload();
+			});
+			navigator.serviceWorker.register(C.sw, { scope: C.scope || './', updateViaCache: 'none' }).then(function (reg) {
+				mirar(reg);
+				ofrecer(reg);
+				chequear();
+			}).catch(function () {});
+			document.addEventListener('visibilitychange', function () {
+				if (document.visibilityState === 'visible') { chequear(); sincronizar(); }
+			});
+			window.addEventListener('hashchange', sincronizar);
+			setInterval(function () { if (navigator.onLine) { chequear(); } }, 15 * 60 * 1000);
+		}
+		window.PallaUpdate = { check: chequear, sync: sincronizar, demo: function () { demo = true; pending = pending || { postMessage: function () {} }; pintarAvisoUpdate(); } };
 	}
 	try { state.tarifaRecientes = JSON.parse(store.get('palla.tarifas.rec') || '[]'); } catch (eRec) { state.tarifaRecientes = []; }
 	try { state.tarifas = JSON.parse(store.get('palla.tarifas') || 'null') || (C.tarifas || null); } catch (eTa) { state.tarifas = C.tarifas || null; }

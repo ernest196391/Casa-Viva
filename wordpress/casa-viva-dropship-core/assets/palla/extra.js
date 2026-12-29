@@ -388,6 +388,7 @@
 			+ '<a class="bx-line" href="#ajustes"><span>Mis zonas y horario</span><span>›</span></a>'
 			+ '<a class="bx-line" href="#checklist"><span>Listo para salir</span><span>›</span></a>'
 			+ '<button type="button" class="bx-line" data-act="v2-noche"><span>Modo noche</span><span>' + (nocheOn() ? 'Sí' : 'No') + '</span></button>'
+			+ ((m.hoy && m.hoy.tester) || m.practica ? '<button type="button" class="bx-line" data-act="palla-demo-update"><span>Ver aviso de actualización</span><span>›</span></button>' : '')
 			+ '<a class="cvx-btn" href="' + esc(m.escribir || '#') + '" target="_blank" rel="noopener">Escribir a la tienda</a></main>', 'ayuda');
 	}
 	function pantallaZonas(m) {

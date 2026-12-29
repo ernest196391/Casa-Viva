@@ -1411,6 +1411,7 @@
 		return shell(m, '<main class="bici-page"><h1>Ayuda</h1>'
 			+ '<a class="cvx-btn" href="' + esc(m.escribir || '#') + '" target="_blank" rel="noopener">Escribir a la tienda</a>'
 			+ '<button type="button" class="bici-garmin" data-act="probar"><span>Probar una carrera</span><span>›</span></button>'
+			+ ((m.hoy && m.hoy.tester) || m.practica ? '<button type="button" class="bici-garmin" data-act="palla-demo-update"><span>Ver aviso de actualización</span><span>›</span></button>' : '')
 			+ '<a class="bici-garmin" href="#perfil"><span>Perfil</span><span>›</span></a>'
 			+ '<a class="bici-garmin" href="#ajustes"><span>Mis zonas y horario</span><span>›</span></a>'
 			+ (on ? '<button type="button" class="bici-garmin" data-act="disp-off"><span>Desconectarme</span><span>›</span></button>' : '')
