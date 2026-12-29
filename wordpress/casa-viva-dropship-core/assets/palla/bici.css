@@ -103,6 +103,7 @@ body.cvx-on .bici-home .cvx-btn {
   background: #FFC21A !important; color: #1A1714 !important; width: 100%; max-width: none;
 }
 .cvx .bici-ghost, .bici-ghost { border: 1.5px solid var(--bici-linea); background: var(--bici-crema); color: var(--bici-asfalto); }
+.cvx .cvx-oferta-aviso, .cvx-oferta-aviso { color: #1A1714; }
 .bici-oferta { overflow: auto; }
 .bici-sheet { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 
@@ -288,3 +289,5 @@ body.bici-noche .bx-pill, body.bici-noche .bx-badge { background: #3A342E; color
 body.bici-noche .bx-lab input, body.bici-noche .bx-2 input { color: #F6F1E6; }
 body.bici-noche .bici-vivo { background: #1A1714; }
 body.bici-noche .bici-speed { background: #2A2622; color: #F6F1E6; }
+body.bici-noche.cvx-on .cvx-tab[aria-current="page"], body.bici-noche .cvx-tab[aria-current="page"] { color: #F6F1E6; }
+body.bici-noche .cvx .cvx-oferta-aviso, body.bici-noche .cvx-oferta-aviso { background: #FFC21A; color: #1A1714; }
