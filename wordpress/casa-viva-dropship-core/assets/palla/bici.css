@@ -12,9 +12,12 @@
 }
 body.cvx-on, .cvx { background: var(--bici-crema); color: var(--bici-asfalto); font-family: Figtree, system-ui, sans-serif; }
 .cvx-on { font-variant-numeric: tabular-nums; }
+button.bx-line { width: 100%; background: none; border: 0; border-top: 1px solid var(--bici-linea); font: inherit; color: inherit; text-align: left; }
+.bx-line summary { cursor: pointer; list-style: none; }
+.bx-line summary::-webkit-details-marker { display: none; }
 .bici-toast, .cvx-toast, .pl-toast {
-  top: calc(64px + env(safe-area-inset-top)) !important;
-  bottom: auto !important;
+  top: auto !important;
+  bottom: calc(88px + env(safe-area-inset-bottom)) !important;
   background: var(--bici-asfalto);
   color: #fff;
   border-radius: 16px;
@@ -193,3 +196,70 @@ body.cvx-on .bici-home .cvx-btn {
 .bici-faq p { margin: 4px 0 0; color: var(--bici-gris); font-size: 14px; }
 .cvx-muni button { width: 100%; min-height: 52px; border: 0; border-bottom: 1px solid var(--bici-linea); background: transparent; display: flex; justify-content: space-between; font: 500 16px/22px Figtree, sans-serif; }
 .leaflet-control-zoom, .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out, .maplibregl-ctrl-group { display: none !important; }
+
+/* Pantallas 08–26 */
+.bx .cvx-ico { width: 22px; height: 22px; flex: none; }
+.bx-clock .cvx-ico { width: 40px; height: 40px; }
+.bx-top { display: flex; justify-content: space-between; align-items: center; padding: calc(10px + env(safe-area-inset-top)) 20px 0; }
+.bx-top .cvx-back { display: inline-flex; align-items: center; gap: 6px; color: var(--bici-asfalto); text-decoration: none; min-height: 44px; font: 500 16px/22px Figtree, sans-serif; }
+.bx-mark, .bx-logo { width: 40px; height: 40px; display: inline-flex; }
+.bx-logo { width: 72px; height: 72px; }
+.bx-mark svg, .bx-logo svg { width: 100%; height: 100%; }
+.bx-main { padding: 8px 20px calc(96px + env(safe-area-inset-bottom)); }
+.bx-main h1 { margin: 8px 0; font: 500 32px/38px Figtree, sans-serif; }
+.bx-center { text-align: center; }
+.bx-card { background: var(--bici-blanco); border-radius: 22px; box-shadow: var(--bici-sombra); padding: 16px; margin: 12px 0; }
+.bx-vehs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.bx-veh { min-height: 108px; border: 1.5px solid transparent; border-radius: 20px; background: var(--bici-blanco); box-shadow: var(--bici-sombra); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font: 500 15px/20px Figtree, sans-serif; color: var(--bici-asfalto); }
+.bx-veh.is-on { border-color: var(--bici-asfalto); }
+.bx-veh svg { width: 42px; height: 42px; }
+.bx-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bx-2 label, .bx-lab { display: flex; flex-direction: column; gap: 6px; background: var(--bici-blanco); border-radius: 16px; padding: 12px; margin: 8px 0; font: 400 13px/18px Figtree, sans-serif; color: var(--bici-piedra); }
+.bx-2 input, .bx-lab input, #pl-tel { border: 0; background: transparent; font: 500 22px/28px Figtree, sans-serif; color: var(--bici-asfalto); width: 100%; }
+.bx-lab input#pl-tel { border: 1.5px solid var(--bici-linea); border-radius: 14px; padding: 12px; background: #fff; }
+.bx-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--bici-linea); color: inherit; text-decoration: none; }
+.bx-line:first-child, .bx-card > .bx-line:first-of-type { border-top: 0; }
+.bx-line small { display: block; color: var(--bici-piedra); font-weight: 400; }
+.bx-ghost { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-top: 8px; border: 1.5px solid var(--bici-linea); border-radius: 999px; background: var(--bici-crema); color: var(--bici-asfalto); font: 500 15px/20px Figtree, sans-serif; }
+.bx-seg { display: grid; grid-template-columns: 1fr 1fr; background: #EFE8DA; border-radius: 999px; padding: 4px; margin: 8px 0 12px; }
+.bx-seg span { text-align: center; min-height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--bici-piedra); }
+.bx-seg .is-on { background: var(--bici-asfalto); color: #fff; }
+.bx-fila { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1.5px solid transparent; }
+.bx-fila.is-on { border-color: var(--bici-asfalto); }
+.bx-fila small { display: block; color: var(--bici-piedra); }
+.bx-ic, .bx-av { width: 44px; height: 44px; border-radius: 50%; background: #F3E6C4; display: flex; align-items: center; justify-content: center; flex: none; }
+.bx-radio { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--bici-linea); margin-left: auto; }
+.bx-radio.is-on { background: var(--bici-amarillo); border-color: var(--bici-asfalto); }
+.bx-g { display: flex; gap: 12px; align-items: center; }
+.bx-g em { margin-left: auto; font-style: normal; background: #E7F6EC; color: #1F8A4C; border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+.bx-g p { margin: 4px 0 0; color: var(--bici-gris); }
+.bx-badge { display: inline-flex; align-items: center; gap: 6px; background: #F3E6C4; border-radius: 999px; padding: 6px 10px; font: 500 13px/18px Figtree, sans-serif; }
+.bx-pill { display: inline-flex; align-items: center; background: #EFE8DA; border-radius: 999px; padding: 6px 10px; font: 500 13px/18px Figtree, sans-serif; color: var(--bici-asfalto); text-decoration: none; }
+.bx-prod { display: flex; gap: 12px; align-items: center; }
+.bx-prod img, .bx-ph { width: 72px; height: 72px; border-radius: 16px; background: #EFE8DA; object-fit: cover; }
+.bx-link { display: block; text-align: center; margin: 12px 0; color: var(--bici-asfalto); }
+.bx-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.bx-chip { min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--bici-blanco); box-shadow: var(--bici-sombra); font: 500 14px/18px Figtree, sans-serif; }
+.bx-chip.is-on { background: var(--bici-amarillo); }
+.bx-radar .bx-chips { padding: 12px 16px 0; }
+.bx-pin { position: absolute; width: 44px; height: 44px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; box-shadow: var(--bici-sombra); }
+.bx-off { display: flex; gap: 10px; align-items: center; margin: calc(10px + env(safe-area-inset-top)) 16px 0; padding: 12px 14px; border-radius: 18px; background: var(--bici-asfalto); color: #fff; }
+.bx-multi { display: flex; gap: 8px; justify-content: center; padding: 8px; }
+.bx-ring { width: 180px; height: 180px; margin: 24px auto; border-radius: 50%; background: conic-gradient(#FFC21A calc(var(--p) * 1%), #EFE8DA 0); display: flex; align-items: center; justify-content: center; }
+.bx-ring b { width: 148px; height: 148px; border-radius: 50%; background: var(--bici-crema); display: flex; align-items: center; justify-content: center; font: 500 56px/60px Figtree, sans-serif; }
+.bx-clock { width: 88px; height: 88px; margin: 16px auto; border-radius: 50%; background: #F3E6C4; display: flex; align-items: center; justify-content: center; }
+.cvx-main .cvx-muni, main.cvx-main:has(.cvx-muni) { background: transparent; }
+.cvx-muni, .cvx-muni-caja { background: #fff; border-radius: 22px; box-shadow: var(--bici-sombra); padding: 4px 16px; margin-top: 12px; }
+.cvx-muni-caja .cvx-muni { box-shadow: none; padding: 0; margin: 0; background: transparent; }
+body.cvx-on .bx .cvx-btn, body.cvx-on .bx-main .cvx-btn { background: #FFC21A !important; color: #1A1714 !important; width: 100%; max-width: none; margin-top: 12px; }
+
+/* Noche 19:00–06:30 */
+html.bici-noche, body.bici-noche, body.bici-noche .cvx, body.bici-noche .bici-home, body.bici-noche .bici-oferta, body.bici-noche .bici-done, body.bici-noche .bici-money, body.bici-noche .bici-page {
+  background: #1A1714; color: #F6F1E6;
+}
+body.bici-noche .bx-card, body.bici-noche .bici-sheet, body.bici-noche .bici-panel, body.bici-noche .bici-day, body.bici-noche .bici-client, body.bici-noche .cvx-muni, body.bici-noche .bici-pill, body.bici-noche .bx-veh, body.bici-noche .bx-chip {
+  background: #2A2622; color: #F6F1E6;
+}
+body.bici-noche .bici-kicker, body.bici-noche .cvx-tab { color: #C8C2B8; }
+body.bici-noche .cvx-tabs { background: #1A1714; border-top-color: #3A342E; }
+body.bici-noche .cvx-btn { background: #FFC21A !important; color: #1A1714 !important; }

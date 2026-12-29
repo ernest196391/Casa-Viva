@@ -1620,7 +1620,7 @@
 		mountHomeMap();
 		mountVivo(r); // seguimiento-vivo-1712
 		if (window.PallaBici) {
-			var riding = !!(state.hoy && ((state.hoy.disp && state.hoy.disp.on) || (state.hoy.carreras && state.hoy.carreras.length)));
+			var riding = !!(state.hoy && state.hoy.disp && state.hoy.disp.on);
 			if (riding) { window.PallaBici.start(); } else { window.PallaBici.stop(); }
 		}
 		ofertaKm(); // mi-cuenta-1712: distancia por carretera en «Carrera nueva»
@@ -2062,6 +2062,7 @@
 		}).catch(function () { state.tarifasLoading = false; if (state.tarifas) { render(); } });
 	}
 	var lastView = '';
+	window.addEventListener('palla:repaint', function () { render(); });
 	function render() {
 		if (window.PallaUI) { renderKit(); return; }
 		var r = route(), html, sheet = '';
@@ -2349,6 +2350,8 @@
 			state.blocked = { code: 'palla_nolink', message: '' }; state.entrarPaso = ''; render(); return;
 		}
 		if (a === 'probar') { location.href = location.pathname + '?practica=1'; return; }
+		if (a === 'v2-sonido') { honkNow(); showToast('Así suena una carrera nueva.'); return; }
+		if (a === 'v2-cancelar') { stopPending(); go('#carreras'); return; }
 		if (a === 'p-salir') { location.href = location.pathname; return; }
 		if (a === 'cuando' && c) { showToast(c.when || 'La hora la confirma la tienda.'); return; }
 		// 3.14.197

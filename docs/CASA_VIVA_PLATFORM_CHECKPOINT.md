@@ -1,10 +1,12 @@
 # CURRENT — CV-PALLA-BICI-V2: rediseño visual y correcciones UX de Pa'llá (2026-12-29)
 
-- Base main cfe327c (Core 3.14.200). La app en vivo auditada era 3.16.1 y no estaba en git; este cambio trae ese frontend del mensajero y aplica la maqueta Pa'llá Bici v2.
-- Pantallas: Carreras, Carrera nueva (Para ti), Recoger, navegación, Desliza para entregar, resumen, Mi dinero, Tarifas, Ayuda. Pestañas Carreras · Mi dinero · Tarifas · Ayuda.
-- Práctica `#9003`: La cojo → Recogí → navegación → Desliza → resumen, solo en el teléfono. GET `palla/tarifas` lee la tabla configurable.
-- Telemetría de bici con GPS del navegador y pantalla «Mi Garmin y sensores» sin datos inventados.
-- Versión Core 3.14.201. NO fusionado, NO desplegado. Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan.
+- Fase: Pa'llá mensajero. Subfase: suite visual 08–26. Estado: en rama, sin fusionar ni desplegar.
+- Base: merge de `cursor/respaldo-core-3161-hostinger-27aa` (Core 3.16.1 en vivo, incluye `data/shipping-rates.csv`) sobre el rediseño Bici v2.
+- Último SHA verificado: merge `c74a8f81` más el commit de pantallas 08–26. Producción sigue en 3.16.1.
+- Pantallas 01–07 ya aprobadas. Este subpaso añade 08–26: vehículo, mantenimiento, oferta neta, libreta, radar, tarifas, Garmin, vale, algo pasó, cobro en tienda, sin señal, checklist, espera 10 s, pasar carrera, entrada, revisión, parte, ayuda y zonas.
+- Comercio dinámico con respaldo Casa Viva. CUP y USD siguen separados. GPS se apaga al desconectarse. Caché `palla-3.17.0`. Core 3.17.0.
+- Bloqueo: ninguno para seguir en la rama. Siguiente: verificar, PR #388, sin fusionar ni desplegar.
+- Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
 
 # PREVIOUS — CV-ALT-CURRU: alts de fotos protegidos en la API REST + alt de Curru (2026-12-12)
 

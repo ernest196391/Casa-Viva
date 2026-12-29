@@ -68,7 +68,8 @@
 				o(9003, 'hoy · lo antes posible', 'Vedado', ['1× Pedido de práctica'], 2500, 'zelle', 20, {}, { name: 'Ana María', address: 'Calle 23 #412, apto 4', ref: '', phone: '5350000003' }),
 				o(9001, 'hoy · por la tarde', 'Siboney, Playa', ['4× Cojín decorativo — 11 USD c/u = 44 USD'], 2800, 'cash_usd', 44, {}, { name: 'Dasiel (práctica)', address: 'Calle 15 e/ 180 y 182', ref: 'frente a la escuela', phone: '5350000001' }),
 				o(9002, 'hoy · lo antes posible', 'El Vedado, Plaza', ['1× Juego de sábanas — 25 USD', '2× Funda de almohada — 5 USD c/u = 10 USD'], 2000, 'cash_cup', 12250, { USD: 10 }, { name: 'Mairelis (práctica)', address: 'Calle 23 #1054 e/ 12 y 14', ref: 'edificio azul, 3er piso', phone: '5350000002' }),
-				o(9004, 'hoy · por la tarde', 'Alamar, Habana del Este', ['1× Cortina blackout — 18 USD'], 4250, 'transfer_cup', null, {}, { name: 'Osmany (práctica)', address: 'Zona 9, edificio 42, apto 6', ref: 'cerca del policlínico', phone: '5350000004' })
+				o(9004, 'hoy · por la tarde', 'Alamar, Habana del Este', ['1× Cortina blackout — 18 USD'], 4250, 'transfer_cup', null, {}, { name: 'Osmany (práctica)', address: 'Zona 9, edificio 42, apto 6', ref: 'cerca del policlínico', phone: '5350000004' }),
+				o(9007, 'hoy · lo antes posible', 'Playa', ['1× Ventilador recargable'], 2200, 'cash_usd', 26, {}, { name: 'Luis (práctica)', address: 'Calle 3 #120', ref: 'portón verde', phone: '5350000007' })
 			]
 		};
 	}
@@ -125,13 +126,16 @@
 			id: o.id, number: String(o.id), stage: st, test: false, when: o.when, eta: o.eta || '', arrived: o.arrived || '', enTienda: o.enTienda || '', dest: geo(o), pase: o.pase && o.pase.from === W.me ? { to: o.pase.to, toName: compaName(o.pase.to), at: o.pase.at || '' } : null,
 			customer: { name: o.cust.name, first: o.cust.name.split(' ')[0], address: o.cust.address, zone: o.zone, reference: o.cust.ref, note: '', phone: o.cust.phone, phoneLabel: '+53 ' + o.cust.phone.slice(2, 6) + ' ' + o.cust.phone.slice(6), alt: '', altLabel: '' },
 			map: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.cust.address + ', ' + o.zone + ', La Habana'), items: o.items, pickup: { place: STORE, zone: 'Nuevo Vedado', hours: 'de 10:00 a. m. a 5:00 p. m.', suppliers: [] }, assembly: '',
-			money: (function () { var base = st === 'delivered' ? { after: true, prepaid: defaults(o).prepaid, bring: moneyText(bringAfter(o)) || 'Nada', sentence: sentence(o), deadline: deadline(o.atHour || hour()), fee: o.fee, feeText: money(o.fee, 'CUP') } : moneyBefore(o); var cut = o.fee > 0 ? Math.min(o.fee, Math.min(500, Math.round((o.fee * 0.10) / 10) * 10)) : 0; base.pallaCut = cut; base.gana = Math.max(0, o.fee - cut); return base; })()
+			money: (function () { var base = st === 'delivered' ? { after: true, prepaid: defaults(o).prepaid, bring: moneyText(bringAfter(o)) || 'Nada', sentence: sentence(o), deadline: deadline(o.atHour || hour()), fee: o.fee, feeText: money(o.fee, 'CUP') } : moneyBefore(o); var cut = o.fee > 0 ? Math.min(o.fee, Math.min(500, Math.round((o.fee * 0.10) / 10) * 10)) : 0; base.pallaCut = cut; base.gana = Math.max(0, o.fee - cut); return base; })(),
+			needsDeposit: st === 'delivered' && !!moneyText(bringAfter(o)) && !o.received,
+			depositAmountText: moneyText(bringAfter(o)) || '',
+			comercio_id: o.comercio_id || 'casa-viva', comercio_nombre: o.comercio_nombre || 'Casa Viva', comercio_direccion: o.comercio_direccion || 'Conill A esq. 45 #864', comercio_whatsapp: '5354056173', hora_cierre_efectivo: '4:00 p. m.', tipo_envio: 'mensajeria', vehiculo_apto: ''
 		};
 	}
 	function offer(o) {
 		var a = defaults(o);
 		var cut = o.fee > 0 ? Math.min(o.fee, Math.min(500, Math.round((o.fee * 0.10) / 10) * 10)) : 0; // 3.14.204: 10% redondeado a 10 CUP, tope 500
-		return { id: o.id, number: String(o.id), when: o.when, zone: o.zone, from: 'Casa Viva · Nuevo Vedado', items: o.items, fee: o.fee, feeText: money(o.fee, 'CUP'), pallaCut: cut, gana: Math.max(0, o.fee - cut), collect: a.prepaid ? 'Nada, ya pagó' : (moneyText(productsOf(o)) || 'Lo que diga la tienda'), change: moneyText(o.change), assembly: '', supplier: false, dest: geo(o) };
+		return { id: o.id, number: String(o.id), when: o.when, zone: o.zone, from: (o.comercio_nombre || 'Casa Viva') + ' · Nuevo Vedado', items: o.items, fee: o.fee, feeText: money(o.fee, 'CUP'), pallaCut: cut, gana: Math.max(0, o.fee - cut), collect: a.prepaid ? 'Nada, ya pagó' : (moneyText(productsOf(o)) || 'Lo que diga la tienda'), change: moneyText(o.change), assembly: '', supplier: false, dest: geo(o), comercio_id: o.comercio_id || 'casa-viva', comercio_nombre: o.comercio_nombre || 'Casa Viva', comercio_direccion: o.comercio_direccion || 'Conill A esq. 45 #864', comercio_whatsapp: '5354056173', hora_cierre_efectivo: '4:00 p. m.', tipo_envio: 'mensajeria', vehiculo_apto: '' };
 	}
 	// 3.14.83: en la práctica, el botón Disponible y sus ajustes se guardan solo en memoria.
 	var DISP = { on: true, legacy: true, zonas: [], solo: false, hasta: '' };
@@ -169,7 +173,7 @@
 			ofertas: W.orders.filter(function (o) { return o.stage === 'offered' && !o.owner; }).map(offer),
 			pases: pasesParaMi(), companeros: COMPAS,
 			disp: dispView(), // 3.14.83: 🟢 Disponible / ⚪ No disponible
-			carreras: W.orders.filter(function (o) { return ['pickup', 'route', 'incident'].indexOf(stage(o)) !== -1; }).map(card),
+			carreras: W.orders.filter(function (o) { return ['pickup', 'route', 'incident'].indexOf(stage(o)) !== -1 || (o.stage === 'delivered' && !!moneyText(bringAfter(o)) && !o.received); }).map(card),
 			parteApp: parteEjemplo(), // parte-app-1612: solo con ?practica=1&parte=ejemplo|aviso|tope (capturas); si no, nada
 			dinero: { label: days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ' · ' + rows.length + (rows.length === 1 ? ' carrera entregada' : ' carreras entregadas'), delivered: rows.length, earned: earned, earnedText: String(earned).replace(/\B(?=(\d{3})+(?!\d))/g, '.'), pending: pending, pendingText: moneyText(pending), deadline: deadline(hour()), rows: rows }
 		};
@@ -202,6 +206,7 @@
 		already_picked: function (n) { return '#' + n + ': ya constaba que tienes el paquete.'; },
 		delivered: function (n) { return '✅ ¡#' + n + ' entregado! La mensajería es tuya.'; },
 		already: function (n) { return '#' + n + ' ya constaba como entregado.'; },
+		cash_deposited: function (n) { return '#' + n + ': efectivo entregado en tienda.'; },
 		needs_amount: function (n) { return '#' + n + ': escribe cuánto cobraste de los productos (USD o CUP).'; },
 		problem: function (n) { return '⚠️ #' + n + ': avisado. La tienda ya lo sabe y te llama o te escribe. No lo marques entregado hasta que te digan.'; },
 		problem_already: function (n) { return '#' + n + ': ya había un problema avisado. La tienda lo está viendo.'; },
@@ -225,6 +230,10 @@
 		var o = find(b.order), n = String(b.order), act = b.action;
 		if (!o) { return { result: 'not_found', message: MSG.not_found() }; }
 		var st = stage(o), code;
+		if (act === 'depositar_dinero') {
+			o.received = true;
+			return { result: 'cash_deposited', action: act, number: n, message: '#' + n + ': efectivo entregado en tienda.', carrera: card(o) };
+		}
 		// 3.14.71.2: «Llegué» (en camino, una vez): en la de verdad avisa a la gestora.
 		if (act === 'en_camino_tienda') { // la pantalla vieja; en v2 el paso 1 es Recogí. No bloquear la práctica.
 			if (st !== 'pickup') { return { result: 'not_now', number: n, message: MSG.not_now(n), carrera: card(o) }; }
@@ -261,6 +270,7 @@
 			else { o.incident = b.motivo; code = 'problem'; note('#' + n + ': Problema «' + PROBLEMS[b.motivo] + '» (la tienda recibiría el aviso).'); }
 		}
 		else if (act === 'suelto') { o.owner = 0; o.stage = 'offered'; code = 'released'; note('Soltaste #' + n + ' (el bot la vuelve a anunciar en el grupo).'); }
+		else if (act === 'depositar_dinero') { o.received = true; code = 'cash_deposited'; note('#' + n + ': efectivo entregado en tienda.'); }
 		var out = { result: code, action: act, number: n, message: MSG[code](n) };
 		if (code === 'delivered' || code === 'already') { out.message += ' ' + sentence(o); }
 		var s2 = stage(o); out.stage = s2;

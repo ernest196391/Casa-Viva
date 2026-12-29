@@ -30,10 +30,12 @@
 		if (state.last) {
 			var dist = meters(state.last, pt);
 			var dt = Math.max(1, (pt.t - state.last.t) / 1000);
-			if (dist >= 4 && dist < 120) {
+			if (dist >= 25 && dist < 120 && dt >= 5) {
 				pack.d.km += dist / 1000;
 				pack.d.sec += dt;
-				pack.d.kcal += (dist / 1000) * 28; // ~28 kcal/km en bici urbana, aproximado
+				var peso = 74;
+				try { peso = +((JSON.parse(localStorage.getItem('palla.v2.extra') || '{}').veh || {}).peso) || 74; } catch (eP) {}
+				pack.d.kcal += (dist / 1000) * 28 * (peso / 74); // ~28 kcal/km en bici urbana, ajustado al peso
 				pack.d.pts.push([+pt.lat.toFixed(5), +pt.lon.toFixed(5)]);
 				if (pack.d.pts.length > 240) { pack.d.pts = pack.d.pts.slice(-240); }
 			}
@@ -51,7 +53,7 @@
 		try {
 			state.watch = navigator.geolocation.watchPosition(onPos, function (err) {
 				state.denied = !!(err && err.code === 1);
-			}, { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 });
+			}, { enableHighAccuracy: false, maximumAge: 8000, timeout: 12000 });
 		} catch (e) { state.denied = true; }
 	}
 	function stop() {

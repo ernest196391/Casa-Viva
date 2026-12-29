@@ -63,7 +63,7 @@
 		var h = '';
 		if (m.offline) {
 			var oferta = !!(m.vistaOferta || (m.offers && m.offers.length && (m.view === 'carreras' || m.view === 'oferta') && !m.verInicio && !m.pending));
-			h += '<div class="cvx-band cvx-band--off" role="status">' + ico('wifi') + '<span>' + esc(oferta ? tx('sinSenalCojo') : tx('sinSenal')) + '</span></div>';
+			h += '<div class="cvx-band cvx-band--off bx-off" role="status">' + ico('wifi') + '<span>Sin señal · Quedó guardado y se envía al volver</span></div>';
 		}
 		if (m.practica) { h += '<div class="cvx-band cvx-band--prac" role="region"><span>' + esc(tx('practica')) + '</span><button type="button" data-act="p-salir">' + esc(tx('salir')) + '</button></div>'; }
 		return h;
@@ -313,17 +313,16 @@
 	function entErr(m) { return m.entErr ? '<p class="cve-err" role="alert">' + esc(m.entErr) + '</p>' : ''; }
 	function pantallaEntrar(m) {
 		var C = m.C || {};
-		return '<div class="cvx cve">' + bandas(m) + entTop('')
-			+ '<main class="cve-main cve-main--entrar"><div class="cve-bloque">'
+		return '<div class="cvx bx"><main class="bx-main bx-center"><span class="bx-logo">' + MARCA + '</span><h1>Pa\'llá</h1><p class="bici-kicker">Coges, llevas, cobras. Sin enredos.</p>'
 			+ entErr(m)
-			+ entCampo('pl-tel', tx('tuMovil'), '<span class="cve-pref">' + esc(tx('prefijo')) + '</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="' + esc(tx('phMovil')) + '" value="' + esc(m.entrarTel || '') + '">', ' cve-campo--tel')
-			+ '<p class="cve-ayuda">' + esc(tx('teLlegaWhatsapp')) + '</p>'
-			+ '<button type="button" class="cvx-btn cve-btn" data-act="codigo">' + esc(tx('mandarmeCodigo')) + '</button>'
+			+ '<section class="bx-card"><label class="bx-lab">Tu número de móvil<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="+53 5 123 4567" value="' + esc(m.entrarTel || '') + '"></label>'
+			+ '<p class="bici-kicker">Te enviamos un código rápido para entrar.</p></section>'
+			+ '<section class="bx-card bx-g"><span>' + ico('carne') + '</span><div><b>¿Eres mensajero nuevo?</b><p>Después solo subes una foto de tu carné para activar tu cuenta.</p></div></section>'
+			+ '<button type="button" class="cvx-btn" data-act="codigo">Recibir código</button>'
 			+ entGoogle(m)
 			+ (C.clave ? '<a class="cve-link cve-link--email" href="#entrar-email">' + esc(tx('conEmail')) + '</a>' : '')
-			+ '</div></main>'
-			+ (C.clave ? '<footer class="cve-pie"><a class="cve-link" href="#crear-cuenta">' + esc(tx('nuevoCrea')) + '</a></footer>' : '')
-			+ (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '') + '</div>';
+			+ (C.clave ? '<p><a class="cve-link" href="#crear-cuenta">' + esc(tx('nuevoCrea')) + '</a></p>' : '')
+			+ '</main>' + (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '') + '</div>';
 	}
 	function pantallaEmail(m) {
 		var e = m.ent || {};
@@ -1378,7 +1377,7 @@
 			+ '<div class="cvx-buscar"><span aria-hidden="true">' + ico('lupa') + '</span><input id="pl-tarifa" type="search" value="' + esc(q) + '" data-act="busca-tarifa" aria-label="' + esc(tx('buscaReparto')) + '" placeholder="' + esc(tx('buscaReparto')) + '">'
 			+ (q ? '<button type="button" class="cvx-iconbtn" data-act="tarifa-borrar" aria-label="' + esc(tx('borrar')) + '">' + ico('x') + '</button>' : '') + '</div>'
 			+ resultado
-			+ (acordeon || '<p class="bici-kicker">No hay tarifas para esa búsqueda.</p>')
+			+ '<div class="cvx-muni-caja">' + (acordeon || '<p class="bici-kicker">No hay tarifas para esa búsqueda.</p>') + '</div>'
 			+ '</main>', '', 'tarifas');
 	}
 	function pantallaTodos(m) {
@@ -1627,7 +1626,7 @@
 		if (extra.hoy === null) { model.hoy = null; }
 		model.dinero = (model.hoy && model.hoy.dinero) || base.hoy.dinero;
 		model.C = Object.assign({ horario: 'de 10:00 a. m. a 5:00 p. m.', horarioDias: 'todos los días', efectivoHora: '4:00 p. m.', paseMin: 5, porConfirmar: [], storeMap: '#' }, C);
-		return pintar(model);
+		return (w.PallaUI && w.PallaUI.pintar ? w.PallaUI.pintar(model) : pintar(model));
 	}
 
 	w.PallaUI = { pintar: pintar, captura: captura, tx: tx, tarifaHit: tarifaHit };
