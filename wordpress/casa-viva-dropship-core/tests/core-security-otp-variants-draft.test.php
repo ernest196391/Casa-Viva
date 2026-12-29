@@ -96,6 +96,7 @@ check( 'sync del padre comprueba titularidad', false !== strpos( $panel, 'CVD_Se
 // ---- 3. Editar un borrador lo mantiene en draft
 check( 'edición de draft mantiene draft aunque pidan publish', CVD_Seller_Store::conservar_draft_al_editar( 'draft', 'publish' ), 'draft' );
 check( 'edición de draft sigue draft si piden draft', CVD_Seller_Store::conservar_draft_al_editar( 'draft', 'draft' ), 'draft' );
+check( 'activar explícito sí publica el borrador', CVD_Seller_Store::conservar_draft_al_editar( 'draft', 'publish', true ), 'publish' );
 check( 'publicado puede pasar a draft al pausar', CVD_Seller_Store::conservar_draft_al_editar( 'publish', 'draft' ), 'draft' );
 check( 'publicado sigue publish si no se pausa', CVD_Seller_Store::conservar_draft_al_editar( 'publish', 'publish' ), 'publish' );
 

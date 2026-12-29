@@ -993,8 +993,10 @@ final class CVD_Seller_Panel {
 		if ( $id > 0 ) {
 			$existing = self::own_item( $id );
 			if ( ! $existing ) { return new WP_Error( 'item', 'Ese producto no te pertenece.' ); }
-			// Un borrador sigue en draft al guardar. Publicar es toggle / visibility_set, no item_save.
-			$next_status = CVD_Seller_Store::conservar_draft_al_editar( (string) $existing->post_status, 'pausado' === $vis ? 'draft' : 'publish' );
+			// Guardar un borrador no lo publica. Elegir Activo/Agotado en el editor sí es la activación explícita.
+			$pedido  = in_array( $vis, array( 'pausado', 'borrador' ), true ) ? 'draft' : 'publish';
+			$activar = isset( $_POST['visibility'] ) && in_array( $vis, array( 'activo', 'agotado' ), true ); // phpcs:ignore
+			$next_status = CVD_Seller_Store::conservar_draft_al_editar( (string) $existing->post_status, $pedido, $activar );
 			wp_update_post( array( 'ID' => $id, 'post_title' => $title, 'post_content' => $desc, 'post_status' => $next_status ) );
 		} else {
 			$limits = class_exists( 'CVD_Seller_Plans' ) ? CVD_Seller_Plans::limits_of( self::$seller->ID ) : array( 'max_items' => 2000 );
