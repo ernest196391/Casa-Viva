@@ -9,6 +9,9 @@ function sanitize_key( $v ) { return strtolower( preg_replace( '/[^a-zA-Z0-9_\-]
 function get_userdata( $id ) { return false; }
 function current_time( ...$args ) { return '2026-11-29 12:00:00'; }
 function get_current_user_id() { return 99; }
+// Core 3.16.1: el historial de administración incluye los detalles para pagar.
+function current_user_can( $cap ) { return 'manage_woocommerce' === $cap; }
+function get_user_meta( $id, $key = '', $single = false ) { return ''; }
 function wc_get_order( $id ) { return $GLOBALS['order']; }
 function clean_post_cache( $id ) {}
 function wp_json_encode( $v ) { return json_encode( $v ); }

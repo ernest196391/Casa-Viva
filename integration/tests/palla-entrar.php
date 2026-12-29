@@ -1,7 +1,7 @@
 <?php
 /**
  * Pa'llá «entrar con móvil + código» (3-dic-2026): prueba sin red. Correr: wp eval-file palla-entrar.php
- * Móvil desconocido · código mal/bien · móvil del bot → «pide al administrador» · SMS apagado/encendido · panel (código + QR) · enlace por tipo.
+ * Móvil desconocido · código mal/bien · móvil del bot → «pídeselo en la tienda» · SMS apagado/encendido · panel (código + QR) · enlace por tipo.
  */
 if ( ! defined( 'CVD_PV_SIN_RED' ) ) { define( 'CVD_PV_SIN_RED', true ); }
 $n = 0;
@@ -21,7 +21,7 @@ $ok( 404 === $s && 'nuevo' === $d['code'], 'móvil desconocido = 404' );
 list( $s, $d ) = $post( 'palla/entrar/codigo', array( 'telefono' => '55577001' ) );
 $ok( 200 === $s && false === $d['sms'], 'WhatsApp: código en cola; sms=false sin pasarela' );
 list( $s, $d ) = $post( 'palla/entrar/codigo', array( 'telefono' => '55577001', 'canal' => 'sms' ) );
-$ok( 409 === $s && 'sin_sms' === $d['code'], 'SMS sin pasarela = «pide al administrador»' );
+$ok( 409 === $s && 'sin_sms' === $d['code'], 'SMS sin pasarela = «pídeselo en la tienda»' );
 
 $cod = $wpdb->get_var( 'SELECT codigo FROM ' . CVD_Triciclub_Db::t( 'codigos' ) . " WHERE canal='whatsapp' ORDER BY id DESC LIMIT 1" );
 list( $s, $d ) = $post( 'palla/entrar', array( 'telefono' => '55577001', 'codigo' => '0000' === $cod ? '1111' : '0000' ) );
@@ -39,7 +39,7 @@ if ( is_wp_error( $buid ) ) { $buid = (int) get_user_by( 'login', 'tc' . $bot )-
 update_user_meta( $buid, 'cvd_tc_telefono', $bot );
 $antes = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . CVD_Triciclub_Db::t( 'codigos' ) );
 list( $s, $d ) = $post( 'palla/entrar/codigo', array( 'telefono' => substr( $bot, -8 ) ) );
-$ok( 409 === $s && 'admin' === $d['code'] && false !== stripos( $d['message'], 'administrador' ), 'móvil del bot sin SMS = pide al administrador' );
+$ok( 409 === $s && 'admin' === $d['code'] && false !== stripos( $d['message'], 'en la tienda' ), 'móvil del bot sin SMS = pide el código en la tienda' );
 $ok( (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . CVD_Triciclub_Db::t( 'codigos' ) ) === $antes, 'no se encola nada para el bot' );
 
 // Con pasarela de SMS viva
