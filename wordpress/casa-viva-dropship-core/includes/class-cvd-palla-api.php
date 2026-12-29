@@ -31,6 +31,32 @@ final class CVD_Palla_Api {
 	private const STORE = 'Casa Viva · Conill A esq. 45 #864';
 	private const STORE_ZONE = 'Nuevo Vedado';
 
+	/** Comercio de la carrera. Si el pedido no trae tienda, Casa Viva. */
+	public static function comercio( WC_Order $order ): array {
+		$id = trim( (string) $order->get_meta( '_cvd_comercio_id', true ) );
+		$nombre = trim( (string) $order->get_meta( '_cvd_comercio_nombre', true ) );
+		$direccion = trim( (string) $order->get_meta( '_cvd_comercio_direccion', true ) );
+		$whatsapp = preg_replace( '/\D+/', '', (string) $order->get_meta( '_cvd_comercio_whatsapp', true ) );
+		$cierre = trim( (string) $order->get_meta( '_cvd_comercio_cierre', true ) );
+		$envio = trim( (string) $order->get_meta( '_cvd_tipo_envio', true ) );
+		$apto = trim( (string) $order->get_meta( '_cvd_vehiculo_apto', true ) );
+		if ( '' === $nombre ) {
+			$nombre = 'Casa Viva';
+			$id = $id !== '' ? $id : 'casa-viva';
+			$direccion = $direccion !== '' ? $direccion : (string) get_option( 'cvd_palla_tienda_direccion', 'Conill A esq. 45 #864' );
+			$whatsapp = $whatsapp !== '' ? $whatsapp : CVD_Palla::whatsapp();
+		}
+		return array(
+			'comercio_id'          => $id !== '' ? $id : 'casa-viva',
+			'comercio_nombre'      => $nombre,
+			'comercio_direccion'   => $direccion !== '' ? $direccion : 'Conill A esq. 45 #864',
+			'comercio_whatsapp'    => $whatsapp,
+			'hora_cierre_efectivo' => $cierre !== '' ? $cierre : (string) get_option( 'cvd_palla_efectivo_hora', '4:00 p. m.' ),
+			'tipo_envio'           => $envio !== '' ? $envio : 'mensajeria',
+			'vehiculo_apto'        => $apto,
+		);
+	}
+
 	public static function register(): void {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 	}
@@ -429,7 +455,7 @@ final class CVD_Palla_Api {
 				'when'     => self::when( $order ),
 				'zone'     => CVD_Delivery::destination_zone( $order ),
 				'muni'     => CVD_Palla_Disponible::zone_of( $order ), // 3.14.83: para marcar «de tu zona»
-				'from'     => 'Casa Viva · ' . self::STORE_ZONE,
+				'from'     => self::comercio( $order )['comercio_nombre'] . ' · ' . self::STORE_ZONE,
 				'items'    => CVD_Order_Lines::texts( $order ),
 				'fee'      => $fee,
 				'feeText'  => $fee > 0 ? self::money( (float) $fee, 'CUP' ) : 'Mensajería por confirmar',
@@ -439,7 +465,7 @@ final class CVD_Palla_Api {
 				'assembly' => $assembly ? 'Hay que armarlo: cobras ' . self::money( (float) $assembly['usd'], 'USD' ) . ' de armado (es tuyo)' : '',
 				'supplier' => (bool) self::suppliers( $order ),
 				'dest'     => self::offer_dest( $order ), // seguimiento-vivo-1712: punto aproximado (~100 m) para el mapa de «Carrera nueva»
-			);
+			) + self::comercio( $order );
 		}
 		return $list;
 	}
@@ -555,7 +581,7 @@ final class CVD_Palla_Api {
 			),
 			'assembly' => $assembly ? self::money( (float) $assembly['usd'], 'USD' ) : '',
 			'money'    => 'delivered' === $stage ? self::money_after( $order ) : self::money_before( $order ),
-		);
+		) + self::comercio( $order );
 	}
 
 	/** Dinero ANTES de entregar: misma cuenta que money_card() de la tarjeta (money_plan()). */

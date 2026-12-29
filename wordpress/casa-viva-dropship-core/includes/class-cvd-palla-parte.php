@@ -161,6 +161,7 @@ final class CVD_Palla_Parte {
 			'pausaTexto' => $paused ? self::PAUSA_TEXTO : '',
 			'formas' => $paused ? self::FORMAS : '',
 			'tope' => $s['tope'],
+			'avisoN' => self::aviso(),
 		);
 	}
 

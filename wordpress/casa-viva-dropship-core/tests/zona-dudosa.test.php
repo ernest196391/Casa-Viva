@@ -24,7 +24,7 @@ check( '#7411 texto', $w[0]['text'], 'La dirección dice «Miraflores nuevos» p
 check( 'Miraflores viejos bien', $C::check( array( 'municipality' => 'Boyeros', 'zone' => 'Miraflores Viejos', 'fee' => 2800, 'address' => 'Calle 2da #6107 Miraflores viejos' ), $rates ), array() );
 check( 'sin nombre de reparto', $C::check( array( 'municipality' => 'Boyeros', 'zone' => 'Miraflores Viejos', 'fee' => 2800, 'address' => 'Calle 2da #6107 A entre A y B' ), $rates ), array() );
 // Otro reparto con tarifa mayor
-$w = $C::check( array( 'municipality' => 'Diez de Octubre', 'zone' => 'Mónaco', 'fee' => 1650, 'address' => 'Aranguren 259 e/ Parque y Nueva, Sevillano' ), $rates );
+$w = $C::check( array( 'municipality' => 'Diez de Octubre', 'zone' => 'Mónaco', 'fee' => 2150, 'address' => 'Aranguren 259 e/ Parque y Nueva, Sevillano' ), $rates );
 check( 'otro reparto mayor', codes( $w ), array( 'otro_reparto' ) );
 check( 'otro reparto delta', $w[0]['delta'], 150 );
 // Es una calle («entre … y Aldabó»): no avisa

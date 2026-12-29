@@ -63,7 +63,7 @@
 		var h = '';
 		if (m.offline) {
 			var oferta = !!(m.vistaOferta || (m.offers && m.offers.length && (m.view === 'carreras' || m.view === 'oferta') && !m.verInicio && !m.pending));
-			h += '<div class="cvx-band cvx-band--off" role="status">' + ico('wifi') + '<span>' + esc(oferta ? tx('sinSenalCojo') : tx('sinSenal')) + '</span></div>';
+			h += '<div class="cvx-band cvx-band--off bx-off" role="status">' + ico('wifi') + '<span>Sin señal · Quedó guardado y se envía al volver</span></div>';
 		}
 		if (m.practica) { h += '<div class="cvx-band cvx-band--prac" role="region"><span>' + esc(tx('practica')) + '</span><button type="button" data-act="p-salir">' + esc(tx('salir')) + '</button></div>'; }
 		return h;
@@ -97,7 +97,7 @@
 		};
 		return '<nav class="cvx-tabs" aria-label="' + esc(tx('tabCarreras')) + '">'
 			+ item('#carreras', 'bici', tx('tabCarreras'), 'carreras')
-			+ item('#perfil', 'persona', tx('tabPerfil'), 'perfil') // palla-perfil-1712: «Perfil» sustituye a «Mi dinero» (que vive en «Ver detalle»)
+			+ item('#dinero', 'billetera', 'Mi dinero', 'dinero')
 			+ item('#tarifas', 'lista', tx('tabTarifas'), 'tarifas')
 			+ item('#ayuda', 'ayuda', tx('tabAyuda'), 'ayuda') + '</nav>';
 	}
@@ -112,7 +112,7 @@
 		if (m.disp && m.disp.on === false) { return ''; }
 		var o = m.offers[0], fee = feeDe(o);
 		var mas = m.offers.length > 1 ? ' (y ' + (m.offers.length - 1) + ' más)' : '';
-		var link = '<button type="button" class="cvx-oferta-aviso" data-act="ver-oferta">🛵 <b>' + esc(tx('carreraNueva')) + '</b>' + (fee ? ' · ' + esc(fee) : '') + esc(mas) + ' · Tocar para ver</button>';
+		var link = '<button type="button" class="cvx-oferta-aviso" data-act="ver-oferta"><b>' + esc(tx('carreraNueva')) + '</b>' + (fee ? ' · ' + esc(fee) : '') + esc(mas) + ' · Tocar para ver</button>';
 		return v === 'carreras' && !m.offline ? '<div class="pl-oferta-acciones">' + link + '<button type="button" data-act="cojo" data-id="' + esc(o.id) + '"' + (m.busy ? ' disabled' : '') + '>Aceptar</button></div>' : link;
 	}
 	function contactLinks(phone, order, mapUrl) {
@@ -132,7 +132,7 @@
 		var p = m.nativePerms;
 		if (!p || p.allGranted) { return ''; }
 		var pill = function (ok, label) {
-			return '<span class="pl-hp-pill' + (ok ? ' is-ok' : '') + '">' + (ok ? '✅ ' : '⚪ ') + esc(label) + '</span>';
+			return '<span class="pl-hp-pill' + (ok ? ' is-ok' : '') + '">' + esc(label) + '</span>';
 		};
 		return '<article class="pl-hormozi-perms" role="region" aria-label="Permisos de Pa\u2019ll\u00e1">'
 			+ '<div class="pl-hp-head"><strong>Activa Pa’llá en 1 toque</strong>'
@@ -234,6 +234,23 @@
 		return '';
 	}
 	function feeDe(o) { return (o && (o.feeText || (o.money && o.money.feeText))) || ''; }
+	function paraTi(o) {
+		if (!o) { return '0 CUP'; }
+		if (o.gana != null && o.gana !== '') { return miles(o.gana) + ' CUP'; }
+		if (o.money && o.money.gana != null) { return miles(o.money.gana) + ' CUP'; }
+		var fee = +(o.fee || (o.money && o.money.fee) || 0);
+		var cut = +(o.pallaCut || (o.money && o.money.pallaCut) || 0);
+		if (fee) { return miles(Math.max(0, fee - cut)) + ' CUP'; }
+		return feeDe(o) || '0 CUP';
+	}
+	function biciSnap() { return (w.PallaBici && w.PallaBici.snapshot) ? w.PallaBici.snapshot() : { kmText: '0,0', km: 0, speed: 0, avg: 0, kcal: 0, min: 0, pts: [] }; }
+	function pasos3(n) {
+		var items = ['1 Recoger', '2 Entregar', '3 Cobrar'];
+		return '<div class="bici-steps">' + items.map(function (lbl, i) {
+			var cls = i + 1 < n ? 'is-done' : (i + 1 === n ? 'is-on' : '');
+			return '<span class="' + cls + '">' + lbl + (i + 1 < n ? ' ✓' : '') + '</span>';
+		}).join('') + '</div>';
+	}
 	function articulos(items, cuando) {
 		var n = (items && items.length) || 0;
 		var k = n === 1 ? 'unArticulo' : 'articulos';
@@ -296,17 +313,16 @@
 	function entErr(m) { return m.entErr ? '<p class="cve-err" role="alert">' + esc(m.entErr) + '</p>' : ''; }
 	function pantallaEntrar(m) {
 		var C = m.C || {};
-		return '<div class="cvx cve">' + bandas(m) + entTop('')
-			+ '<main class="cve-main cve-main--entrar"><div class="cve-bloque">'
+		return '<div class="cvx bx"><main class="bx-main bx-center"><span class="bx-logo">' + MARCA + '</span><h1>Pa\'llá</h1><p class="bici-kicker">Coges, llevas, cobras. Sin enredos.</p>'
 			+ entErr(m)
-			+ entCampo('pl-tel', tx('tuMovil'), '<span class="cve-pref">' + esc(tx('prefijo')) + '</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="' + esc(tx('phMovil')) + '" value="' + esc(m.entrarTel || '') + '">', ' cve-campo--tel')
-			+ '<p class="cve-ayuda">' + esc(tx('teLlegaWhatsapp')) + '</p>'
-			+ '<button type="button" class="cvx-btn cve-btn" data-act="codigo">' + esc(tx('mandarmeCodigo')) + '</button>'
+			+ '<section class="bx-card"><label class="bx-lab">Tu número de móvil<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="+53 5 123 4567" value="' + esc(m.entrarTel || '') + '"></label>'
+			+ '<p class="bici-kicker">Te enviamos un código rápido para entrar.</p></section>'
+			+ '<section class="bx-card bx-g"><span>' + ico('carne') + '</span><div><b>¿Eres mensajero nuevo?</b><p>Después solo subes una foto de tu carné para activar tu cuenta.</p></div></section>'
+			+ '<button type="button" class="cvx-btn" data-act="codigo">Recibir código</button>'
 			+ entGoogle(m)
 			+ (C.clave ? '<a class="cve-link cve-link--email" href="#entrar-email">' + esc(tx('conEmail')) + '</a>' : '')
-			+ '</div></main>'
-			+ (C.clave ? '<footer class="cve-pie"><a class="cve-link" href="#crear-cuenta">' + esc(tx('nuevoCrea')) + '</a></footer>' : '')
-			+ (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '') + '</div>';
+			+ (C.clave ? '<p><a class="cve-link" href="#crear-cuenta">' + esc(tx('nuevoCrea')) + '</a></p>' : '')
+			+ '</main>' + (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '') + '</div>';
 	}
 	function pantallaEmail(m) {
 		var e = m.ent || {};
@@ -376,18 +392,27 @@
 	function pantallaInicio(m) {
 		var disp = m.disp || {};
 		var ganado = (m.dinero && (m.dinero.earnedText || '0')) || '0';
-		var n = (m.carreras && m.carreras.length) || 0;
-		var curso = n === 1 ? tx('carreraEnCurso', { n: 1 }) : (n > 1 ? tx('carrerasEnCurso', { n: n }) : '');
-		// carreras-mapa-1712 (Ernesto 16-dic): sin la «P» arriba; el mapa ocupa todo el alto libre.
-		// mapa-1712b (Ernesto 17-dic): mapa a pantalla completa, sin bordes; «Disponible» y «Hoy» flotan encima en pastillas.
-		return shell(m, '<main class="cvx-main cvx-main--carreras">'
-			+ '<div class="cvx-mapa">' + MAPA + '<div data-mapa-inicio></div></div>'
-			+ '<div class="cvx-flota"><div class="cvx-pill cvx-pill--disp"><span class="cvx-disp"><i class="cvx-punto-mini' + (disp.on ? ' is-on' : '') + '"></i>' + esc(disp.on ? tx('disponible') : tx('desconectado')) + '</span>'
-			+ '<button type="button" class="cvx-switch" data-act="' + (disp.on ? 'disp-off' : 'disp-on') + '" role="switch" aria-pressed="' + (disp.on ? 'true' : 'false') + '" aria-label="' + esc(tx('disponible')) + '"><i></i></button></div>'
-			+ '<div class="cvx-pill cvx-pill--hoy"><span class="cvx-label">' + esc(tx('hoy')) + '</span><b>' + esc(ganado) + ' ' + esc(tx('cup')) + '</b></div></div>'
-			+ (curso ? '<a class="cvx-pill cvx-pill--curso" href="#lista"><span>' + esc(curso) + '</span><span class="cvx-chev">›</span></a>' : '')
-
-			+ '</main>', '', 'carreras');
+		var snap = biciSnap();
+		var activas = (m.carreras || []).filter(function (c) { return c && c.stage !== 'delivered'; });
+		var n = activas.length;
+		var cursoHref = n === 1 ? ('#carrera/' + activas[0].id) : (n > 1 ? '#lista' : '');
+		var cursoTxt = n === 1 ? '1 carrera en curso ›' : (n + ' carreras en curso ›');
+		var linea = disp.on ? ('En línea · ' + snap.kmText + ' km hoy') : 'Estás desconectado';
+		var cta = disp.on ? '' : '<button type="button" class="cvx-btn bici-offline-cta" data-act="disp-on">Ponerme disponible</button>';
+		return shell(m, '<main class="bici-home">'
+			+ '<div class="bici-mapfill cvx-mapa">' + MAPA + '<div data-mapa-inicio></div></div>'
+			+ '<div class="bici-pills">'
+			+ '<button type="button" class="bici-pill" data-act="' + (disp.on ? 'disp-off' : 'disp-on') + '"><i class="bici-dot' + (disp.on ? ' is-on' : '') + '"></i>' + (disp.on ? 'Disponible' : 'Desconectado') + '</button>'
+			+ '<a class="bici-pill" href="#dinero">' + esc(ganado) + ' CUP ›</a>'
+			+ (n ? '<a class="bici-pill bici-curso-pill" href="' + esc(cursoHref) + '">' + esc(cursoTxt) + '</a>' : '')
+			+ '</div>'
+			+ '<button type="button" class="bici-gps" data-act="centrar-inicio" aria-label="Centrar en mí">' + ico('centrar') + '</button>'
+			+ '<section class="bici-card"><div class="bici-card__top"><span class="bici-mark">' + MARCA + '</span><div><b>' + esc(linea) + '</b>'
+			+ (n ? '<a class="bici-curso" href="' + esc(cursoHref) + '">' + esc(cursoTxt) + '</a>' : '')
+			+ '</div></div>' + cta
+			+ '<div class="bici-card__links"><a href="#ajustes">Mis zonas</a>'
+			+ ((m.hoy && m.hoy.tester) || m.practica ? '<button type="button" data-act="probar">Probar carrera ›</button>' : '<a href="#ayuda">Ayuda ›</a>')
+			+ '</div></section></main>', '', 'carreras');
 	}
 	function miles(n) { return String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
 	// mi-cuenta-1712 (Ernesto 17-dic, opción 1 de la tarjeta): «Carrera nueva» a pantalla crema, sin mapa. La cifra, debajo la
@@ -402,21 +427,25 @@
 		if (o.shippingBreakdown) parte += '<p class="cvx-of__parte" style="opacity:.82;font-size:.82rem;margin-top:2px">' + esc(o.shippingBreakdown) + '</p>';
 		var muni = o.muni && sinAcento(o.muni) !== sinAcento(o.zone) && sinAcento(o.zone).indexOf(sinAcento(o.muni)) === -1 ? o.muni : '';
 		var entrega = [o.zone || '', muni].filter(function (x) { return x; }).join(', ');
-		var km = (m.ofKm && m.ofKm[o.id]) || '';
+		var km = (m.ofKm && m.ofKm[o.id]) || (m.practica ? '4,2 km' : '');
 		var fila = function (ic, label, val, attrs, valAttr) {
 			return '<div class="cvx-row cvx-of__fila"' + (attrs || '') + '>' + ico(ic) + '<span class="cvx-row__txt">' + esc(label) + '<b' + (valAttr || '') + '>' + esc(val) + '</b></span></div>';
 		};
-		return shell(m, '<main class="cvx-main cvx-of" data-of-oferta="' + esc(o.id) + '">'
-			+ '<h1 class="cvx-h">' + esc(tx('carreraNueva')) + '</h1>'
-			+ '<p class="cvx-cifra cvx-of__cifra">' + esc(feeDe(o)) + '</p>' + parte
-			+ '<div class="cvx-of__filas">'
-			+ fila('origen', tx('ofRecoger'), o.from || tx('casaVivaTienda'))
-			+ (entrega ? fila('pin', tx('ofEntregar'), entrega) : '')
-			+ fila('tramo', tx('ofDistancia'), km, ' data-of-km-fila' + (km ? '' : ' hidden'), ' data-of-km')
-			+ '</div></main>',
-			'<div class="cvx-acciones cvx-of__btns">'
-			+ '<button type="button" class="cvx-btn cvx-btn--borde" data-act="rechazar" data-id="' + esc(o.id) + '">' + esc(tx('rechazar')) + '</button>'
-			+ '<button type="button" class="cvx-btn" data-act="cojo" data-id="' + esc(o.id) + '"' + (off || m.busy ? ' disabled' : '') + '>' + esc(tx('laCojo')) + '</button></div>');
+		var zona = (o.zone || '').split(',')[0] || 'Zona';
+		var min = (m.ofMin && m.ofMin[o.id]) || (m.practica ? '18 min' : '');
+		return shell(m, '<main class="bici-oferta" data-of-oferta="' + esc(o.id) + '">'
+			+ '<div class="bici-oferta__map cvx-mapa">' + MAPA + '<div data-mapa-inicio></div></div>'
+			+ '<section class="bici-sheet"><div class="bici-asa" aria-hidden="true"></div>'
+			+ '<p class="bici-kicker">Carrera nueva · Bici</p>'
+			+ '<p class="bici-kicker">Para ti</p>'
+			+ '<p class="bici-hero">' + esc(paraTi(o).replace(' CUP', '')) + '<small>CUP</small></p>'
+			+ '<div class="bici-metrics"><div><b data-of-km>' + esc(km || '—') + '</b><span>Distancia</span></div>'
+			+ '<div><b>' + esc(min || '—') + '</b><span>Tiempo</span></div>'
+			+ '<div><b>' + esc(zona) + '</b><span>Zona</span></div></div>'
+			+ '<div class="bici-ruta"><i></i><p>Casa Viva<small>Recoger</small></p><i class="is-end"></i><p>' + esc(zona) + '<small>' + esc(o.collect || '') + '</small></p></div>'
+			+ '<div class="bici-actions"><button type="button" class="bici-ghost" data-act="rechazar" data-id="' + esc(o.id) + '">Pasar</button>'
+			+ '<button type="button" class="cvx-btn" data-act="cojo" data-id="' + esc(o.id) + '"' + (off || m.busy ? ' disabled' : '') + '>La cojo</button></div>'
+			+ '</section></main>');
 	}
 	// El marco común del seguimiento: bandas arriba, mapa a sangre (data-pv-app-mapa, lo monta app.js), pastilla y logo, panel crema.
 	function escena(m, pill, pillHref, panel, extra, tipo) {
@@ -430,49 +459,45 @@
 	// seguimiento-vivo-1712 · S1–S6: la carrera con el mapa. Las cifras (min, km, %) las pone app.js sin repintar la pantalla.
 	function pantallaVivo(m) {
 		var c = m.carrera || {}, cu = c.customer || {}, v = (m.vivo && m.vivo[c.id]) || {};
-		var enCaminoTienda = c.deliveryStatus === 'to_store' || !!c.enTienda;
-		var etapa = c.stage === 'delivered' ? 'depositar' : (c.stage === 'route' ? 'cliente' : (enCaminoTienda ? 'entienda' : 'tienda'));
-		var busy = function (a) { return m.busy === a + '-' + c.id ? ' pv-btn--busy' : ''; };
-		var feeC = feeDe(c), feeTag = feeC ? '<span class="pv-fee" title="' + esc(tx('tuMensajeria')) + '">' + esc(feeC) + '</span>' : '';
-		var tel = cu.phone ? 'tel:+' + String(cu.phone).replace(/\D/g, '') : '';
-		var mapUrl = (etapa === 'tienda' || etapa === 'entienda' || etapa === 'depositar') ? ((m.C && m.C.storeMap) || c.map || '') : (c.map || (m.C && m.C.storeMap) || '');
-		var panel, extra = '';
-		var centrar = '<button type="button" class="pv-redondo pv-centrar" data-act="pv-centrar" aria-label="' + esc(tx('centrarMapa')) + '">' + ico('centrar') + '</button>';
-		var stepsHtml = pasos4(c);
-		if (etapa === 'tienda') {
-			panel = stepsHtml
-				+ '<p class="pv-etiqueta pv-etiqueta--fee"><span>Paso 1 · Recogida en tienda</span>' + feeTag + '</p>'
-				+ '<p class="pv-titulo">Casa Viva' + (c.pickup && c.pickup.zone ? ' · ' + esc(c.pickup.zone) : '') + '</p>'
-				+ '<p class="pv-sub">' + esc(calleTienda(c, m.C)) + '</p>'
-				+ '<button type="button" class="pv-btn pv-btn--petrol' + busy('en_camino_tienda') + '" data-act="en-camino-tienda" data-id="' + esc(c.id) + '">Voy camino a la tienda</button>'
-				+ '<div class="pv-enlaces"><a href="#pedido/' + esc(c.id) + '">' + esc(tx('verPedido')) + '</a><button type="button" data-act="ir-algo" data-id="' + esc(c.id) + '">' + esc(tx('algoPasa')) + '</button></div>';
-			extra = centrar;
-		} else if (etapa === 'entienda') {
-			panel = stepsHtml
-				+ '<p class="pv-etiqueta pv-etiqueta--fee"><span>Paso 2 · En camino a la tienda</span>' + feeTag + '</p>'
-				+ '<p class="pv-titulo">Casa Viva' + (c.pickup && c.pickup.zone ? ' · ' + esc(c.pickup.zone) : '') + '</p>'
-				+ '<p class="pv-sub">' + esc(calleTienda(c, m.C)) + '</p>'
-				+ '<button type="button" class="pv-btn pv-btn--petrol' + busy('recogi') + '" data-act="recogi" data-id="' + esc(c.id) + '">Recogí en tienda</button>'
-				+ '<div class="pv-enlaces"><a href="#pedido/' + esc(c.id) + '">' + esc(tx('verPedido')) + '</a><button type="button" data-act="ir-algo" data-id="' + esc(c.id) + '">' + esc(tx('algoPasa')) + '</button></div>';
-			extra = centrar;
-		} else if (etapa === 'cliente') {
-			panel = stepsHtml
-				+ '<p class="pv-etiqueta pv-etiqueta--fee"><span>Paso 3 · Con mensajero</span>' + feeTag + '</p>'
-				+ '<p class="pv-titulo">' + esc(cu.name ? corto(cu.name) : ('Pedido #' + (c.number || ''))) + '</p>'
-				+ '<p class="pv-sub">' + esc([cu.address, cu.zone].filter(Boolean).join(', ')) + '</p>'
-				+ '<a class="pv-btn pv-btn--petrol" href="#cobrar/' + esc(c.id) + '">Entregué al cliente</a>'
-				+ '<div class="pv-enlaces"><a href="#pedido/' + esc(c.id) + '">' + esc(tx('verPedido')) + '</a><button type="button" data-act="ir-algo" data-id="' + esc(c.id) + '">' + esc(tx('algoPasa')) + '</button></div>';
-			extra = (tel ? '<a class="pv-redondo pv-llamar" href="' + esc(tel) + '" aria-label="Llamar al móvil del cliente">' + ico('telefono') + '</a>' : '') + centrar;
+		var snap = biciSnap();
+		var pickup = c.stage === 'pickup';
+		var arrived = !pickup && !!c.arrived;
+		var km = v.km || (m.ofKm && m.ofKm[c.id]) || (m.practica ? '4,2 km' : '—');
+		var min = v.min || (m.practica ? '18 min' : '—');
+		var wa = cu.phone ? ('https://wa.me/' + String(cu.phone).replace(/\D/g, '')) : '';
+		var tel = cu.phone ? ('tel:+' + String(cu.phone).replace(/\D/g, '')) : '';
+		var llegar = pickup ? ((m.C && m.C.storeMap) || '#') : (m.llegar || c.map || '#');
+		var pago = (c.money && c.money.prepaid) ? 'Pagado por Zelle · No cobrar efectivo' : ((c.money && c.money.transfer) ? 'Transferencia · No cobrar efectivo' : ('Cobrar ' + (tiendaMonto(c.money) || 'lo del vale')));
+		var panel = '';
+		if (pickup) {
+			panel = pasos3(1)
+				+ '<div class="bici-hud"><div><b>' + esc(paraTi(c).replace(' CUP', '')) + '</b><span>Para ti</span></div><div><b>' + esc(km) + '</b><span>km</span></div><div><b>' + esc(min) + '</b><span>min</span></div></div>'
+				+ '<div class="bici-rowlink"><span>Casa Viva · #' + esc(c.number || '') + '</span><a href="' + esc(llegar) + '" target="_blank" rel="noopener">Cómo llegar</a></div>'
+				+ '<a class="bici-rowlink" href="#pedido/' + esc(c.id) + '"><span>Vale</span><span>›</span></a>'
+				+ '<button type="button" class="cvx-btn" data-act="recogi" data-id="' + esc(c.id) + '">Recogí</button>';
+		} else if (!arrived) {
+			panel = pasos3(2)
+				+ '<div class="bici-hud"><div><b>' + esc(min) + '</b><span>min</span></div><div><b>' + esc(km) + '</b><span>km</span></div><div><b>En ruta</b><span>Llegada</span></div></div>'
+				+ '<button type="button" class="bici-rowlink" data-act="llegue" data-id="' + esc(c.id) + '" style="width:100%;background:none;border:0;border-top:1px solid #DDD6CA"><span>' + esc((cu.first || cu.name || 'Cliente') + ' · ' + (cu.address || cu.zone || '')) + '</span><span>›</span></button>'
+				+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '</div>';
 		} else {
-			var montoDep = c.depositAmountText || (c.money && c.money.bring) || '';
-			panel = stepsHtml
-				+ '<p class="pv-etiqueta pv-etiqueta--fee"><span>Paso 4 · Dinero pendiente</span>' + feeTag + '</p>'
-				+ '<p class="pv-titulo">' + esc(montoDep ? ('Depositar ' + montoDep) : 'Depositar dinero en tienda') + '</p>'
-				+ '<p class="pv-sub">' + esc(calleTienda(c, m.C)) + '</p>'
-				+ '<button type="button" class="pv-btn pv-btn--petrol' + busy('depositar_dinero') + '" data-act="depositar-preguntar" data-id="' + esc(c.id) + '">Deposité el dinero</button>';
-			extra = centrar;
+			panel = pasos3(2)
+				+ '<p class="bici-kicker">Llegaste al destino · #' + esc(c.number || '') + '</p>'
+				+ '<div class="bici-client"><h2>' + esc(cu.name || 'Cliente') + '</h2><p>' + esc([cu.address, cu.zone].filter(Boolean).join(', ')) + '</p>'
+				+ '<p class="bici-pay">' + esc(pago) + '</p>'
+				+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '<a href="#pedido/' + esc(c.id) + '">Ver vale ›</a></div></div>'
+				+ '<div class="cvx-swipe bici-slide" data-swipe data-id="' + esc(c.id) + '" role="button" aria-label="Desliza para entregar"><span class="cvx-swipe__bola" aria-hidden="true">' + ico('flecha') + '</span><b>Desliza para entregar</b></div>';
 		}
-		return escena(m, '#' + (c.number || ''), '#pedido/' + c.id, panel + contactLinks(cu.phone, c.number, mapUrl) + valeCompacto(c, etapa === 'tienda' || etapa === 'entienda'), extra, etapa);
+		var nav = !pickup && !arrived;
+		return '<div class="cvx"><div class="bici-vivo' + (nav ? ' is-nav' : '') + '" data-pv-tipo="carrera">' + bandas(m)
+			+ '<div class="bici-vivo__map"><div data-mapa-inicio></div><div class="pv-mapa" data-pv-app-mapa></div></div>'
+			+ '<a class="bici-pill" data-act="atras" href="#carreras" style="position:absolute;z-index:6;top:calc(12px + env(safe-area-inset-top));left:16px;width:44px;padding:0;justify-content:center" aria-label="Atrás">' + ico('atras') + '</a>'
+			+ (nav ? '<div class="bici-banner"><span>' + ico('navegar') + '</span><div><b>' + esc(km) + '</b><span>Hacia ' + esc(cu.address || cu.zone || 'el destino') + '</span></div></div>'
+				+ '<div class="bici-speed">' + esc(String(snap.speed || 0)) + ' <small>km/h</small></div>' : '')
+			+ '<button type="button" class="bici-gps" data-act="pv-centrar" aria-label="Centrar en mí">' + ico('centrar') + '</button>'
+			+ '<section class="bici-panel">' + panel + '</section>'
+			+ (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '')
+			+ '</div></div>';
 	}
 	function valeItemsText(list) {
 		if (!list || !list.length) { return ''; }
@@ -508,7 +533,7 @@
 			+ row('Horario', [c.when, c.eta].filter(Boolean).join(' · '))
 			+ row('Notas', cu.note || '');
 		if (!body) { return ''; }
-		return '<details class="pv-vale"' + (openDefault ? ' open' : '') + '><summary>📋 Vale #' + esc(c.number || '') + ' · ver datos completos</summary><div class="pv-vale-body">' + body + '</div></details>';
+		return '<details class="pv-vale"' + (openDefault ? ' open' : '') + '><summary>Vale #' + esc(c.number || '') + ' · ver datos</summary><div class="pv-vale-body">' + body + '</div></details>';
 	}
 	function rutaCorta(desde, hasta) {
 		return '<div class="cvx-ruta"><div class="cvx-ruta__marcas"><i></i><b></b>' + ico('pin') + '</div><div class="cvx-ruta__txt"><p>' + esc(desde || '') + '</p><p>' + esc(hasta || '') + '</p></div></div>';
@@ -620,23 +645,22 @@
 	function pantallaHecho(m) {
 		var c = m.carrera || {};
 		var mny = c.money || {};
-		var fee = (m.cobro && m.cobro.fee) || mny.feeText || '';
-		var efectivo = m.cobro ? m.cobro.efectivo : esEfectivo(mny, m.form && m.form.como);
-		var hora = (m.C && m.C.efectivoHora) || '';
-		var extra = '';
-		if (efectivo && hora) {
-			var hm = /(\d{1,2}):(\d{2})\s*([ap])/i.exec(hora), tope = hm ? (+hm[1] % 12 + (/p/i.test(hm[3]) ? 12 : 0)) * 60 + (+hm[2]) : 0, ahora = new Date();
-			var manana = tope && ahora.getHours() * 60 + ahora.getMinutes() >= tope; // qa-1712: a las 9 p. m. no puede decir «hoy, hasta las 4:00 p. m.»
-			extra = '<p>' + esc(tx(manana ? 'llevaEfectivoManana' : 'llevaEfectivo')) + '</p><p class="cvx-sub cvx-hora-limite">' + ico('reloj') + esc(tx(manana ? 'antesDeLas' : 'hastaLas', { hora: hora })) + '</p>';
-		}
-		var pieBtns = efectivo && c.id
-			? btn('Deposité el dinero', 'depositar-preguntar', { id: c.id }) + textBtn(tx('seguir'), 'hecho-seguir')
-			: btn(tx('seguir'), 'hecho-seguir');
-		return shell(m, top('') + '<main class="cvx-main">'
-			+ '<div class="cvx-bola">' + ico('check') + '</div>'
-			+ '<h1 class="cvx-h">' + esc(tx('entregado')) + '</h1>'
-			+ '<p>' + esc(tx('graciasGanaste', { monto: fee })) + '</p>' + extra + '</main>',
-			acciones(pieBtns));
+		var snap = biciSnap();
+		var cash = mny.prepaid ? 'Pagado por Zelle · Nada que llevar a la tienda' : (mny.bring && mny.bring !== 'Nada' ? ('Para la tienda · ' + mny.bring) : 'Nada que llevar a la tienda');
+		var d = (m.hoy && m.hoy.dinero) || {};
+		return '<div class="cvx bici-done">' + bandas(m)
+			+ '<div class="bici-check">' + ico('check') + '</div>'
+			+ '<h1>Entrega completada</h1>'
+			+ '<p class="bici-kicker">#' + esc(c.number || '') + ' · Casa Viva → ' + esc((c.customer && (c.customer.zone || '')).split(',')[0] || '') + '</p>'
+			+ '<p class="bici-kicker" style="text-align:center;margin-top:24px">Tu mensajería</p>'
+			+ '<p class="bici-plus">+' + esc(paraTi(c).replace(' CUP', '')) + ' CUP</p>'
+			+ '<p class="bici-kicker" style="text-align:center">' + esc(cash) + '</p>'
+			+ '<section class="bici-trip"><div class="bici-trip__map" aria-hidden="true"></div>'
+			+ '<div class="bici-trip__kpis"><div><b>' + esc(snap.kmText) + ' km</b><span>Distancia</span></div><div><b>' + esc(String(snap.min || '—')) + ' min</b><span>Tiempo</span></div><div><b>' + esc(String(snap.avg || '—')) + ' km/h</b><span>Media</span></div><div><b>~' + esc(String(snap.kcal || 0)) + ' cal</b><span>Aprox.</span></div></div>'
+			+ '<p class="bici-kicker" style="text-align:center;margin-top:10px">Hoy acumulas ' + esc(snap.kmText) + ' km · ' + esc(String(d.delivered || 0)) + ' entregas</p></section>'
+			+ '<button type="button" class="cvx-btn" data-act="hecho-seguir">Seguir disponible</button>'
+			+ (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '')
+			+ '</div>';
 	}
 	function pantallaAlgo(m) {
 		var c = m.carrera || {};
@@ -760,8 +784,48 @@
 		// palla-perfil-1712: es el «Ver detalle» de la Billetera de Perfil (flecha atrás a Perfil). «Mi cuenta» siempre a mano.
 		var parte = parteHtml(m);
 		if (!parte && m.perfil && m.perfil.parte && m.perfil.parte.on) { parte = '<div class="cvx-parte"><a class="cvx-parte__ir" href="#cuenta"><span class="cvx-parte__l">' + esc(tx('miCuenta')) + '</span><span class="cvx-chev" aria-hidden="true">›</span></a></div>'; }
-		return shell(m, '<main class="cvx-main cvx-cu"><div class="cvx-cu__top">' + atras('#perfil') + '</div><h1 class="cvx-h">' + esc(tx('billetera')) + '</h1>' + seg
-			+ hoyBloque + rows + parte + '<a class="cvx-btn-slim cvx-din-hist" href="#historial">' + ico('lista') + '<span>' + esc(tx('historialCarreras')) + '</span></a></main>', acciones(btn(tx('comoLlegarTienda'), '', { href: (m.C && m.C.storeMap) || '#' })), 'perfil');
+		var tot = (m.hist && m.hist[tab]) || null;
+		var earnedShow = tot ? (tot.earnedText || '0') : (tab === 'hoy' ? (d.earnedText || '0') : '—');
+		var deliveredN = tot ? +(tot.count || 0) : (tab === 'hoy' ? +(d.delivered || 0) : null);
+		var deliveredShow = deliveredN == null ? '—' : (deliveredN + (deliveredN === 1 ? ' entrega' : ' entregas'));
+		var p = (m.hoy && m.hoy.parteApp) || null;
+		var tope = p && p.tope != null ? +p.tope : 0;
+		var avisoN = p && (p.avisoN != null || p.aviso != null) ? +(p.avisoN != null ? p.avisoN : p.aviso) : null;
+		var pend = p ? Math.max(0, +(p.pendiente || 0)) : 0;
+		var pct = tope > 0 ? Math.min(100, Math.round(pend * 1000 / tope) / 10) : 0;
+		var parteBar = (p && tope > 0)
+			? ('<p class="bici-kicker" style="margin-top:14px">Parte de Pa\'llá · ' + esc(miles(pend)) + ' / ' + esc(miles(tope)) + ' CUP'
+				+ (avisoN != null ? (' · Aviso a los ' + esc(miles(avisoN))) : '') + '</p>'
+				+ '<div class="bici-bar" role="img" aria-label="Parte de Pa\'llá ' + esc(miles(pend)) + ' de ' + esc(miles(tope)) + ' CUP"><i style="width:' + pct + '%"></i></div>')
+			: '';
+		var snap = biciSnap();
+		var bars = (w.PallaBici && w.PallaBici.weekBars) ? w.PallaBici.weekBars() : [];
+		var maxKm = Math.max(0.4, Math.max.apply(null, bars.map(function (b) { return b.km || 0; }).concat([0.4])));
+		var dias = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+		var week = '<div class="bici-week">' + dias.map(function (lb, i) {
+			var h = Math.max(8, Math.round(((bars[i] && bars[i].km) || 0) * 64 / maxKm));
+			return '<div class="' + (bars[i] && bars[i].today ? 'is-on' : '') + '"><i style="height:' + h + 'px"></i><span>' + lb + '</span></div>';
+		}).join('') + '</div>';
+		var cupkm = snap.km > 0.2 ? Math.round((+(d.earned || String(d.earnedText || '0').replace(/\./g, '')) || 0) / snap.km) : 0;
+		var tiendaCta = d.pendingText ? '<a class="cvx-btn" href="' + esc((m.C && m.C.storeMap) || '#') + '" target="_blank" rel="noopener">Cómo llegar a la tienda</a>' : '';
+		return shell(m, '<main class="bici-money"><h1>Mi dinero</h1>'
+			+ '<div class="bici-seg" role="tablist">'
+			+ [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']].map(function (it) {
+				return '<button type="button" role="tab" data-act="dtab" data-tab="' + it[0] + '" aria-selected="' + (tab === it[0]) + '">' + it[1] + '</button>';
+			}).join('') + '</div>'
+			+ '<p class="bici-earn">' + esc(earnedShow) + ' <small>CUP</small></p>'
+			+ '<p class="bici-kicker">Tu mensajería · ' + esc(deliveredShow) + '</p>'
+			+ '<div class="bici-store"><div><b>Para la tienda</b><div class="bici-kicker">' + (d.pendingText ? 'Efectivo pendiente' : 'Sin efectivo pendiente') + '</div></div><b>' + esc(d.pendingText || '0 USD') + '</b></div>'
+			+ tiendaCta
+			+ parteBar
+			+ '<section class="bici-day"><b>Mi día en bici</b>'
+			+ '<div class="bici-hud" style="margin-top:10px"><div><b>' + esc(snap.kmText) + ' km</b><span>Distancia</span></div><div><b>' + esc(String(snap.avg || 0).replace('.', ',')) + ' km/h</b><span>Promedio</span></div><div><b>~' + esc(String(snap.kcal || 0)) + ' cal</b><span>Calorías</span></div></div>'
+			+ (cupkm ? '<p class="bici-kicker">' + esc(miles(cupkm)) + ' CUP/km</p>' : '')
+			+ week
+			+ '<a class="bici-garmin" href="#garmin"><span>Mi Garmin y sensores</span><span>›</span></a>'
+			+ '<a class="bici-garmin" href="#perfil"><span>Perfil</span><span>›</span></a>'
+			+ '<a class="bici-garmin" href="#historial"><span>Historial</span><span>›</span></a>'
+			+ '</section>' + rows + '</main>', '', 'dinero');
 	}
 	// parte-app-1612: línea discreta con la parte de la app (acumulado y pagado), aviso suave y, si pasó del tope, la pausa.
 	function parteHtml(m) {
@@ -776,8 +840,8 @@
 	// Pendiente, barra hasta el tope con la marca del aviso, carreras (zona, fecha, tarifa, parte) y pagos anotados.
 	function pantallaCuenta(m) {
 		var c = m.cuenta || {};
-		var tope = +c.tope || 3500, aviso = +c.aviso || 2000, pend = Math.max(0, +c.pendiente || 0);
-		var pct = Math.min(100, Math.round(pend * 1000 / tope) / 10), marca = Math.min(100, Math.round(aviso * 1000 / tope) / 10);
+		var tope = c.tope != null ? +c.tope : 0, aviso = c.aviso != null ? +c.aviso : null, pend = Math.max(0, +c.pendiente || 0);
+		var pct = tope > 0 ? Math.min(100, Math.round(pend * 1000 / tope) / 10) : 0, marca = (tope > 0 && aviso != null) ? Math.min(100, Math.round(aviso * 1000 / tope) / 10) : 0;
 		var car = (c.carreras || []).map(function (r) {
 			return '<div class="cvx-row cvx-cu__fila"><span class="cvx-row__txt">' + esc(r.zona) + '<small>' + esc(r.fecha) + '</small></span>'
 				+ '<span class="cvx-row__der">' + esc(r.tarifa) + '</span><span class="cvx-cu__parte">' + esc(r.parte) + '</span></div>';
@@ -790,8 +854,8 @@
 			+ '<h1 class="cvx-h">' + esc(tx('miCuenta')) + '</h1>'
 			+ '<p class="cvx-label">' + esc(tx('pendientePalla')) + '</p>'
 			+ '<p class="cvx-cifra cvx-cu__cifra">' + esc(m.cuenta && !c.error ? (c.pendienteText || (miles(pend) + ' ' + tx('cup'))) : '—') + '</p>'
-			+ '<div class="cvx-cu__barra" role="img" aria-label="' + esc(miles(pend) + ' / ' + miles(tope)) + '"><i style="width:' + pct + '%"></i><b style="left:' + marca + '%"></b></div>'
-			+ '<div class="cvx-cu__escala" aria-hidden="true"><span style="left:' + marca + '%">' + esc(miles(aviso)) + '</span><span class="cvx-cu__fin">' + esc(miles(tope)) + '</span></div>'
+			+ (tope > 0 ? ('<div class="cvx-cu__barra" role="img" aria-label="' + esc(miles(pend) + ' / ' + miles(tope)) + '"><i style="width:' + pct + '%"></i>' + (aviso != null ? '<b style="left:' + marca + '%"></b>' : '') + '</div>'
+			+ '<div class="cvx-cu__escala" aria-hidden="true">' + (aviso != null ? '<span style="left:' + marca + '%">' + esc(miles(aviso)) + '</span>' : '') + '<span class="cvx-cu__fin">' + esc(miles(tope)) + '</span></div>') : '')
 			+ (c.pausado ? '<p class="cvx-cu__nota">' + esc(c.pausaTexto || '') + (c.formas ? ' ' + esc(c.formas) : '') + '</p>' : '')
 			+ '<a class="cvx-btn-slim cvx-cu__pagar" href="#transferir">' + ico('tarjeta') + '<span>' + esc(tx('pagarPorTransferencia')) + '</span></a>'
 			+ (car ? '<p class="cvx-label cvx-cu__sec">' + esc(tx('cuentaCarreras')) + '</p>' + car : '')
@@ -1002,12 +1066,12 @@
 		var resumen = '<section class="cvx-hs-res" aria-label="Resumen del período">'
 			+ '<div class="cvx-hs-res__c"><span>Carreras</span><b>' + esc(loading && !m.histDet ? '—' : miles(tot.carreras || 0)) + '</b></div>'
 			+ '<div class="cvx-hs-res__c"><span>Ganaste</span><b>' + esc(loading && !m.histDet ? '—' : (tot.ganancia_texto || '0 CUP')) + '</b></div>'
-			+ '<div class="cvx-hs-res__c"><span>Parte Pa\'llá</span><b>' + esc(loading && !m.histDet ? '—' : (tot.parte_app_texto || '0 CUP')) + '</b></div>'
+			+ '<div class="cvx-hs-res__c"><span>Parte de Pa\'llá</span><b>' + esc(loading && !m.histDet ? '—' : (tot.parte_app_texto || '0 CUP')) + '</b></div>'
 			+ '</section>';
 
 		var listaHtml = '';
 		if (loading && !items.length) {
-			listaHtml = '<div class="cvx-card-b"><p class="cvx-subp__nota" style="margin:0">Cargando carreras…</p></div>';
+			listaHtml = '<div class="bici-skel" aria-hidden="true"></div><div class="bici-skel" aria-hidden="true"></div><p class="bici-kicker">Cargando carreras…</p><button type="button" class="cvx-btn" data-act="hist-retry">Reintentar</button>';
 		} else if (!items.length) {
 			listaHtml = '<div class="cvx-card-b"><p class="cvx-subp__nota" style="margin:0">' + esc(tx('sinEntregasPeriodo')) + '</p></div>';
 		} else {
@@ -1052,7 +1116,7 @@
 
 		var listaHtml = '';
 		if (loading && !m.avisos) {
-			listaHtml = '<div class="cvx-card-b"><p class="cvx-subp__nota" style="margin:0">Cargando avisos…</p></div>';
+			listaHtml = '<div class="bici-skel" aria-hidden="true"></div><div class="bici-skel" aria-hidden="true"></div><p class="bici-kicker">Cargando avisos…</p><button type="button" class="cvx-btn" data-act="av-retry">Reintentar</button>';
 		} else if (!items.length) {
 			listaHtml = '<div class="cvx-card-b cvx-av-empty"><span class="cvx-av-empty__ic">' + ico('campana') + '</span><p class="cvx-subp__nota" style="margin:0">' + esc(tx('sinAvisos')) + '</p></div>';
 		} else {
@@ -1109,9 +1173,9 @@
 		// Billetera (tarjeta oscura)
 		var p = (m.hoy && m.hoy.parteApp) || null;
 		var verParte = !!p || !!(pf.parte && pf.parte.on);
-		var tope = +((p && p.tope) || (pf.parte && pf.parte.tope) || 3500), aviso = +((pf.parte && pf.parte.aviso) || 2000);
+		var tope = +((p && p.tope) || (pf.parte && pf.parte.tope) || 0), aviso = (p && p.avisoN != null) ? +p.avisoN : ((pf.parte && pf.parte.aviso != null) ? +pf.parte.aviso : null);
 		var pend = Math.max(0, +((p && p.pendiente) || 0));
-		var w = Math.min(100, Math.round(pend * 1000 / tope) / 10), mk = Math.min(100, Math.round(aviso * 1000 / tope) / 10);
+		var w = tope > 0 ? Math.min(100, Math.round(pend * 1000 / tope) / 10) : 0, mk = (tope > 0 && aviso != null) ? Math.min(100, Math.round(aviso * 1000 / tope) / 10) : 0;
 		var hora = (m.C && m.C.efectivoHora) || '';
 		// 27-dic v2 (propuesta aprobada en estilo): «Ganado hoy: 8,000 CUP» en una línea, como la tarjeta de la propuesta.
 		var bil = '<section class="cvx-pf__bil" aria-label="' + esc(tx('billetera')) + '"><p class="cvx-pf__bl">' + esc(tx('billetera')) + '</p>'
@@ -1119,8 +1183,8 @@
 			+ '<div class="cvx-pf__cols"><div><p class="cvx-pf__bl">' + esc(tx('paraLaTienda')) + '</p><p class="cvx-pf__mid">' + esc(d.pendingText || ('0 ' + tx('usd'))) + '</p>'
 			+ (d.pendingText && hora ? '<p class="cvx-pf__bs">' + esc(tx('antesDe', { hora: hora })) + '</p>' : '') + '</div>'
 			+ (verParte ? '<div><p class="cvx-pf__bl">' + esc(tx('partePalla')) + '</p><p class="cvx-pf__mid">' + esc(miles(pend) + ' ' + tx('cup')) + '</p></div>' : '') + '</div>'
-			+ (verParte ? '<div class="cvx-pf__barra" role="img" aria-label="' + esc(miles(pend) + ' / ' + miles(tope) + ' ' + tx('cup')) + '"><i style="width:' + w + '%"></i><b style="left:' + mk + '%"></b></div>'
-				+ '<div class="cvx-pf__esc" aria-hidden="true"><span style="left:' + mk + '%">' + esc(miles(aviso)) + '</span><span class="cvx-pf__fin">' + esc(miles(tope)) + '</span></div>'
+			+ (verParte && tope > 0 ? '<div class="cvx-pf__barra" role="img" aria-label="' + esc(miles(pend) + ' / ' + miles(tope) + ' ' + tx('cup')) + '"><i style="width:' + w + '%"></i>' + (aviso != null ? '<b style="left:' + mk + '%"></b>' : '') + '</div>'
+				+ '<div class="cvx-pf__esc" aria-hidden="true">' + (aviso != null ? '<span style="left:' + mk + '%">' + esc(miles(aviso)) + '</span>' : '') + '<span class="cvx-pf__fin">' + esc(miles(tope)) + '</span></div>'
 				+ (p && p.pausado ? '<p class="cvx-pf__pausa">' + esc(p.pausaTexto || '') + '</p>' : '') : '')
 			+ '<div class="cvx-pf__links"><a class="cvx-pf__ver" href="#historial">' + esc(tx('historialCorto')) + ' ›</a><a class="cvx-pf__ver" href="#dinero">' + esc(tx('verDetalle')) + ' ›</a></div></section>';
 		// Tarjetas
@@ -1222,13 +1286,13 @@
 			+ '<h1 class="cvx-subp__h">Reputación</h1>'
 			+ '<section class="cvx-rep-hero"><div class="cvx-rep-score"><b>' + esc(val) + '<i>★</i></b><span>' + esc(vals ? (vals + ' ' + (vals === 1 ? 'valoración' : 'valoraciones')) : 'Sin valoraciones') + '</span><span>' + esc(ent + ' entregas') + '</span></div><div class="cvx-rep-bars">' + barras + '</div></section>'
 			+ '<div class="cvx-rep-kpis">'
-			+ kpi('A tiempo', 'Entregas dentro del horario prometido (últimos 90 días). Sube al entregar antes del límite.', fmtPct(r.aTiempo))
-			+ kpi('Aceptadas', 'Carreras asignadas directamente que aceptaste sin dejarlas vencer ni soltarlas.', fmtPct(r.aceptadas))
-			+ kpi('Canceladas', 'Carreras canceladas o soltadas tras asignarlas. Mantenerlo bajo mejora tu prioridad.', fmtPct(r.canceladas))
+			+ kpi('A tiempo', 'Entregas dentro del horario prometido.', fmtPct(r.aTiempo))
+			+ kpi('Aceptadas', 'Carreras que aceptaste a tiempo.', fmtPct(r.aceptadas))
+			+ kpi('Canceladas', 'Carreras soltadas o canceladas.', fmtPct(r.canceladas))
 			+ '</div>'
 			+ '<div class="cvx-rep-stats">'
-			+ '<div class="cvx-rep-stat"><span>Esta semana</span><b>' + esc(miles(sem.actual || 0)) + '</b><small>Anterior: ' + esc(miles(sem.anterior || 0)) + '</small></div>'
-			+ '<div class="cvx-rep-stat"><span>Este mes</span><b>' + esc(miles(mes.actual || 0)) + '</b><small>Anterior: ' + esc(miles(mes.anterior || 0)) + '</small></div>'
+			+ '<div class="cvx-rep-stat"><span>Esta semana</span><b>' + esc(miles(sem.actual || 0)) + ' entregas</b><small>Anterior: ' + esc(miles(sem.anterior || 0)) + ' entregas</small></div>'
+			+ '<div class="cvx-rep-stat"><span>Este mes</span><b>' + esc(miles(mes.actual || 0)) + ' entregas</b><small>Anterior: ' + esc(miles(mes.anterior || 0)) + ' entregas</small></div>'
 			+ '</div>'
 			+ miniGraf('Carreras por semana', sem.historial)
 			+ miniGraf('Carreras por mes', mes.historial)
@@ -1311,13 +1375,24 @@
 			resultado = '<p class="cvx-label">' + esc(hit.z && hit.z !== hit.m ? hit.z + ' · ' + hit.m : hit.m) + '</p><p class="cvx-cifra">' + esc(feeTxt(hit, lista)) + '</p>';
 		}
 		// tarifas-1612b (Ernesto): sin la «P» arriba en la pestaña Tarifas.
+		var grupos = {};
+		rows.forEach(function (r) {
+			if (q && String(r.z).toLowerCase().indexOf(q.toLowerCase()) === -1 && String(r.m).toLowerCase().indexOf(q.toLowerCase()) === -1) { return; }
+			(grupos[r.m] = grupos[r.m] || []).push(r);
+		});
+		var abierto = m.muniAbierto || '';
+		var acordeon = Object.keys(grupos).sort().map(function (muni) {
+			var open = abierto === muni || !!q;
+			var subs = open ? grupos[muni].map(function (r) {
+				return '<div class="cvx-subfila"><span>' + esc(r.z) + '</span><b>' + esc(feeTxt(r, lista)) + '</b></div>';
+			}).join('') : '';
+			return '<section class="cvx-muni"><button type="button" data-act="muni" data-v="' + esc(muni) + '" aria-expanded="' + open + '"><span>' + esc(muni) + '</span><span>' + (open ? '˅' : '›') + '</span></button>' + subs + '</section>';
+		}).join('');
 		return shell(m, '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('tarifas')) + '</h1>'
 			+ '<div class="cvx-buscar"><span aria-hidden="true">' + ico('lupa') + '</span><input id="pl-tarifa" type="search" value="' + esc(q) + '" data-act="busca-tarifa" aria-label="' + esc(tx('buscaReparto')) + '" placeholder="' + esc(tx('buscaReparto')) + '">'
 			+ (q ? '<button type="button" class="cvx-iconbtn" data-act="tarifa-borrar" aria-label="' + esc(tx('borrar')) + '">' + ico('x') + '</button>' : '') + '</div>'
 			+ resultado
-
-			+ (recHtml ? '<p class="cvx-label">' + esc(tx('recientes')) + '</p>' + recHtml : '')
-			+ '<p style="text-align:center;margin-top:16px"><a class="cvx-enlace" href="#tarifas/todos">' + esc(tx('verTodos')) + ' ›</a></p>'
+			+ '<div class="cvx-muni-caja">' + (acordeon || '<p class="bici-kicker">No hay tarifas para esa búsqueda.</p>') + '</div>'
 			+ '</main>', '', 'tarifas');
 	}
 	function pantallaTodos(m) {
@@ -1347,15 +1422,18 @@
 			if (href) { return '<a class="cvx-row" href="' + href + '">' + ico(ic) + '<span class="cvx-row__txt">' + esc(label) + '</span><span>›</span></a>'; }
 			return '<button type="button" class="cvx-row" data-act="' + act + '">' + ico(ic) + '<span class="cvx-row__txt">' + esc(label) + '</span><span>›</span></button>';
 		};
-		return shell(m, top('') + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('ayuda')) + '</h1>'
-			+ '<div class="cvx-row">' + ico('campana') + '<span class="cvx-row__txt">' + esc(avisos ? tx('avisosActivados') : tx('avisosApagados')) + '</span>'
-			+ '<button type="button" class="cvx-enlace" data-act="' + (avisos ? 'push-off' : 'push-on') + '" style="border:0;background:none">' + esc(avisos ? tx('apagar') : tx('activar')) + '</button></div>'
-			+ fila('pin', tx('misZonas'), '#ajustes')
-			+ fila('gente', tx('buscarCompanero'), '#companeros')
-			+ fila('monedas', tx('tuMensajeriaAyuda'), '#mensajeria')
-			+ fila('play', tx('probarCarrera'), '', 'probar')
-			+ fila('power', tx('desconectarme'), '', 'disp-off')
-			+ '</main>', acciones(btn(tx('escribirTienda'), '', { href: m.escribir || '#', icono: 'chat' }) ), 'ayuda');
+		var on = !!(m.disp && m.disp.on);
+		return shell(m, '<main class="bici-page"><h1>Ayuda</h1>'
+			+ '<a class="cvx-btn" href="' + esc(m.escribir || '#') + '" target="_blank" rel="noopener">Escribir a la tienda</a>'
+			+ '<button type="button" class="bici-garmin" data-act="probar"><span>Probar una carrera</span><span>›</span></button>'
+			+ ((m.hoy && m.hoy.tester) || m.practica ? '<button type="button" class="bici-garmin" data-act="palla-demo-update"><span>Ver aviso de actualización</span><span>›</span></button>' : '')
+			+ '<a class="bici-garmin" href="#perfil"><span>Perfil</span><span>›</span></a>'
+			+ '<a class="bici-garmin" href="#ajustes"><span>Mis zonas y horario</span><span>›</span></a>'
+			+ (on ? '<button type="button" class="bici-garmin" data-act="disp-off"><span>Desconectarme</span><span>›</span></button>' : '')
+			+ '<div class="bici-faq"><b>¿Cuándo cobro?</b><p>Si el vale dice Zelle o transferencia, no cobres efectivo.</p></div>'
+			+ '<div class="bici-faq"><b>¿Qué es Parte de Pa\'llá?</b><p>Es la parte de la app. El aviso llega a los 2.000 CUP.</p></div>'
+			+ '<div class="bici-faq"><b>¿Cómo pruebo una carrera?</b><p>Toca Probar una carrera. Nada de eso es real.</p></div>'
+			+ '</main>', '', 'ayuda');
 	}
 	function pantallaZonas(m) {
 		var elegidas = m.zonas || [];
@@ -1364,22 +1442,37 @@
 			var on = elegidas.indexOf(z) !== -1;
 			return '<button type="button" class="cvx-chip" data-act="chip" data-zona="' + esc(z) + '" aria-pressed="' + on + '">' + (on ? ico('check') : '') + esc(z) + '</button>';
 		}).join('');
-		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('zonasTitulo')) + '</h1>'
+		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">Mis zonas y horario</h1>'
 			+ '<div class="cvx-chips">' + chips + '</div>'
 			+ '<div class="cvx-linea"><span>' + esc(tx('soloMisZonas')) + '</span><button type="button" class="cvx-switch" id="pl-solo" data-act="solo" role="switch" aria-pressed="' + (m.solo ? 'true' : 'false') + '" aria-label="' + esc(tx('soloMisZonas')) + '"><i></i></button></div>'
+			+ '<p class="bici-kicker">Activado: solo suenan las carreras de tus zonas. Apagado: suenan todas, con prioridad en las tuyas.</p>'
 			+ '<div class="cvx-linea"><span>' + esc(tx('meDesconecto')) + '</span><input id="pl-hasta" class="cvx-hora" type="time" value="' + esc(m.hasta || '') + '" aria-label="' + esc(tx('meDesconecto')) + '"></div>'
-			+ '</main>', acciones(btn(tx('guardar'), 'ajustes-guardar')));
+			+ '</main>', acciones(btn('Guardar', 'ajustes-guardar')));
 	}
 	function pantallaCompaneros(m) {
-		var rows = (m.companeros || []).map(function (p) {
-			return '<div class="cvx-row">' + vehLista(p) + '<span class="cvx-row__txt">' + esc(p.name) + '</span></div>';
-		}).join('') || '<p class="cvx-sub">' + esc(tx('sinCompaneros')) + '</p>';
-		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('buscarCompanero')) + '</h1>'
-			+ '<div class="cvx-buscar"><span>' + ico('lupa') + '</span><input id="pl-busca-compa" type="search" data-act="busca-compa" value="' + esc(m.buscaCompa || '') + '" aria-label="' + esc(tx('buscarCompanero')) + '"></div>' + rows + '</main>');
+		var seen = {}, q = String(m.buscaCompa || '').toLowerCase();
+		var list = (m.companeros || []).filter(function (p) {
+			var n = String(p.name || '').trim().toLowerCase();
+			if (!n || seen[n]) { return false; }
+			seen[n] = 1;
+			return !q || n.indexOf(q) !== -1;
+		});
+		var rows = list.map(function (p) {
+			return '<a class="cvx-row" href="#pasar-a/' + esc(p.id) + '">' + vehLista(p) + '<span class="cvx-row__txt">' + esc(p.name) + '</span><span>›</span></a>';
+		}).join('') || '<p class="cvx-sub">Nadie coincide con esa búsqueda.</p>';
+		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">Buscar compañero</h1>'
+			+ '<p class="bici-kicker">Toca un compañero para pasarle una carrera en curso.</p>'
+			+ '<div class="cvx-buscar"><span>' + ico('lupa') + '</span><input id="pl-busca-compa" type="search" data-act="busca-compa" value="' + esc(m.buscaCompa || '') + '" placeholder="Busca por nombre" aria-label="Busca por nombre"></div>' + rows + '</main>');
 	}
 	function pantallaMensajeria(m) {
-		return shell(m, top(atras('#ayuda')) + '<main class="cvx-main"><h1 class="cvx-h">' + esc(tx('tuMensajeria')) + '</h1>'
-			+ '<p style="margin-top:16px"><a class="cvx-enlace" href="#tarifas">' + esc(tx('verTodos')) + '</a></p></main>');
+		return pantallaDinero(m);
+	}
+	function pantallaGarmin() {
+		return '<div class="cvx"><main class="bici-page"><a class="cvx-back" data-act="atras" href="#dinero" aria-label="Atrás">' + ico('atras') + '</a>'
+			+ '<h1>Mi Garmin y sensores</h1>'
+			+ '<p>Pa\'llá ya mide tu día con el GPS del teléfono: kilómetros, tiempo, velocidad y calorías aproximadas.</p>'
+			+ '<p class="bici-kicker">La conexión con Garmin, Strava y sensores Bluetooth todavía no está activa. Cuando Operaciones la abra, aparecerá aquí. No hay datos de ejemplo.</p>'
+			+ '<a class="cvx-btn" href="#dinero">Volver a Mi dinero</a></main></div>';
 	}
 	function pantallaSuelto(m) {
 		var c = m.carrera || {};
@@ -1431,12 +1524,15 @@
 		if (v === 'ayuda') { return pantallaAyuda(m); }
 		if (v === 'ajustes') { return pantallaZonas(m); }
 		if (v === 'companeros') { return pantallaCompaneros(m); }
-		if (v === 'mensajeria') { return pantallaMensajeria(m); }
+		if (v === 'mensajeria') { return pantallaDinero(m); }
+		if (v === 'garmin') { return pantallaGarmin(); }
+		if (v === 'dinero') { return pantallaDinero(m); }
 		if (v === 'carrera' && m.carrera) {
 			if (m.carrera.pase && m.carrera.pase.toName) { return pantallaEsperando(m); }
 			// seguimiento-vivo-1712: «en camino» es S4/S5 (pantallaVivo); pantallaEntregar queda para la captura del kit
 			if (m.carrera.stage === 'incident') { return pantallaAlgo(m); }
-			if (m.carrera.stage === 'pickup' || m.carrera.stage === 'route' || (m.carrera.stage === 'delivered' && m.carrera.needsDeposit)) { return pantallaVivo(m); } // seguimiento-vivo-1712 + propuesta-3
+			if (m.carrera.stage === 'pickup' || m.carrera.stage === 'route') { return pantallaVivo(m); }
+			if (m.carrera.stage === 'delivered') { return pantallaHecho(m); }
 			return pantallaRecoger(m);
 		}
 		if (m.offers && m.offers.length && v === 'carreras' && !m.verInicio && (!m.disp || m.disp.on)) { return pantallaOferta(m); }
@@ -1501,7 +1597,7 @@
 
 	function captura(id) {
 		var C = w.PALLA || {};
-		var base = { view: 'carreras', C: C, permisosOk: true, hoy: { yo: { name: 'Carlos Manuel Pérez', vehiculo: 'moto' }, parteApp: { pendiente: 350, tope: 3500, linea: 'Parte de la app: 350 CUP · Pagado: 0 CUP' }, dinero: { earnedText: '7.450', pendingText: '112 USD', rows: [{ zone: 'Siboney, Playa', feeText: '2.800 CUP' }, { zone: 'Arimao, La Lisa', feeText: '2.900 CUP' }, { zone: 'Cubanacán, Playa', feeText: '2.400 CUP' }] } }, disp: { on: true }, carreras: [], ofertas: [], tarifas: C.tarifas || w.PALLA_TARIFAS || [], capturaNombre: id };
+		var base = { view: 'carreras', C: C, permisosOk: true, hoy: { yo: { name: 'Carlos Manuel Pérez', vehiculo: 'moto' }, parteApp: { pendiente: 350, tope: 3500, avisoN: 2000, linea: 'Parte de Pa\'llá: 350 CUP · Pagado: 0 CUP' }, dinero: { earnedText: '7.450', pendingText: '112 USD', rows: [{ zone: 'Siboney, Playa', feeText: '2.800 CUP' }, { zone: 'Arimao, La Lisa', feeText: '2.900 CUP' }, { zone: 'Cubanacán, Playa', feeText: '2.400 CUP' }] } }, disp: { on: true }, carreras: [], ofertas: [], tarifas: C.tarifas || w.PALLA_TARIFAS || [], capturaNombre: id };
 		var c = demoCarrera();
 		var map = {
 			'01-carga': { loading: true, hoy: null, permisosOk: false },
@@ -1546,7 +1642,7 @@
 		if (extra.hoy === null) { model.hoy = null; }
 		model.dinero = (model.hoy && model.hoy.dinero) || base.hoy.dinero;
 		model.C = Object.assign({ horario: 'de 10:00 a. m. a 5:00 p. m.', horarioDias: 'todos los días', efectivoHora: '4:00 p. m.', paseMin: 5, porConfirmar: [], storeMap: '#' }, C);
-		return pintar(model);
+		return (w.PallaUI && w.PallaUI.pintar ? w.PallaUI.pintar(model) : pintar(model));
 	}
 
 	w.PallaUI = { pintar: pintar, captura: captura, tx: tx, tarifaHit: tarifaHit };

@@ -1,4 +1,15 @@
-# CURRENT — CV-ALT-CURRU: alts de fotos protegidos en la API REST + alt de Curru (2026-12-12)
+# CURRENT — CV-PALLA-BICI-V2: rediseño visual y correcciones UX de Pa'llá (2026-12-29)
+
+- Fase: Pa'llá mensajero. Subfase: suite visual 08–26. Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `58433151` (PR #389, Core 3.16.1 en vivo y pruebas de CI adaptadas) fusionado en esta rama. El rediseño Bici v2 y Core 3.17.0 se conservan.
+- Último SHA verificado: `dcb360cd`. Home abre la carrera en curso. Mi dinero usa Hoy, Semana y Mes de `/palla/historial`. La barra de Parte de Pa'llá solo sale con datos del servidor. Producción sigue en 3.16.1.
+- Pantallas 01–07 ya aprobadas. Este subpaso añade 08–26: vehículo, mantenimiento, oferta neta, libreta, radar, tarifas, Garmin, vale, algo pasó, cobro en tienda, sin señal, checklist, espera 10 s, pasar carrera, entrada, revisión, parte, ayuda y zonas.
+- Actualización PWA: el SW nuevo espera; la app llama `reg.update()` al abrir, al volver al frente y cada 15 min. Si no hay carrera, campo ni modal, activa sola y recarga una vez. Si hay carrera, muestra la píldora «Nueva versión de Pa'llá lista». `?demo_update=1` enseña la píldora.
+- Comercio dinámico con respaldo Casa Viva. CUP y USD siguen separados. GPS se apaga al desconectarse. Caché `palla-3.17.1`. Core 3.17.0.
+- Bloqueo: ninguno para seguir en la rama. Siguiente: verificar, PR #388, sin fusionar ni desplegar.
+- Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
+
+# PREVIOUS — CV-ALT-CURRU: alts de fotos protegidos en la API REST + alt de Curru (2026-12-12)
 
 - Los alts de 15 productos 8xxx (Kevin) que CV-02 puso el 12-dic a las 00:53 (Cuba) los pisó el retoque posterior a la publicación de Kevin: VPS /root/kevin-agotados-1212/retoque.mjs (lanzado por fin.sh, terminó 01:00), con PUT /wc/v3/products/<id> images[].alt = nombre / «nombre – foto N». No está programado: ejecución única ya terminada. Ese script no está en git.
 - Nuevo CVD_Alt_Protegido: en peticiones REST, un alt de foto no vacío no se sustituye por otro distinto; si está vacío se rellena. Fuera de REST no cambia nada. Foto de Curru (botón Ayuda y cabecera del asistente) con alt «Curru, asistente de Casa Viva».
