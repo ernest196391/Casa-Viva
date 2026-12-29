@@ -115,7 +115,8 @@
 body:has(.cvx-band) .palla-update { top: calc(52px + env(safe-area-inset-top)); }
 body:has(.bici-vivo) .palla-update { top: calc(64px + env(safe-area-inset-top)); }
 body:has(.pl-chrome-apk) .palla-update { top: calc(118px + env(safe-area-inset-top)); }
-body:has(#palla-update) .bx-main, body:has(#palla-update) .bici-page, body:has(#palla-update) .bici-money { padding-top: 72px; }
+body:has(#palla-update) .bx-main, body:has(#palla-update) .bici-page, body:has(#palla-update) .bici-money { padding-top: 96px; }
+body:has(.cvx-band):has(#palla-update) .bx-main, body:has(.cvx-band):has(#palla-update) .bici-page, body:has(.cvx-band):has(#palla-update) .bici-money { padding-top: 108px; }
 .palla-update p { margin: 0; font: 500 14px/18px Figtree, system-ui, sans-serif; }
 .palla-update button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #FFC21A; color: #1A1714; font: 500 14px/18px Figtree, system-ui, sans-serif; }
 .cvx-hora { height: 48px; border: 1px solid var(--cv-separador); border-radius: 12px; background: #fff; padding: 0 12px; font: var(--cv-fila); }

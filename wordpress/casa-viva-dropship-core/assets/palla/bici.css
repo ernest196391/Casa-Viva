@@ -284,7 +284,7 @@ body.bici-noche .bx-ic .cvx-ico { stroke: #F6F1E6; color: #F6F1E6; }
 body.bici-noche .bici-seg { background: #2A2622; }
 body.bici-noche .bici-seg button { color: #C8C2B8; }
 body.bici-noche .bici-seg button[aria-selected="true"] { background: #F6F1E6; color: #1A1714; }
-body.bici-noche .bx-pill { background: #3A342E; color: #F6F1E6; }
+body.bici-noche .bx-pill, body.bici-noche .bx-badge { background: #3A342E; color: #F6F1E6; }
 body.bici-noche .bx-lab input, body.bici-noche .bx-2 input { color: #F6F1E6; }
 body.bici-noche .bici-vivo { background: #1A1714; }
 body.bici-noche .bici-speed { background: #2A2622; color: #F6F1E6; }
