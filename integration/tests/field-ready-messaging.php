@@ -5,6 +5,7 @@ function cvt_field_assert( bool $condition, string $message ): void { if ( ! $co
 $fixture = get_option( 'cvt_integration_fixture' ); $gestora_id = absint( $fixture['gestora_id'] ?? 0 ); $messenger_id = absint( $fixture['messenger_id'] ?? 0 ); $product_id = absint( $fixture['product_id'] ?? 0 );
 update_user_meta( $gestora_id, '_cvd_account_status', 'approved' ); update_user_meta( $gestora_id, '_cvd_program_type', 'gestora' ); update_user_meta( $gestora_id, '_cvd_referral_code', 'CVTFIELD' );
 update_option( 'cvd_shipping_rates', array( array( 'municipality'=>'Municipio Sintético', 'zone'=>'Zona Sintética', 'fee'=>1234, 'active'=>true ) ) );
+update_option( 'cvd_shipping_extra_std_cup', 150 );
 wp_set_current_user( $gestora_id );
 $draft = array(
 	'orderCode'=>'CVT-FIELD-001', 'managerCode'=>'CVTFIELD', 'customer'=>'Cliente Prueba',
@@ -26,7 +27,8 @@ $second = CVD_Voucher_Intake::create_order( $request ); cvt_field_assert( ! is_w
 cvt_field_assert( $first_data['orderId'] === $second_data['orderId'] && true === $second_data['replayed'], 'El doble submit creó dos pedidos.' );
 $order = wc_get_order( $first_data['orderId'] ); cvt_field_assert( $order instanceof WC_Order && 'processing' === $order->get_status(), 'El pedido no quedó operativo en WooCommerce.' );
 cvt_field_assert( $gestora_id === absint( $order->get_meta( '_cvd_owner_user_id', true ) ), 'Ownership de gestora incorrecto.' );
-cvt_field_assert( 1234 === CVD_Shipping_Rates::order_fee( $order ) && 'zone' === $order->get_meta( '_cvd_shipping_rate_status', true ), 'No se usó la tarifa oficial.' );
+// Core 3.16.1: tarifa de la zona + recargo por el segundo artículo estándar.
+cvt_field_assert( 1234 === absint( $order->get_meta( '_cvd_shipping_base_fee_cup', true ) ) && 1384 === CVD_Shipping_Rates::order_fee( $order ) && 'zone' === $order->get_meta( '_cvd_shipping_rate_status', true ), 'No se usó la tarifa oficial.' );
 cvt_field_assert( '50000002' === $order->get_meta( '_cvd_alternate_phone', true ), 'No se conservó teléfono alternativo.' );
 cvt_field_assert( 'afternoon' === $order->get_meta( '_cvd_delivery_window', true ), 'No se estructuró la ventana horaria.' );
 $change = $order->get_meta( '_cvd_change_required', true ); cvt_field_assert( is_array( $change ) && 20.0 === (float) ( $change[0]['amount'] ?? 0 ), 'No se conservó el vuelto.' );

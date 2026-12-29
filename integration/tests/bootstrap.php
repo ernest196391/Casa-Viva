@@ -42,6 +42,11 @@ $order->update_meta_data( '_cvd_owner_user_id', $gestora_id );
 $order->update_meta_data( '_cvd_owner_type', 'gestora' );
 $order->calculate_totals(); $order->save();
 do_action( 'woocommerce_checkout_order_created', $order );
+// Core 3.16.1: un pedido a domicilio nace «ready».
+cvt_assert( 'ready' === $order->get_meta( '_cvd_operation_status', true ) && '' !== (string) $order->get_meta( '_cvd_ready_for_pickup_at', true ), 'El pedido a domicilio no nació listo.' );
+// Se devuelve a «new» para seguir probando la cadena canónica new → preparing → ready.
+$order->delete_meta_data( '_cvd_operation_status' ); $order->delete_meta_data( '_cvd_ready_for_pickup_at' );
+CVD_Sales::initialize_order( $order );
 $order->set_status( 'processing' ); $order->save();
 
 update_option( 'cvt_integration_fixture', array(
