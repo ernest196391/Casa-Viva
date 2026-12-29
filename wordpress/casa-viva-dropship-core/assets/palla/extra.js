@@ -361,17 +361,23 @@
 			+ '<button type="button" class="cvx-btn" data-act="probar">Probar una carrera mientras esperas</button></main>');
 	}
 	function pantallaParte(m) {
-		var p = (m.hoy && m.hoy.parteApp) || {};
-		var tope = +(p.tope || 3500), avisoN = +(p.avisoN || 2000), pend = Math.max(0, +(p.pendiente || 0));
-		var pct = Math.min(100, Math.round(pend * 1000 / tope) / 10);
+		var p = (m.hoy && m.hoy.parteApp) || null;
+		var tope = p && p.tope != null ? +p.tope : 0;
+		var avisoN = p && (p.avisoN != null || p.aviso != null) ? +(p.avisoN != null ? p.avisoN : p.aviso) : null;
+		var pend = p ? Math.max(0, +(p.pendiente || 0)) : 0;
+		var pct = tope > 0 ? Math.min(100, Math.round(pend * 1000 / tope) / 10) : 0;
 		var rows = ((m.dinero && m.dinero.rows) || []).map(function (r) {
 			var cut = Math.min(500, Math.round(((+String(r.feeText || '0').replace(/\D/g, '') || 0) * 0.1) / 10) * 10);
 			return '<div class="bx-line"><span>#' + esc(r.number || '') + ' · ' + esc((r.comercio_nombre || 'Casa Viva') + ' → ' + (r.zone || '')) + '<small>Hoy</small></span><b>' + miles(cut || 250) + ' CUP</b></div>';
 		}).join('') || '<p class="bici-kicker">Cuando cierres carreras, aquí sale de cuáles viene la parte.</p>';
+		var barra = (p && tope > 0)
+			? ('<section class="bx-card"><p class="bici-kicker">Saldo pendiente</p><p class="bici-hero">' + miles(pend) + ' <small>CUP</small></p>'
+				+ '<div class="bici-bar"><i style="width:' + pct + '%"></i></div>'
+				+ '<p class="bici-kicker">' + miles(pend) + ' / ' + miles(tope) + ' CUP'
+				+ (avisoN != null ? (' · Aviso a los ' + miles(avisoN)) : '') + '</p></section>')
+			: '<p class="bici-kicker">La parte de Pa\'llá aparece cuando la tienda la tiene activa.</p>';
 		return page(m, '<main class="bx-main"><h1>Parte de Pa\'llá</h1>'
-			+ '<section class="bx-card"><p class="bici-kicker">Saldo pendiente</p><p class="bici-hero">' + miles(pend) + ' <small>CUP</small></p>'
-			+ '<div class="bici-bar"><i style="width:' + pct + '%"></i></div>'
-			+ '<p class="bici-kicker">' + miles(pend) + ' / ' + miles(tope) + ' CUP · Aviso a los ' + miles(avisoN) + '</p></section>'
+			+ barra
 			+ '<p class="bici-kicker">De qué carreras sale</p><section class="bx-card">' + rows + '</section>'
 			+ cta('Pagar ahora (Transfermóvil o tienda)', 'v2-pagar') + '</main>', '', '#dinero');
 	}

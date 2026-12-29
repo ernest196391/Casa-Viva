@@ -393,17 +393,22 @@
 		var disp = m.disp || {};
 		var ganado = (m.dinero && (m.dinero.earnedText || '0')) || '0';
 		var snap = biciSnap();
-		var n = (m.carreras && m.carreras.length) || 0;
+		var activas = (m.carreras || []).filter(function (c) { return c && c.stage !== 'delivered'; });
+		var n = activas.length;
+		var cursoHref = n === 1 ? ('#carrera/' + activas[0].id) : (n > 1 ? '#lista' : '');
+		var cursoTxt = n === 1 ? '1 carrera en curso ›' : (n + ' carreras en curso ›');
 		var linea = disp.on ? ('En línea · ' + snap.kmText + ' km hoy') : 'Estás desconectado';
 		var cta = disp.on ? '' : '<button type="button" class="cvx-btn bici-offline-cta" data-act="disp-on">Ponerme disponible</button>';
 		return shell(m, '<main class="bici-home">'
 			+ '<div class="bici-mapfill cvx-mapa">' + MAPA + '<div data-mapa-inicio></div></div>'
 			+ '<div class="bici-pills">'
 			+ '<button type="button" class="bici-pill" data-act="' + (disp.on ? 'disp-off' : 'disp-on') + '"><i class="bici-dot' + (disp.on ? ' is-on' : '') + '"></i>' + (disp.on ? 'Disponible' : 'Desconectado') + '</button>'
-			+ '<a class="bici-pill" href="#dinero">' + esc(ganado) + ' CUP ›</a></div>'
+			+ '<a class="bici-pill" href="#dinero">' + esc(ganado) + ' CUP ›</a>'
+			+ (n ? '<a class="bici-pill bici-curso-pill" href="' + esc(cursoHref) + '">' + esc(cursoTxt) + '</a>' : '')
+			+ '</div>'
 			+ '<button type="button" class="bici-gps" data-act="centrar-inicio" aria-label="Centrar en mí">' + ico('centrar') + '</button>'
 			+ '<section class="bici-card"><div class="bici-card__top"><span class="bici-mark">' + MARCA + '</span><div><b>' + esc(linea) + '</b>'
-			+ (n ? '<div class="bici-kicker">' + n + (n === 1 ? ' carrera en curso' : ' carreras en curso') + '</div>' : '')
+			+ (n ? '<a class="bici-curso" href="' + esc(cursoHref) + '">' + esc(cursoTxt) + '</a>' : '')
 			+ '</div></div>' + cta
 			+ '<div class="bici-card__links"><a href="#ajustes">Mis zonas</a>'
 			+ ((m.hoy && m.hoy.tester) || m.practica ? '<button type="button" data-act="probar">Probar carrera ›</button>' : '<a href="#ayuda">Ayuda ›</a>')
@@ -779,9 +784,20 @@
 		// palla-perfil-1712: es el «Ver detalle» de la Billetera de Perfil (flecha atrás a Perfil). «Mi cuenta» siempre a mano.
 		var parte = parteHtml(m);
 		if (!parte && m.perfil && m.perfil.parte && m.perfil.parte.on) { parte = '<div class="cvx-parte"><a class="cvx-parte__ir" href="#cuenta"><span class="cvx-parte__l">' + esc(tx('miCuenta')) + '</span><span class="cvx-chev" aria-hidden="true">›</span></a></div>'; }
-		var p = (m.hoy && m.hoy.parteApp) || {};
-		var tope = +(p.tope || 3500), avisoN = +(p.avisoN || 2000), pend = Math.max(0, +(p.pendiente || 0));
-		var pct = Math.min(100, Math.round(pend * 1000 / tope) / 10);
+		var tot = (m.hist && m.hist[tab]) || null;
+		var earnedShow = tot ? (tot.earnedText || '0') : (tab === 'hoy' ? (d.earnedText || '0') : '—');
+		var deliveredN = tot ? +(tot.count || 0) : (tab === 'hoy' ? +(d.delivered || 0) : null);
+		var deliveredShow = deliveredN == null ? '—' : (deliveredN + (deliveredN === 1 ? ' entrega' : ' entregas'));
+		var p = (m.hoy && m.hoy.parteApp) || null;
+		var tope = p && p.tope != null ? +p.tope : 0;
+		var avisoN = p && (p.avisoN != null || p.aviso != null) ? +(p.avisoN != null ? p.avisoN : p.aviso) : null;
+		var pend = p ? Math.max(0, +(p.pendiente || 0)) : 0;
+		var pct = tope > 0 ? Math.min(100, Math.round(pend * 1000 / tope) / 10) : 0;
+		var parteBar = (p && tope > 0)
+			? ('<p class="bici-kicker" style="margin-top:14px">Parte de Pa\'llá · ' + esc(miles(pend)) + ' / ' + esc(miles(tope)) + ' CUP'
+				+ (avisoN != null ? (' · Aviso a los ' + esc(miles(avisoN))) : '') + '</p>'
+				+ '<div class="bici-bar" role="img" aria-label="Parte de Pa\'llá ' + esc(miles(pend)) + ' de ' + esc(miles(tope)) + ' CUP"><i style="width:' + pct + '%"></i></div>')
+			: '';
 		var snap = biciSnap();
 		var bars = (w.PallaBici && w.PallaBici.weekBars) ? w.PallaBici.weekBars() : [];
 		var maxKm = Math.max(0.4, Math.max.apply(null, bars.map(function (b) { return b.km || 0; }).concat([0.4])));
@@ -797,12 +813,11 @@
 			+ [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']].map(function (it) {
 				return '<button type="button" role="tab" data-act="dtab" data-tab="' + it[0] + '" aria-selected="' + (tab === it[0]) + '">' + it[1] + '</button>';
 			}).join('') + '</div>'
-			+ '<p class="bici-earn">' + esc(d.earnedText || '0') + ' <small>CUP</small></p>'
-			+ '<p class="bici-kicker">Tu mensajería · ' + esc(String(d.delivered || 0)) + ' entregas</p>'
+			+ '<p class="bici-earn">' + esc(earnedShow) + ' <small>CUP</small></p>'
+			+ '<p class="bici-kicker">Tu mensajería · ' + esc(deliveredShow) + '</p>'
 			+ '<div class="bici-store"><div><b>Para la tienda</b><div class="bici-kicker">' + (d.pendingText ? 'Efectivo pendiente' : 'Sin efectivo pendiente') + '</div></div><b>' + esc(d.pendingText || '0 USD') + '</b></div>'
 			+ tiendaCta
-			+ '<p class="bici-kicker" style="margin-top:14px">Parte de Pa\'llá · ' + esc(miles(pend)) + ' / ' + esc(miles(tope)) + ' CUP · Aviso a los ' + esc(miles(avisoN)) + '</p>'
-			+ '<div class="bici-bar" role="img" aria-label="Parte de Pa\'llá ' + esc(miles(pend)) + ' de ' + esc(miles(tope)) + ' CUP"><i style="width:' + pct + '%"></i></div>'
+			+ parteBar
 			+ '<section class="bici-day"><b>Mi día en bici</b>'
 			+ '<div class="bici-hud" style="margin-top:10px"><div><b>' + esc(snap.kmText) + ' km</b><span>Distancia</span></div><div><b>' + esc(String(snap.avg || 0).replace('.', ',')) + ' km/h</b><span>Promedio</span></div><div><b>~' + esc(String(snap.kcal || 0)) + ' cal</b><span>Calorías</span></div></div>'
 			+ (cupkm ? '<p class="bici-kicker">' + esc(miles(cupkm)) + ' CUP/km</p>' : '')
@@ -825,8 +840,8 @@
 	// Pendiente, barra hasta el tope con la marca del aviso, carreras (zona, fecha, tarifa, parte) y pagos anotados.
 	function pantallaCuenta(m) {
 		var c = m.cuenta || {};
-		var tope = +c.tope || 3500, aviso = +c.aviso || 2000, pend = Math.max(0, +c.pendiente || 0);
-		var pct = Math.min(100, Math.round(pend * 1000 / tope) / 10), marca = Math.min(100, Math.round(aviso * 1000 / tope) / 10);
+		var tope = c.tope != null ? +c.tope : 0, aviso = c.aviso != null ? +c.aviso : null, pend = Math.max(0, +c.pendiente || 0);
+		var pct = tope > 0 ? Math.min(100, Math.round(pend * 1000 / tope) / 10) : 0, marca = (tope > 0 && aviso != null) ? Math.min(100, Math.round(aviso * 1000 / tope) / 10) : 0;
 		var car = (c.carreras || []).map(function (r) {
 			return '<div class="cvx-row cvx-cu__fila"><span class="cvx-row__txt">' + esc(r.zona) + '<small>' + esc(r.fecha) + '</small></span>'
 				+ '<span class="cvx-row__der">' + esc(r.tarifa) + '</span><span class="cvx-cu__parte">' + esc(r.parte) + '</span></div>';
@@ -839,8 +854,8 @@
 			+ '<h1 class="cvx-h">' + esc(tx('miCuenta')) + '</h1>'
 			+ '<p class="cvx-label">' + esc(tx('pendientePalla')) + '</p>'
 			+ '<p class="cvx-cifra cvx-cu__cifra">' + esc(m.cuenta && !c.error ? (c.pendienteText || (miles(pend) + ' ' + tx('cup'))) : '—') + '</p>'
-			+ '<div class="cvx-cu__barra" role="img" aria-label="' + esc(miles(pend) + ' / ' + miles(tope)) + '"><i style="width:' + pct + '%"></i><b style="left:' + marca + '%"></b></div>'
-			+ '<div class="cvx-cu__escala" aria-hidden="true"><span style="left:' + marca + '%">' + esc(miles(aviso)) + '</span><span class="cvx-cu__fin">' + esc(miles(tope)) + '</span></div>'
+			+ (tope > 0 ? ('<div class="cvx-cu__barra" role="img" aria-label="' + esc(miles(pend) + ' / ' + miles(tope)) + '"><i style="width:' + pct + '%"></i>' + (aviso != null ? '<b style="left:' + marca + '%"></b>' : '') + '</div>'
+			+ '<div class="cvx-cu__escala" aria-hidden="true">' + (aviso != null ? '<span style="left:' + marca + '%">' + esc(miles(aviso)) + '</span>' : '') + '<span class="cvx-cu__fin">' + esc(miles(tope)) + '</span></div>') : '')
 			+ (c.pausado ? '<p class="cvx-cu__nota">' + esc(c.pausaTexto || '') + (c.formas ? ' ' + esc(c.formas) : '') + '</p>' : '')
 			+ '<a class="cvx-btn-slim cvx-cu__pagar" href="#transferir">' + ico('tarjeta') + '<span>' + esc(tx('pagarPorTransferencia')) + '</span></a>'
 			+ (car ? '<p class="cvx-label cvx-cu__sec">' + esc(tx('cuentaCarreras')) + '</p>' + car : '')
@@ -1158,9 +1173,9 @@
 		// Billetera (tarjeta oscura)
 		var p = (m.hoy && m.hoy.parteApp) || null;
 		var verParte = !!p || !!(pf.parte && pf.parte.on);
-		var tope = +((p && p.tope) || (pf.parte && pf.parte.tope) || 3500), aviso = +((pf.parte && pf.parte.aviso) || 2000);
+		var tope = +((p && p.tope) || (pf.parte && pf.parte.tope) || 0), aviso = (p && p.avisoN != null) ? +p.avisoN : ((pf.parte && pf.parte.aviso != null) ? +pf.parte.aviso : null);
 		var pend = Math.max(0, +((p && p.pendiente) || 0));
-		var w = Math.min(100, Math.round(pend * 1000 / tope) / 10), mk = Math.min(100, Math.round(aviso * 1000 / tope) / 10);
+		var w = tope > 0 ? Math.min(100, Math.round(pend * 1000 / tope) / 10) : 0, mk = (tope > 0 && aviso != null) ? Math.min(100, Math.round(aviso * 1000 / tope) / 10) : 0;
 		var hora = (m.C && m.C.efectivoHora) || '';
 		// 27-dic v2 (propuesta aprobada en estilo): «Ganado hoy: 8,000 CUP» en una línea, como la tarjeta de la propuesta.
 		var bil = '<section class="cvx-pf__bil" aria-label="' + esc(tx('billetera')) + '"><p class="cvx-pf__bl">' + esc(tx('billetera')) + '</p>'
@@ -1168,8 +1183,8 @@
 			+ '<div class="cvx-pf__cols"><div><p class="cvx-pf__bl">' + esc(tx('paraLaTienda')) + '</p><p class="cvx-pf__mid">' + esc(d.pendingText || ('0 ' + tx('usd'))) + '</p>'
 			+ (d.pendingText && hora ? '<p class="cvx-pf__bs">' + esc(tx('antesDe', { hora: hora })) + '</p>' : '') + '</div>'
 			+ (verParte ? '<div><p class="cvx-pf__bl">' + esc(tx('partePalla')) + '</p><p class="cvx-pf__mid">' + esc(miles(pend) + ' ' + tx('cup')) + '</p></div>' : '') + '</div>'
-			+ (verParte ? '<div class="cvx-pf__barra" role="img" aria-label="' + esc(miles(pend) + ' / ' + miles(tope) + ' ' + tx('cup')) + '"><i style="width:' + w + '%"></i><b style="left:' + mk + '%"></b></div>'
-				+ '<div class="cvx-pf__esc" aria-hidden="true"><span style="left:' + mk + '%">' + esc(miles(aviso)) + '</span><span class="cvx-pf__fin">' + esc(miles(tope)) + '</span></div>'
+			+ (verParte && tope > 0 ? '<div class="cvx-pf__barra" role="img" aria-label="' + esc(miles(pend) + ' / ' + miles(tope) + ' ' + tx('cup')) + '"><i style="width:' + w + '%"></i>' + (aviso != null ? '<b style="left:' + mk + '%"></b>' : '') + '</div>'
+				+ '<div class="cvx-pf__esc" aria-hidden="true">' + (aviso != null ? '<span style="left:' + mk + '%">' + esc(miles(aviso)) + '</span>' : '') + '<span class="cvx-pf__fin">' + esc(miles(tope)) + '</span></div>'
 				+ (p && p.pausado ? '<p class="cvx-pf__pausa">' + esc(p.pausaTexto || '') + '</p>' : '') : '')
 			+ '<div class="cvx-pf__links"><a class="cvx-pf__ver" href="#historial">' + esc(tx('historialCorto')) + ' ›</a><a class="cvx-pf__ver" href="#dinero">' + esc(tx('verDetalle')) + ' ›</a></div></section>';
 		// Tarjetas

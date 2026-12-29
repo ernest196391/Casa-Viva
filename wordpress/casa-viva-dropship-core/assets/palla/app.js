@@ -1631,7 +1631,7 @@
 		if (r.view === 'historial' && r.id && state.hoy && state.token && !state.blocked && (!state.histVale || state.histVale.id !== r.id)) { loadVale(r.id); }
 		if (r.view === 'historial' && !r.id && state.hoy && state.token && !state.blocked && !state.histDetLoading && (entraHistorial || !state.histDet || Date.now() - (state.histDetAt || 0) > 60000)) { loadHistorialDetalle(state.histPeriodo || 'mes', false); } // palla-historial-1712
 		if (r.view === 'avisos' && state.hoy && state.token && !state.blocked && !state.avisosLoading && (entraAvisos || !state.avisos || Date.now() - (state.avisosAt || 0) > 60000)) { loadAvisos(); } // palla-avisos-1712
-		if ((r.view === 'dinero') && state.dineroTab && state.dineroTab !== 'hoy' && !state.hist && !state.histLoading) { loadHistory(); }
+		if (r.view === 'dinero' && !state.hist && !state.histLoading) { loadHistory(); }
 		if (['perfil', 'seguridad', 'dinero', 'vehiculo', 'reputacion'].indexOf(r.view) !== -1 && state.hoy && state.token && !state.blocked && !state.perfilLoading && (!state.perfil || Date.now() - (state.perfilAt || 0) > 60000)) { loadPerfil(); } // palla-perfil-1712
 		if (r.view === 'vehiculo' && state.hoy && state.token && !state.blocked && !state.vehLoading && (!state.vehiculo || Date.now() - (state.vehAt || 0) > 60000)) { loadVehiculo(); }
 		if (r.view === 'reputacion' && state.hoy && state.token && !state.blocked && !state.repLoading && (!state.reputacion || Date.now() - (state.repAt || 0) > 60000)) { loadReputacion(); }

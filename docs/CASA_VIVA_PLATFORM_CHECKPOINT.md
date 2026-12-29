@@ -2,7 +2,7 @@
 
 - Fase: Pa'llá mensajero. Subfase: suite visual 08–26. Estado: en rama, sin fusionar ni desplegar.
 - Base: `origin/main` `58433151` (PR #389, Core 3.16.1 en vivo y pruebas de CI adaptadas) fusionado en esta rama. El rediseño Bici v2 y Core 3.17.0 se conservan.
-- Último SHA verificado: `8fa24220` (actualización PWA) sobre el merge `64e8a8ea`. Producción sigue en 3.16.1.
+- Último SHA verificado: `230fd7b6` (CI 9/9). Este subpaso hace clicable «carrera en curso» en Home y usa los totales del periodo en Mi dinero. Producción sigue en 3.16.1.
 - Pantallas 01–07 ya aprobadas. Este subpaso añade 08–26: vehículo, mantenimiento, oferta neta, libreta, radar, tarifas, Garmin, vale, algo pasó, cobro en tienda, sin señal, checklist, espera 10 s, pasar carrera, entrada, revisión, parte, ayuda y zonas.
 - Actualización PWA: el SW nuevo espera; la app llama `reg.update()` al abrir, al volver al frente y cada 15 min. Si no hay carrera, campo ni modal, activa sola y recarga una vez. Si hay carrera, muestra la píldora «Nueva versión de Pa'llá lista». `?demo_update=1` enseña la píldora.
 - Comercio dinámico con respaldo Casa Viva. CUP y USD siguen separados. GPS se apaga al desconectarse. Caché `palla-3.17.1`. Core 3.17.0.

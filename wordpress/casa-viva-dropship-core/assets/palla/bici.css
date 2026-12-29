@@ -38,7 +38,7 @@ button.bx-line { width: 100%; background: none; border: 0; border-top: 1px solid
 /* Inicio */
 .bici-home { position: relative; min-height: 100dvh; background: var(--bici-crema); }
 .bici-home .cvx-mapa, .bici-mapfill { position: absolute; inset: 0 0 148px; }
-.bici-pills { position: absolute; z-index: 5; top: calc(12px + env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
+.bici-pills { position: absolute; z-index: 5; top: calc(12px + env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; pointer-events: none; }
 .bici-pill {
   pointer-events: auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px;
   background: var(--bici-blanco); color: var(--bici-asfalto); box-shadow: var(--bici-sombra);
@@ -77,6 +77,9 @@ button.bx-line { width: 100%; background: none; border: 0; border-top: 1px solid
 }
 .bici-asa { width: 42px; height: 4px; border-radius: 4px; background: #D9D3C8; margin: 4px auto 6px; }
 .bici-kicker { margin: 0; color: var(--bici-piedra); font: 400 14px/20px Figtree, sans-serif; }
+.bici-curso { display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; color: var(--bici-asfalto); font: 500 15px/20px Figtree, sans-serif; text-decoration: none; }
+.bici-curso-pill { text-decoration: none; }
+body.bici-noche .bici-curso { color: #F6F1E6; }
 .bici-hero { margin: 0; font: 500 40px/44px Figtree, sans-serif; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .bici-hero small { font: 500 18px/24px Figtree, sans-serif; margin-left: 6px; }
 .bici-metrics { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--bici-linea); border-bottom: 1px solid var(--bici-linea); }
