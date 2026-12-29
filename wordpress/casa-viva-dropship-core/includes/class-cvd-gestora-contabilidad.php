@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
  * Solo productos de Casa Viva (las gestoras todavía no venden productos propios).
  */
 final class CVD_Gestora_Contabilidad {
-	public static function render( WP_User $user, array $orders ): string {
+	public static function render( WP_User $user, array $orders, bool $embedded = false ): string {
 		$months = self::months();
 		$month = isset( $_GET['cvc_mes'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['cvc_mes'] ) ) : wp_date( 'Y-m' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lectura.
 		if ( ! isset( $months[ $month ] ) ) { $month = wp_date( 'Y-m' ); }
@@ -23,9 +23,9 @@ final class CVD_Gestora_Contabilidad {
 		$t = $data['totals'];
 		ob_start();
 		?>
-		<section class="cvga-view cvcx" data-view="contabilidad" id="cvga-contabilidad">
-			<div class="cvga-head"><h1>Mi contabilidad</h1><p>Lo que ganas con cada producto que vendes de Casa Viva, mes a mes.</p></div>
-			<form class="cvga-card cvcx-bar" method="get" data-cvcx-form>
+		<<?php echo $embedded ? 'div class="cvcx cv2-embedded-module"' : 'section class="cvga-view cvcx" data-view="contabilidad"'; ?> id="cvga-contabilidad">
+			<?php if ( ! $embedded ) : ?><div class="cvga-head"><h1>Mi contabilidad</h1><p>Lo que ganas con cada producto que vendes de Casa Viva, mes a mes.</p></div><?php else : ?><p class="cv2-muted" style="margin:0 0 12px">Lo que ganas con cada producto que vendes de Casa Viva, mes a mes.</p><?php endif; ?>
+			<form class="cvga-card cvcx-bar" method="get" action="#contabilidad" data-cvcx-form>
 				<label class="cvga-field" for="cvcx-mes"><span>Mes</span>
 					<select id="cvcx-mes" name="cvc_mes" onchange="this.form.submit()">
 						<?php foreach ( $months as $value => $label ) : ?><option value="<?php echo esc_attr( $value ); ?>"<?php selected( $value, $month ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?>
@@ -42,7 +42,7 @@ final class CVD_Gestora_Contabilidad {
 				<h2>Mis productos</h2>
 				<p class="cvga-note">Los que tienen tu precio en «Mis precios» y los que ya vendiste. Precios de hoy; lo ganado, con lo que se guardó en cada venta.</p>
 				<?php if ( ! $rows ) : ?>
-				<p class="cvga-empty">Aún no tienes productos. Pon tu precio a alguno en <a href="#precios" data-cvga-go="precios">Mis precios</a> o comparte tu tienda.</p>
+				<p class="cvga-empty">Aún no tienes productos. Pon tu precio a alguno en <a href="#precios" data-cvga-go="precios" data-go="precios">Mis precios</a> o comparte tu tienda.</p>
 				<?php else : ?>
 				<ul class="cvcx-list">
 					<?php foreach ( $rows as $r ) : ?>
@@ -63,7 +63,7 @@ final class CVD_Gestora_Contabilidad {
 				<?php endif; ?>
 			</section>
 			<p class="cvga-note">Comisión: lo que te paga Casa Viva por unidad. Lo que subes: lo que pusiste encima del precio de Casa Viva. Para cobrar, ve a <a href="#cobrar" data-cvga-go="cobrar">Cobrar</a>.</p>
-		</section>
+		<?php echo $embedded ? '</div>' : '</section>'; ?>
 		<?php
 		return (string) ob_get_clean();
 	}

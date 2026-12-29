@@ -36,3 +36,27 @@
 .cvp-debt-form{display:grid;gap:10px;grid-template-columns:repeat(4,1fr) auto;align-items:end;margin-top:12px}.cvp-debt-form label{display:grid;gap:4px;font-size:12px;font-weight:800}.cvp-debt-form input,.cvp-debt-form select{border:1px solid #cdb8ad;border-radius:11px;font:inherit;min-height:44px;padding:8px 11px}
 .cvp-debt-form button,.cvp-inline button{background:#432d2d;border:0;border-radius:999px;color:#fff;font-weight:800;padding:10px 14px}.cvp-inline button.is-danger{background:#fff0ed;color:#9a392f}.cvp-inline{display:inline}
 @media(max-width:650px){.cvp-debt-form{grid-template-columns:1fr}}
+
+/* 29-dic-2026 · Contabilidad: detalles para pagar y botones de copiar (Design System v2, móvil primero). */
+.cvd-payout-history .cvd-pay-details{margin:10px 0 4px;background:#F7F7F8;border-radius:14px;padding:0 12px;text-align:left}
+.cvd-payout-history .cvd-pay-details>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:500;color:#0D3B45;padding:6px 0}
+.cvd-payout-history .cvd-pay-details>summary::-webkit-details-marker{display:none}
+.cvd-payout-history .cvd-pay-details>summary::after{content:"";width:8px;height:8px;border-right:1.5px solid #0D3B45;border-bottom:1.5px solid #0D3B45;transform:rotate(45deg);margin-right:4px;transition:transform .15s}
+.cvd-payout-history .cvd-pay-details[open]>summary::after{transform:rotate(-135deg)}
+.cvd-pay-card{padding:2px 0 12px}
+.cvd-pay-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #E5E5E7}
+.cvd-pay-row>div{min-width:0}
+.cvd-pay-row small{display:block;color:#6E6E73;font-size:12px;font-weight:400}
+.cvd-pay-row b{display:block;color:#1D1D1F;font-size:17px;font-weight:500;letter-spacing:.01em;word-break:break-word}
+.cvd-pay-copy{flex:none;border:1px solid #E5E5E7!important;border-radius:999px!important;background:#FFFFFF!important;color:#0D3B45!important;font:inherit;font-size:14px;font-weight:500!important;padding:9px 14px!important;min-height:44px;cursor:pointer;white-space:nowrap}
+.cvd-pay-copy.is-main{background:#0D3B45!important;color:#FFFFFF!important;border-color:#0D3B45!important}
+.cvd-pay-copy.is-copied,.cvd-pay-copy.is-main.is-copied{background:#E7F4EC!important;color:#1F5A37!important;border-color:#B9DCC6!important}
+.cvd-pay-meta{margin:8px 0 0;color:#6E6E73;font-size:13px}
+.cvd-pay-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.cvd-pay-open{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border-radius:999px;border:1px solid #0D3B45;color:#0D3B45;font-size:14px;font-weight:500;text-decoration:none}
+@media(max-width:650px){.cvd-pay-actions{display:grid;grid-template-columns:1fr}.cvd-pay-actions .cvd-pay-copy,.cvd-pay-open{width:100%}}
+/* La hoja de Contabilidad pone width:100% a todos los botones del historial en móvil: los de copiar no. */
+.cvd-payout-history .cvd-pay-row .cvd-pay-copy{width:auto!important;max-width:55%}
+.cvd-payout-history .cvd-pay-row>div{flex:1 1 auto}
+.cvd-payout-history .cvd-pay-row b{word-break:normal;overflow-wrap:anywhere}
+.cvd-payout-history .cvd-pay-row small{word-break:normal}

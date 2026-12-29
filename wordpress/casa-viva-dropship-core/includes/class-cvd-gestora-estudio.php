@@ -57,8 +57,10 @@ final class CVD_Gestora_Estudio {
 
 	public static function assets(): void {
 		if ( ! is_page( 'area-gestoras' ) || ! self::can_use() ) { return; }
-		wp_enqueue_style( 'cvd-gestora-estudio', CVD_URL . 'assets/gestora-estudio.css', array( 'cvd-gestora-app' ), CVD_VERSION );
-		wp_enqueue_script( 'cvd-gestora-estudio', CVD_URL . 'assets/gestora-estudio.js', array( 'cvd-gestora-app' ), CVD_VERSION, true );
+		$css_v = CVD_VERSION . '.' . (int) @filemtime( CVD_DIR . 'assets/gestora-estudio.css' );
+		$js_v  = CVD_VERSION . '.' . (int) @filemtime( CVD_DIR . 'assets/gestora-estudio.js' );
+		wp_enqueue_style( 'cvd-gestora-estudio', CVD_URL . 'assets/gestora-estudio.css', array( 'cvd-gestora-app-v2' ), $css_v );
+		wp_enqueue_script( 'cvd-gestora-estudio', CVD_URL . 'assets/gestora-estudio.js', array( 'cvd-gestora-app-v2' ), $js_v, true );
 	}
 
 	/* ------------------------------------------------------------------ clave */
@@ -683,7 +685,7 @@ final class CVD_Gestora_Estudio {
 
 	/* ------------------------------------------------------------------ pantalla */
 
-	public static function render( WP_User $user ): string {
+	public static function render( WP_User $user, bool $embedded = false ): string {
 		$has_key = self::has_key( $user->ID );
 		$since = (int) get_user_meta( $user->ID, self::META_KEY_AT, true );
 		$gallery = array_map( static fn( array $g ): array => self::item_for_js( $g, $user->ID ), self::gallery( $user->ID ) );
@@ -697,8 +699,13 @@ final class CVD_Gestora_Estudio {
 		$ic = static fn( string $d ): string => '<svg class="cves-ic" viewBox="0 0 24 24" aria-hidden="true">' . $d . '</svg>';
 		ob_start();
 		?>
+		<?php if ( $embedded ) : ?>
+		<div class="cves" id="cvga-estudio" data-cves>
+			<p class="cv2-muted" style="margin-bottom:14px">Haz fotos bonitas de tus productos <b>gratis</b> con la app de Gemini y guárdalas aquí para descargarlas, compartirlas o ponerlas en tu tienda.</p>
+		<?php else : ?>
 		<section class="cvga-view cves" data-view="estudio" id="cvga-estudio" data-cves>
 			<div class="cvga-head"><h1>Mi estudio de fotos</h1><p>Haz fotos bonitas de tus productos <b>gratis</b> con la app de Gemini y guárdalas aquí para descargarlas, compartirlas o ponerlas en tu tienda.</p></div>
+		<?php endif; ?>
 
 			<form class="cvga-card cves-make" data-cves-form autocomplete="off">
 				<h2>¿De qué producto?</h2>
@@ -795,7 +802,7 @@ final class CVD_Gestora_Estudio {
 				<p class="cves-msg" data-cves-key-msg role="status" hidden></p>
 			</details>
 			<script type="application/json" data-cves-config><?php echo wp_json_encode( $config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
-		</section>
+		<?php echo $embedded ? '</div>' : '</section>'; ?>
 		<?php
 		return (string) ob_get_clean();
 	}

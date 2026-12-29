@@ -197,19 +197,43 @@ final class CVD_Vale_Chat {
 				return new WP_Error( 'cvd_vale_stock', sprintf( 'De %s %s.', $product->get_name(), null !== $stock && $stock > 0 ? 'solo quedan ' . $stock : 'no queda ninguno' ), array( 'status' => 409 ) );
 			}
 			list( $base, $unit ) = self::her_price( $product, $gestora_id );
-			$out[] = array( 'product' => $product, 'quantity' => $qty, 'base' => $base, 'unit' => $unit, 'market' => $market,
+			// precio-gestora-1612 (Ernesto 16-dic 21:24): si la gestora dice en el #Vale que le subió el precio al cliente, el vale
+			// lleva SU precio de venta (salePriceUsd de esa línea) y la diferencia es su ganancia, igual que su precio en la web.
+			// Mismos límites que CVD_Gestora_Store::save_prices (mínimo y tope). Sin salePriceUsd, todo igual que antes.
+			$her = $unit;
+			if ( isset( $line['salePriceUsd'] ) && '' !== $line['salePriceUsd'] && null !== $line['salePriceUsd'] ) {
+				$want = (float) wc_format_decimal( str_replace( ',', '.', (string) $line['salePriceUsd'] ), 2 );
+				$limits = class_exists( 'CVD_Gestora_Store' ) ? CVD_Gestora_Store::limits( $product, $gestora_id ) : array( 'min' => $base, 'max' => 0 );
+				$min = max( (float) $limits['min'], $base ); $max = (float) $limits['max'];
+				if ( $want <= 0 ) { return new WP_Error( 'cvd_vale_price', 'El precio de venta tiene que ser un número en USD.', array( 'status' => 400 ) ); }
+				if ( $want < $min ) { return new WP_Error( 'cvd_vale_price', sprintf( 'El precio de venta de %s no puede ser menor que %s USD.', $product->get_name(), wc_format_decimal( $min, 2 ) ), array( 'status' => 400 ) ); }
+				if ( $max > 0 && $want > $max ) { return new WP_Error( 'cvd_vale_price', sprintf( 'El precio de venta de %s no puede pasar de %s USD.', $product->get_name(), wc_format_decimal( $max, 2 ) ), array( 'status' => 400 ) ); }
+				$unit = $want;
+			}
+			$out[] = array( 'product' => $product, 'quantity' => $qty, 'base' => $base, 'unit' => $unit, 'her' => $her, 'market' => $market,
 				'name' => html_entity_decode( $product->get_name(), ENT_QUOTES, 'UTF-8' ), 'stock' => $stock );
 		}
 		return $out;
 	}
 
+	/** nb305: tamaños de envío de las líneas del vale [{product: WC_Product, quantity}]. */
+	private static function counts_from_lines( array $lines ): array {
+		$counts = array( 'estandar' => 0, 'grande' => 0, 'muy_grande' => 0 );
+		foreach ( $lines as $l ) {
+			$product = $l['product'] ?? null;
+			if ( ! $product instanceof WC_Product ) { continue; }
+			$counts[ CVD_Shipping_Rates::product_size( $product->get_id() ) ] += max( 1, absint( $l['quantity'] ?? 1 ) );
+		}
+		return array_sum( $counts ) > 0 ? $counts : array( 'estandar' => 1, 'grande' => 0, 'muy_grande' => 0 );
+	}
+
 	/** Entrega: pickup, o delivery con municipio y reparto oficiales. @return array|WP_Error */
-	private static function delivery( array $p ) {
+	private static function delivery( array $p, ?array $counts = null ) {
 		$type = 'pickup' === sanitize_key( (string) ( $p['fulfillment'] ?? '' ) ) ? 'pickup' : 'delivery';
 		if ( 'pickup' === $type ) { return array( 'type' => 'pickup', 'municipality' => '', 'zone' => '', 'fee' => 0, 'status' => 'pickup', 'quote' => array() ); }
 		$municipality = sanitize_text_field( (string) ( $p['municipality'] ?? '' ) ); $zone = sanitize_text_field( (string) ( $p['zone'] ?? '' ) );
 		if ( '' === $municipality || '' === $zone ) { return new WP_Error( 'cvd_vale_zone', 'Con mensajería hacen falta el municipio y el reparto.', array( 'status' => 400 ) ); }
-		$quote = CVD_Shipping_Rates::quote( $municipality, $zone );
+		$quote = CVD_Shipping_Rates::quote( $municipality, $zone, $counts ); // nb305: tarifa dinámica con los artículos del vale
 		if ( 'zone' !== ( $quote['status'] ?? '' ) ) {
 			// «Vedado» → «El Vedado»: si un solo reparto oficial de ese municipio contiene lo escrito (o al revés), es ese.
 			$typed = remove_accents( mb_strtolower( trim( $zone ) ) );
@@ -221,7 +245,7 @@ final class CVD_Vale_Chat {
 					if ( strlen( $typed ) >= 4 && ( false !== strpos( $o, $typed ) || false !== strpos( $typed, $o ) ) ) { $hits[] = array( $mun, $official ); }
 				}
 			}
-			if ( 1 === count( $hits ) ) { $municipality = $hits[0][0]; $quote = CVD_Shipping_Rates::quote( $hits[0][0], $hits[0][1] ); }
+			if ( 1 === count( $hits ) ) { $municipality = $hits[0][0]; $quote = CVD_Shipping_Rates::quote( $hits[0][0], $hits[0][1], $counts ); }
 		}
 		return array( 'type' => 'delivery', 'municipality' => $municipality, 'zone' => (string) ( $quote['label'] ?? $zone ), 'fee' => absint( $quote['fee'] ?? 0 ), 'status' => sanitize_key( (string) ( $quote['status'] ?? 'pending' ) ), 'quote' => $quote );
 	}
@@ -230,9 +254,11 @@ final class CVD_Vale_Chat {
 		$total = 0.0; $rows = array();
 		foreach ( $lines as $l ) {
 			$total += $l['unit'] * $l['quantity'];
-			$rows[] = array( 'name' => $l['name'], 'quantity' => $l['quantity'], 'unitUsd' => round( $l['unit'], 2 ), 'totalUsd' => round( $l['unit'] * $l['quantity'], 2 ), 'market' => $l['market'], 'stock' => $l['stock'] );
+			$rows[] = array( 'name' => $l['name'], 'quantity' => $l['quantity'], 'unitUsd' => round( $l['unit'], 2 ), 'totalUsd' => round( $l['unit'] * $l['quantity'], 2 ), 'market' => $l['market'], 'stock' => $l['stock'],
+				'baseUsd' => round( $l['base'], 2 ), 'marginUsd' => round( max( 0, $l['unit'] - $l['base'] ) * $l['quantity'], 2 ) ); // precio-gestora-1612
 		}
-		return array( 'lines' => $rows, 'totalUsd' => round( $total, 2 ), 'market' => (bool) array_filter( $lines, static fn( $l ) => $l['market'] ),
+		$margin = 0.0; foreach ( $lines as $l ) { $margin += max( 0, $l['unit'] - $l['base'] ) * $l['quantity']; } // precio-gestora-1612
+		return array( 'lines' => $rows, 'totalUsd' => round( $total, 2 ), 'marginUsd' => round( $margin, 2 ), 'market' => (bool) array_filter( $lines, static fn( $l ) => $l['market'] ),
 			'shipping' => array( 'type' => $delivery['type'], 'feeCup' => $delivery['fee'], 'status' => $delivery['status'], 'zone' => $delivery['zone'], 'municipality' => $delivery['municipality'] ) );
 	}
 
@@ -242,7 +268,7 @@ final class CVD_Vale_Chat {
 		$p = (array) $request->get_json_params();
 		$lines = self::lines( (array) ( $p['lines'] ?? array() ), $gestora->ID );
 		if ( is_wp_error( $lines ) ) { return $lines; }
-		$delivery = self::delivery( $p );
+		$delivery = self::delivery( $p, self::counts_from_lines( $lines ) );
 		if ( is_wp_error( $delivery ) ) { return $delivery; }
 		return self::json( array( 'ok' => true ) + self::summary( $lines, $delivery ) );
 	}
@@ -265,7 +291,7 @@ final class CVD_Vale_Chat {
 		try {
 			$lines = self::lines( (array) ( $p['lines'] ?? array() ), $gestora->ID );
 			if ( is_wp_error( $lines ) ) { delete_option( $lock ); return $lines; }
-			$delivery = self::delivery( $p );
+			$delivery = self::delivery( $p, self::counts_from_lines( $lines ) );
 			if ( is_wp_error( $delivery ) ) { delete_option( $lock ); return $delivery; }
 			$customer = (array) ( $p['customer'] ?? array() );
 			$phone = preg_replace( '/\D+/', '', (string) ( $customer['phone'] ?? '' ) );
@@ -320,6 +346,14 @@ final class CVD_Vale_Chat {
 				$order->update_meta_data( '_cvd_shipping_fee_cup', $delivery['fee'] );
 				$order->update_meta_data( '_cvd_shipping_rate_status', $delivery['status'] );
 				$order->update_meta_data( '_cvd_shipping_rate_label', sanitize_text_field( (string) ( $delivery['quote']['label'] ?? '' ) ) );
+				// nb305: desglose de la tarifa dinámica y parte de Pa'llá (10 %, tope 500 CUP) desde la creación.
+				$vq = (array) ( $delivery['quote'] ?? array() );
+				$order->update_meta_data( '_cvd_shipping_base_fee_cup', absint( $vq['base_fee'] ?? $delivery['fee'] ) );
+				$order->update_meta_data( '_cvd_shipping_surcharge_cup', absint( $vq['surcharge'] ?? 0 ) );
+				$order->update_meta_data( '_cvd_shipping_breakdown', sanitize_text_field( (string) ( $vq['breakdown'] ?? '' ) ) );
+				if ( isset( $vq['counts'] ) ) { $order->update_meta_data( '_cvd_shipping_counts', wp_json_encode( $vq['counts'] ) ); }
+				$order->update_meta_data( '_cvd_shipping_rate_version', CVD_Shipping_Rates::VERSION );
+				if ( $delivery['fee'] > 0 && class_exists( 'CVD_Delivery' ) ) { CVD_Delivery::apply_palla_cut( $order, (float) $delivery['fee'] ); }
 				$order->update_meta_data( '_cvd_delivery_date', '' ); $order->update_meta_data( '_cvd_delivery_window', '' );
 				$order->update_meta_data( '_cvd_change_required', array() );
 				// Mensajero: el que ella eligió (va directo, CVD_Direct_Dispatch) o el grupo como siempre.

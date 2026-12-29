@@ -121,7 +121,8 @@ final class CVD_WhatsApp_Receipt_Template {
 		);
 
 		if ( ! empty( $data['extras']['tracking_url'] ) ) {
-			self::section( $lines, 'SEGUIMIENTO', array( $data['extras']['tracking_url'] ) );
+			// resenas-seguimiento-1612 (Ernesto, 16-dic 23:14): el cliente sabe dónde opinar sin que nadie le escriba después.
+			self::section( $lines, 'SEGUIMIENTO', array( $data['extras']['tracking_url'], 'Cuando lo recibas, en el enlace de seguimiento puedes contarnos cómo te fue 💛' ) );
 		}
 
 		if ( $reserved ) {

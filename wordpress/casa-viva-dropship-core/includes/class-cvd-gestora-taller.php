@@ -40,8 +40,10 @@ final class CVD_Gestora_Taller {
 
 	public static function assets(): void {
 		if ( ! is_page( 'area-gestoras' ) || ! self::can_use() ) { return; }
-		wp_enqueue_style( 'cvd-gestora-taller', CVD_URL . 'assets/gestora-taller.css', array( 'cvd-gestora-app' ), CVD_VERSION );
-		wp_enqueue_script( 'cvd-gestora-taller', CVD_URL . 'assets/gestora-taller.js', array( 'cvd-gestora-app' ), CVD_VERSION, true );
+		$css_v = CVD_VERSION . '.' . (int) @filemtime( CVD_DIR . 'assets/gestora-taller.css' );
+		$js_v  = CVD_VERSION . '.' . (int) @filemtime( CVD_DIR . 'assets/gestora-taller.js' );
+		wp_enqueue_style( 'cvd-gestora-taller', CVD_URL . 'assets/gestora-taller.css', array( 'cvd-gestora-app-v2' ), $css_v );
+		wp_enqueue_script( 'cvd-gestora-taller', CVD_URL . 'assets/gestora-taller.js', array( 'cvd-gestora-app-v2' ), $js_v, true );
 	}
 
 	/* ------------------------------------------------------------------ texto */
@@ -177,7 +179,7 @@ final class CVD_Gestora_Taller {
 
 	/* ------------------------------------------------------------------ vista */
 
-	public static function render( WP_User $user ): string {
+	public static function render( WP_User $user, bool $embedded = false ): string {
 		$config = array(
 			'base' => esc_url_raw( rest_url( self::NS . '/gestora/taller/' ) ),
 			'nonce' => wp_create_nonce( 'wp_rest' ),
@@ -188,8 +190,13 @@ final class CVD_Gestora_Taller {
 		);
 		ob_start();
 		?>
+		<?php if ( $embedded ) : ?>
+		<div class="cvtl" id="cvga-taller" data-cvtl>
+			<p class="cv2-muted" style="margin-bottom:14px">Sube una foto desde tu móvil y te la dejo lista para publicar, con su texto. Gratis y sin esperar.</p>
+		<?php else : ?>
 		<section class="cvga-view cvtl" data-view="taller" id="cvga-taller" data-cvtl>
 			<div class="cvga-head"><h1>Taller de fotos</h1><p>Sube una foto desde tu móvil y te la dejo lista para publicar, con su texto. Gratis y sin esperar.</p></div>
+		<?php endif; ?>
 
 			<div class="cvga-card cvtl-card">
 				<h2>1. ¿De qué producto?</h2>
@@ -271,7 +278,7 @@ final class CVD_Gestora_Taller {
 				</div>
 			</div>
 			<script type="application/json" data-cvtl-config><?php echo wp_json_encode( $config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
-		</section>
+		<?php echo $embedded ? '</div>' : '</section>'; ?>
 		<?php
 		return (string) ob_get_clean();
 	}

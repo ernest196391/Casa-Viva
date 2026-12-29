@@ -758,13 +758,16 @@ final class CVD_Ficha_Contesta {
 	}
 
 	/** «Preguntas a la tienda» en la app de la gestora: las suyas, abiertas y contestadas. */
-	public static function render_app_section( WP_User $user ): string {
+	public static function render_app_section( WP_User $user, bool $embedded = false ): string {
 		if ( 'si' !== self::mode() ) { return ''; }
 		global $wpdb;
 		$like = '%' . $wpdb->esc_like( '"u":' . (int) $user->ID . ',' ) . '%';
 		$rows = array_map( array( __CLASS__, 'decode' ), (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t( 'preguntas' ) . ' WHERE askers LIKE %s ORDER BY updated_at DESC LIMIT 30', $like ), ARRAY_A ) );
-		$h = '<section class="cvga-view" data-view="preguntas" id="cvga-preguntas">' . self::css_tag() . '<div class="cvga-head"><h1>Preguntas a la tienda</h1><p>Lo que preguntaste en las fichas. Cuando la tienda contesta, te llega por WhatsApp y queda en la ficha para todas.</p></div>';
-		if ( ! $rows ) { return $h . '<section class="cvga-card"><p class="cvga-note">Todavía no preguntaste nada. Abre un producto en la tienda y toca «Preguntar a la tienda» en «Datos de la tienda».</p></section></section>'; }
+		$wrap_open = $embedded ? '<div class="cv2-embedded-module cvfc-embedded" id="cvga-preguntas">' : '<section class="cvga-view" data-view="preguntas" id="cvga-preguntas">';
+		$wrap_close = $embedded ? '</div>' : '</section>';
+		$head = $embedded ? '<p class="cv2-muted" style="margin:0 0 12px">Lo que preguntaste en las fichas. Cuando la tienda contesta, te llega por WhatsApp y queda en la ficha para todas.</p>' : '<div class="cvga-head"><h1>Preguntas a la tienda</h1><p>Lo que preguntaste en las fichas. Cuando la tienda contesta, te llega por WhatsApp y queda en la ficha para todas.</p></div>';
+		$h = $wrap_open . self::css_tag() . $head;
+		if ( ! $rows ) { return $h . '<section class="cvga-card"><p class="cvga-note">Todavía no preguntaste nada. Abre un producto en la tienda y toca «Preguntar a la tienda» en «Datos de la tienda».</p></section>' . $wrap_close; }
 		$h .= '<section class="cvga-card cvfc-list">';
 		foreach ( $rows as $r ) {
 			$p = wc_get_product( $r['product_id'] );
@@ -774,7 +777,7 @@ final class CVD_Ficha_Contesta {
 			$h .= 'abierta' === $r['status'] ? '<em class="cvfc-wait-pill">⏳ Esperando a la tienda</em>' : '<em class="cvfc-done">✅ ' . esc_html( self::clip( (string) $r['answer'], 140 ) ) . '</em>';
 			$h .= '</a>';
 		}
-		return $h . '</section></section>';
+		return $h . '</section>' . $wrap_close;
 	}
 
 	/* ================================================================ página de la tienda (enlace firmado) */

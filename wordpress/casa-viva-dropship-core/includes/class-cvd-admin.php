@@ -31,6 +31,11 @@ final class CVD_Admin {
 		register_setting( 'cvd_settings', 'cvd_default_max_markup_percent', array( 'sanitize_callback' => 'floatval' ) );
 		register_setting( 'cvd_settings', 'cvd_notification_email', array( 'sanitize_callback' => 'sanitize_email' ) );
 		register_setting( 'cvd_settings', 'cvd_shipping_platform_percent', array( 'sanitize_callback' => array( __CLASS__, 'percentage' ) ) );
+		register_setting( 'cvd_settings', 'cvd_shipping_extra_std_cup', array( 'sanitize_callback' => 'absint' ) );
+		register_setting( 'cvd_settings', 'cvd_shipping_size_grande_cup', array( 'sanitize_callback' => 'absint' ) );
+		register_setting( 'cvd_settings', 'cvd_shipping_size_muy_grande_cup', array( 'sanitize_callback' => 'absint' ) );
+		register_setting( 'cvd_settings', 'cvd_palla_cut_percent', array( 'sanitize_callback' => array( __CLASS__, 'percentage' ) ) );
+		register_setting( 'cvd_settings', 'cvd_palla_cut_cap_cup', array( 'sanitize_callback' => 'absint' ) );
 		register_setting( 'cvd_settings', 'cvd_location_retention_days', array( 'sanitize_callback' => array( __CLASS__, 'retention_days' ) ) );
 		foreach ( array( 'zone', 'rating', 'completion', 'speed', 'fairness' ) as $factor ) { register_setting( 'cvd_settings', 'cvd_dispatch_' . $factor . '_weight', array( 'sanitize_callback' => array( __CLASS__, 'dispatch_weight' ) ) ); }
 		register_setting( 'cvd_settings', 'cvd_dispatch_first_wave_size', array( 'sanitize_callback' => array( __CLASS__, 'wave_size' ) ) );
@@ -74,6 +79,17 @@ final class CVD_Admin {
 						<td><input class="regular-text" id="cvd_pickup_address" name="cvd_pickup_address" type="text" value="<?php echo esc_attr( get_option( 'cvd_pickup_address', 'Nuevo Vedado, La Habana' ) ); ?>"></td>
 					</tr>
 					<tr><th><label for="cvd_shipping_platform_percent">Comisión de mensajería Casa Viva (%)</label></th><td><input id="cvd_shipping_platform_percent" min="0" max="100" name="cvd_shipping_platform_percent" step="0.01" type="number" value="<?php echo esc_attr( get_option( 'cvd_shipping_platform_percent', 10 ) ); ?>"><p class="description">Se guarda como instantánea en cada entrega para que cambios futuros no alteren operaciones anteriores.</p></td></tr>
+					<tr><th>Tarifas dinámicas de mensajería (CUP)</th><td>
+						<label style="display:inline-block;margin:0 14px 8px 0">Adicional estándar <input min="0" max="10000" name="cvd_shipping_extra_std_cup" step="10" type="number" value="<?php echo esc_attr( get_option( 'cvd_shipping_extra_std_cup', 150 ) ); ?>" style="width:82px"> CUP</label>
+						<label style="display:inline-block;margin:0 14px 8px 0">Grande <input min="0" max="10000" name="cvd_shipping_size_grande_cup" step="10" type="number" value="<?php echo esc_attr( get_option( 'cvd_shipping_size_grande_cup', 200 ) ); ?>" style="width:82px"> CUP</label>
+						<label style="display:inline-block;margin:0 14px 8px 0">Muy grande <input min="0" max="10000" name="cvd_shipping_size_muy_grande_cup" step="10" type="number" value="<?php echo esc_attr( get_option( 'cvd_shipping_size_muy_grande_cup', 300 ) ); ?>" style="width:82px"> CUP</label>
+						<p class="description">1 producto estándar = tarifa base de zona. El producto más grande ocupa el viaje base (0 / +200 / +300) y cada producto adicional suma según su tamaño (+150 / +200 / +300). No cambia pedidos ya creados.</p>
+					</td></tr>
+					<tr><th>Comisión de Pa'llá (% y tope)</th><td>
+						<label style="display:inline-block;margin:0 14px 8px 0">Porcentaje <input min="0" max="100" name="cvd_palla_cut_percent" step="0.5" type="number" value="<?php echo esc_attr( get_option( 'cvd_palla_cut_percent', 10 ) ); ?>" style="width:78px"> %</label>
+						<label style="display:inline-block;margin:0 14px 8px 0">Tope máximo <input min="0" max="10000" name="cvd_palla_cut_cap_cup" step="10" type="number" value="<?php echo esc_attr( get_option( 'cvd_palla_cut_cap_cup', 500 ) ); ?>" style="width:88px"> CUP</label>
+						<p class="description">Redondeado a 10 CUP. Tope 0 = sin tope. Pedidos ya creados conservan su comisión histórica.</p>
+					</td></tr>
 					<tr><th><label for="cvd_location_retention_days">Conservación de ubicación (días)</label></th><td><input id="cvd_location_retention_days" min="1" max="90" name="cvd_location_retention_days" type="number" value="<?php echo esc_attr( get_option( 'cvd_location_retention_days', 30 ) ); ?>"><p class="description">La ubicación se recopilará solo durante entregas activas y se eliminará automáticamente al vencer este plazo.</p></td></tr>
 					<tr><th>Prioridad de mensajeros</th><td><p class="description">Pesos relativos. No necesitan sumar 100; el sistema los normaliza.</p><?php foreach ( array( 'zone'=>'Zona','rating'=>'Evaluación','completion'=>'Entregas completadas','speed'=>'Rapidez al aceptar','fairness'=>'Reparto equitativo' ) as $factor=>$label ) : ?><label style="display:inline-block;margin:0 14px 8px 0"><?php echo esc_html($label); ?> <input min="0" max="100" name="cvd_dispatch_<?php echo esc_attr($factor); ?>_weight" type="number" value="<?php echo esc_attr(get_option('cvd_dispatch_'.$factor.'_weight',10)); ?>" style="width:72px"></label><?php endforeach; ?></td></tr>
 					<tr><th>Rondas de oferta</th><td><label>Mensajeros en primera ronda <input min="1" max="20" name="cvd_dispatch_first_wave_size" type="number" value="<?php echo esc_attr(get_option('cvd_dispatch_first_wave_size',2)); ?>" style="width:72px"></label> <label style="margin-left:16px">Espera para ampliar <input min="30" max="600" name="cvd_dispatch_wave_delay_seconds" type="number" value="<?php echo esc_attr(get_option('cvd_dispatch_wave_delay_seconds',90)); ?>" style="width:82px"> segundos</label><p class="description">Si nadie acepta, la carrera se ofrece automáticamente al resto.</p></td></tr>
@@ -243,6 +259,19 @@ final class CVD_Admin {
 			)
 		);
 		woocommerce_wp_text_input( array( 'id' => '_cvd_commission_value', 'label' => 'Valor de comisión', 'type' => 'number', 'custom_attributes' => array( 'step' => '0.01', 'min' => '0' ) ) );
+		woocommerce_wp_select(
+			array(
+				'id'          => '_cvd_shipping_size',
+				'label'       => 'Tamaño para mensajería',
+				'description' => 'Estándar (+0 CUP; +150 adicional), Grande (+200 CUP) o Muy grande (+300 CUP).',
+				'desc_tip'    => true,
+				'options'     => array(
+					'estandar'   => 'Estándar (cabe en bolsa / ≤60 cm)',
+					'grande'     => 'Grande (60–150 cm / caja grande, +200 CUP)',
+					'muy_grande' => 'Muy grande (>150 cm / pesado / carro, +300 CUP)',
+				),
+			)
+		);
 	}
 
 	public static function save_product_fields( int $product_id ): void {
@@ -252,6 +281,7 @@ final class CVD_Admin {
 			'_cvd_max_price'        => 'wc_format_decimal',
 			'_cvd_commission_type'  => 'sanitize_key',
 			'_cvd_commission_value' => 'wc_format_decimal',
+			'_cvd_shipping_size'    => array( __CLASS__, 'shipping_size' ),
 		);
 
 		foreach ( $fields as $field => $sanitizer ) {
@@ -263,6 +293,11 @@ final class CVD_Admin {
 
 	public static function phone( string $phone ): string {
 		return preg_replace( '/\D+/', '', $phone );
+	}
+
+	public static function shipping_size( string $size ): string {
+		$size = sanitize_key( $size );
+		return in_array( $size, array( 'estandar', 'grande', 'muy_grande' ), true ) ? $size : 'estandar';
 	}
 
 	public static function province( string $province ): string {

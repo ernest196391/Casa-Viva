@@ -54,7 +54,7 @@
       if (i.adminHidden) tags.push('<span class="cvga-chip is-bad">Oculto por Casa Viva</span>');
       if (i.stock === 0) tags.push('<span class="cvga-chip">Agotado</span>');
       if (i.offer) tags.push('<span class="cvga-chip is-good">Gestoras ganan ' + money(i.gestoraUsd) + '</span>');
-      return '<article class="cvga-card cvsl-card" data-id="' + i.id + '">' + photo + '<h2>' + esc(i.title) + '</h2><p class="cvsl-price">' + (i.price >= 0.5 ? money(i.price) : '⚠️ Ponle precio') + '</p>' +
+      return '<article class="cvga-card cvsl-card" data-id="' + i.id + '">' + photo + '<h2>' + esc(i.title) + '</h2><p class="cvsl-price">' + (i.price >= (cfg.minPrice || 0.5) ? money(i.price) : '⚠️ Ponle precio') + '</p>' +
         '<p class="cvga-note">' + (i.stock == null ? 'Sin contar existencias' : 'Quedan ' + i.stock) + ' · ' + i.consultas + ' consultas</p><div class="cvsl-tags">' + tags.join('') + '</div>' +
         '<div class="cvga-actions"><button class="cvga-btn cvga-btn-sm" type="button" data-cvsl-edit="' + i.id + '">Editar</button>' +
         '<button class="cvga-btn cvga-btn-soft cvga-btn-sm" type="button" data-cvsl-pause="' + i.id + '">' + (i.paused ? 'Activar' : 'Pausar') + '</button>' +
@@ -81,7 +81,7 @@
       '<label class="cvga-field"><span>Nombre del artículo</span><input name="title" maxlength="90" required value="' + esc(i.title) + '" placeholder="Ej.: Pastillas de freno Suzuki GN125"></label>' +
       '<label class="cvga-field"><span>Sirve para (marca y modelo de moto)</span><input name="compat" maxlength="120" value="' + esc(i.compat) + '" placeholder="Ej.: Suzuki GN125, Honda CG150"></label>' +
       '<label class="cvga-field"><span>Descripción</span><textarea name="description" rows="4" maxlength="1500" placeholder="Para qué moto sirve, estado, medidas…">' + esc(i.description) + '</textarea></label>' +
-      '<div class="cvsl-two"><label class="cvga-field"><span>Precio (USD)</span><input name="price" inputmode="decimal" required value="' + (Number(i.price) >= 0.5 ? esc(i.price) : '') + '" placeholder="0,00"></label>' +
+      '<div class="cvsl-two"><label class="cvga-field"><span>Precio (USD)</span><input name="price" inputmode="decimal" required value="' + (Number(i.price) >= (cfg.minPrice || 0.5) ? esc(i.price) : '') + '" placeholder="0,00"></label>' +
       '<label class="cvga-field"><span>Cuántos tienes</span><input name="stock" inputmode="numeric" value="' + (i.stock == null ? '' : esc(i.stock)) + '" placeholder="vacío = no cuento"></label></div>' +
       '<label class="cvga-field"><span>Categoría</span><select name="category"><option value="">Elige una</option>' + cats + '</select></label>' +
       '<fieldset class="cvsl-set"><legend>¿Dónde se ve?</legend><label class="cvsl-check"><input type="radio" checked disabled> Solo en mi tienda</label>' +
@@ -92,7 +92,7 @@
       '<p class="cvga-note">Tú pagas esa ganancia a la gestora; aquí solo se apunta.</p></fieldset>' +
       '<fieldset class="cvsl-set"><legend>Entrega</legend><select name="delivery">' + del + '</select></fieldset>' +
       '<fieldset class="cvsl-set"><legend>Cómo se cobra</legend>' + pay + '</fieldset>' +
-      '<label class="cvsl-check"><input type="checkbox" name="paused"' + (i.paused && Number(i.price) >= 0.5 ? ' checked' : '') + '> Guardarlo pausado (que nadie lo vea todavía)</label>' +
+      '<label class="cvsl-check"><input type="checkbox" name="paused"' + (i.paused && Number(i.price) >= (cfg.minPrice || 0.5) ? ' checked' : '') + '> Guardarlo pausado (que nadie lo vea todavía)</label>' +
       '<p class="cvsl-error" data-cvsl-error role="alert" hidden></p>' +
       '<div class="cvga-actions"><button class="cvga-btn" type="submit" data-cvsl-save>Publicar</button><button class="cvga-btn cvga-btn-soft" type="button" data-cvsl-cancel>Cancelar</button></div></form>';
     sheet.hidden = false; document.body.classList.add('cvsl-open');

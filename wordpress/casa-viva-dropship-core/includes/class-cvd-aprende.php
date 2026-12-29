@@ -357,7 +357,7 @@ final class CVD_Aprende {
 	 * La pestaña. $role = gestora (dentro de la app de gestoras: vista data-view="aprende") o mensajero (sección
 	 * #aprende del área del mensajero; messenger-premium-ux.js la pone en su propia pantalla).
 	 */
-	public static function render( WP_User $user, string $role ): string {
+	public static function render( WP_User $user, string $role = 'gestora', bool $embedded = false ): string {
 		$role = 'mensajero' === $role ? 'mensajero' : 'gestora';
 		$steps = self::steps( $role );
 		$cards = self::cards( $user->ID, $role );
@@ -366,7 +366,7 @@ final class CVD_Aprende {
 		$topics = self::topics( $role );
 		$is_gestora = 'gestora' === $role;
 		$attrs = $is_gestora
-			? 'class="cvga-view cva cva--gestora" data-view="aprende" id="cvga-aprende"'
+			? ( $embedded ? 'class="cva cva--gestora cv2-embedded-module" id="cvga-aprende"' : 'class="cvga-view cva cva--gestora" data-view="aprende" id="cvga-aprende"' )
 			: 'class="cva cva--mensajero" id="aprende"';
 		ob_start();
 		?>
@@ -408,6 +408,19 @@ final class CVD_Aprende {
 					<?php endif; ?>
 				</article>
 				<?php endforeach; ?>
+				<?php if ( $is_gestora ) : // 17-dic-2026 (Ernesto): tutorial «Respuestas rápidas de WhatsApp» dentro de «Aprende». No cuenta en el avance (sin data-cva-card). ?>
+				<article class="cva-card cva-card--enlace" data-cva-enlace="respuestas-rapidas" data-num="<?php echo esc_attr( (string) ( count( $steps ) + 1 ) ); ?>">
+					<div class="cva-row">
+						<div class="cva-num" aria-hidden="true"><?php echo esc_html( (string) ( count( $steps ) + 1 ) ); ?></div>
+						<div class="cva-body">
+							<div class="cva-titleline"><span class="cva-title">Respuestas rápidas de WhatsApp</span></div>
+							<span class="cva-kind">Guía paso a paso · pon tu WhatsApp en automático</span>
+							<a class="cva-seen" href="<?php echo esc_url( home_url( '/tutoriales/respuestas-rapidas/' ) ); ?>">Abrir la guía</a>
+						</div>
+						<a class="cva-play" href="<?php echo esc_url( home_url( '/tutoriales/respuestas-rapidas/' ) ); ?>" aria-label="Abrir «Respuestas rápidas de WhatsApp»"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+					</div>
+				</article>
+				<?php endif; ?>
 				<p class="cva-status" data-cva-status role="status" aria-live="polite" hidden></p>
 			</div>
 

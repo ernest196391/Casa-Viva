@@ -112,11 +112,15 @@ final class CVD_Tarjeta_Carrera {
 	/** Qué botones valen en cada paso. */
 	public static function allowed( string $stage, string $action ): bool {
 		$map = array(
-			'recogi'    => array( 'pickup' ),
-			'entregado' => array( 'pickup', 'route' ),
-			'problema'  => array( 'pickup', 'route', 'delivered' ),
-			'suelto'    => array( 'pickup' ),
-			'zona'      => array( 'pickup', 'route', 'delivered', 'incident' ), // 11-dic (Pedri #7411): «Zona mal puesta»: solo avisa a Operaciones, no cambia tarifa ni pago
+			'en_camino_tienda' => array( 'pickup' ),
+			'to_store'         => array( 'pickup' ),
+			'recogi'           => array( 'pickup' ),
+			'entregado'        => array( 'pickup', 'route' ),
+			'depositar_dinero' => array( 'delivered' ),
+			'cash_returned'    => array( 'delivered' ),
+			'problema'         => array( 'pickup', 'route', 'delivered' ),
+			'suelto'           => array( 'pickup' ),
+			'zona'             => array( 'pickup', 'route', 'delivered', 'incident' ), // 11-dic (Pedri #7411): «Zona mal puesta»: solo avisa a Operaciones, no cambia tarifa ni pago
 		);
 		return in_array( $stage, $map[ $action ] ?? array(), true );
 	}
@@ -233,6 +237,15 @@ final class CVD_Tarjeta_Carrera {
 		if ( 'problema' === $action && 'incident' === $stage ) { return 'problem_already'; }
 		if ( ! self::allowed( $stage, $action ) ) { return 'not_now'; }
 		$id = $order->get_id();
+
+		if ( in_array( $action, array( 'en_camino_tienda', 'to_store' ), true ) ) {
+			return CVD_Delivery::messenger_marks_to_store( $order, $messenger, 'cvd_palla_app' );
+		}
+
+		if ( in_array( $action, array( 'depositar_dinero', 'cash_returned' ), true ) ) {
+			if ( empty( $post['cvd_seguro'] ) ) { return 'not_now'; }
+			return CVD_Delivery::messenger_confirms_cash_deposit( $order, $messenger, 'cvd_palla_app' );
+		}
 
 		if ( 'recogi' === $action ) {
 			$r = CVD_Delivery::messenger_confirms_pickup( $order, $messenger, 'cvd_tarjeta_carrera', 'tocó «Recogí» en su tarjeta de carrera' );
@@ -616,7 +629,7 @@ final class CVD_Tarjeta_Carrera {
 				$supplier[] = '' !== $name ? $name : 'el proveedor';
 			}
 		}
-		$hours = (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 4:00 p. m.' );
+		$hours = (string) get_option( 'cvd_tarjeta_recogida_horas', 'de 10:00 a. m. a 5:00 p. m.' );
 		$html = '<section class="card"><h2>📦 ' . ( 'pickup' === $stage ? 'Qué recoger y dónde' : 'Lo que llevas' ) . '</h2><ul class="items">';
 		foreach ( CVD_Order_Lines::texts( $order ) as $line ) { $html .= '<li>' . esc_html( $line ) . '</li>'; }
 		$html .= '</ul>';

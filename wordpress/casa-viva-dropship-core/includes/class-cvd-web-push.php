@@ -29,6 +29,7 @@ final class CVD_Web_Push {
 	public static function can_subscribe(): bool {
 		$user = wp_get_current_user();
 		if ( ! $user->exists() ) { return false; }
+		if ( CVD_Registration::is_approved_gestora( $user ) ) { return true; }
 		if ( CVD_Registration::has_program_account( $user, 'mensajero' ) ) { return CVD_Registration::is_approved_messenger( $user ); }
 		return (bool) array_intersect( array( 'administrator', 'shop_manager', 'cvd_clerk', 'cvd_operator' ), (array) $user->roles );
 	}
@@ -106,11 +107,11 @@ final class CVD_Web_Push {
 		return add_query_arg( 'order_id', $order->get_id(), home_url( '/area-mensajeros/' ) );
 	}
 
-	public static function send_offer( WC_Order $order, array $messengers ): void {
+	public static function send_offer( WC_Order $order, array $messengers, bool $blocking = true ): void {
 		$title = 'Pedido #' . $order->get_order_number() . ' disponible';
 		$message = 'Nueva entrega disponible. Abre el pedido para aceptar o rechazar.';
 		foreach ( $messengers as $messenger ) {
-			self::notify_user( (int) $messenger->ID, $order->get_id(), 'delivery_offer', $title, $message, self::messenger_order_url( $order ) );
+			self::notify_user( (int) $messenger->ID, $order->get_id(), 'delivery_offer', $title, $message, self::messenger_order_url( $order ), false, $blocking );
 		}
 	}
 
@@ -166,28 +167,52 @@ final class CVD_Web_Push {
 	/** 3.14.69.1: marca de los teléfonos dados de alta desde Pa'llá (columna user_agent). */
 	public const PALLA_DEVICE = 'palla|';
 
-	/** Aviso de Pa'llá (type palla_*): solo a los teléfonos dados de alta en Pa'llá. Lo usa CVD_Palla_Push. */
-	public static function notify_palla( int $user_id, int $order_id, string $type, string $title, string $message, string $action_url ): void {
-		self::notify_user( $user_id, $order_id, 'palla_' . sanitize_key( $type ), $title, $message, $action_url, true );
+	public static function is_palla_device( int $user_id ): bool {
+		global $wpdb;
+		$token = (string) wp_unslash( $_COOKIE['cvd_push_device'] ?? '' );
+		if ( ! preg_match( '/^[a-f0-9]{64}$/D', $token ) ) { return false; }
+		return (bool) $wpdb->get_var( $wpdb->prepare(
+			'SELECT 1 FROM ' . self::subscriptions_table() . ' WHERE user_id=%d AND device_token=%s AND failure_count<5 AND user_agent LIKE %s LIMIT 1',
+			$user_id, $token, $wpdb->esc_like( self::PALLA_DEVICE ) . '%'
+		) );
 	}
 
-	private static function notify_user( int $user_id, int $order_id, string $type, string $title, string $message, string $action_url, bool $palla = false ): void {
+	/** Aviso de Pa'llá (type palla_*): solo a los teléfonos dados de alta en Pa'llá. Lo usa CVD_Palla_Push. */
+	public static function notify_palla( int $user_id, int $order_id, string $type, string $title, string $message, string $action_url, bool $blocking = true ): int {
+		return self::notify_user( $user_id, $order_id, 'palla_' . sanitize_key( $type ), $title, $message, $action_url, true, $blocking );
+	}
+
+	/** Aviso para gestoras (Área de Gestoras v2). */
+	public static function notify_gestora( int $user_id, int $order_id, string $type, string $title, string $message, string $action_url, bool $blocking = false ): int {
+		return self::notify_user( $user_id, $order_id, sanitize_key( $type ), $title, $message, $action_url, false, $blocking );
+	}
+
+	public static function subscription_count( int $user_id ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::subscriptions_table() . ' WHERE user_id=%d AND failure_count<5 AND user_agent NOT LIKE %s', $user_id, $wpdb->esc_like( self::PALLA_DEVICE ) . '%' ) );
+	}
+
+	private static function notify_user( int $user_id, int $order_id, string $type, string $title, string $message, string $action_url, bool $palla = false, bool $blocking = true ): int {
 		global $wpdb;
 		$wpdb->insert( self::notifications_table(), array('user_id'=>$user_id,'order_id'=>$order_id,'type'=>$type,'title'=>$title,'message'=>$message,'action_url'=>$action_url,'created_at'=>current_time('mysql',true)), array('%d','%d','%s','%s','%s','%s','%s') );
 		// Los teléfonos de Pa'llá no reciben los avisos de siempre (llevan al área vieja y repetirían los de Pa'llá), y al revés.
 		$subscriptions = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM '.self::subscriptions_table().' WHERE user_id=%d AND failure_count<5 AND user_agent ' . ( $palla ? 'LIKE' : 'NOT LIKE' ) . ' %s', $user_id, $wpdb->esc_like( self::PALLA_DEVICE ) . '%' ) );
-		foreach ( $subscriptions as $subscription ) { self::send_signal( $subscription ); }
+		$sent = 0;
+		foreach ( $subscriptions as $subscription ) { if ( self::send_signal( $subscription, $blocking ) ) { $sent++; } }
+		return $sent;
 	}
 
-	private static function send_signal( object $subscription ): void {
+	private static function send_signal( object $subscription, bool $blocking ): bool {
 		global $wpdb;
 		$endpoint = (string) $subscription->endpoint;
 		$audience = wp_parse_url( $endpoint, PHP_URL_SCHEME ) . '://' . wp_parse_url( $endpoint, PHP_URL_HOST );
 		$jwt = self::vapid_jwt( $audience );
-		if ( ! $jwt ) { return; }
-		$response = wp_remote_post( $endpoint, array('timeout'=>10, 'redirection'=>0, 'body'=>'', 'headers'=>array(
+		if ( ! $jwt ) { return false; }
+		$response = wp_remote_post( $endpoint, array('timeout'=>10, 'blocking'=>$blocking, 'redirection'=>0, 'body'=>'', 'headers'=>array(
 			'TTL'=>'300', 'Urgency'=>'high', 'Authorization'=>'vapid t='.$jwt.', k='.self::public_key(), 'Content-Length'=>'0',
 		) ) );
+		// Las ofertas se despachan sin esperar la respuesta de cada dispositivo.
+		if ( ! $blocking ) { return ! is_wp_error( $response ); }
 		$code = is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response);
 		if ( in_array($code,array(200,201,202,204),true) ) {
 			$wpdb->update( self::subscriptions_table(), array('last_success_at'=>current_time('mysql',true),'failure_count'=>0,'updated_at'=>current_time('mysql',true)), array('id'=>$subscription->id), array('%s','%d','%s'), array('%d') );
@@ -196,6 +221,7 @@ final class CVD_Web_Push {
 		} else {
 			$wpdb->query( $wpdb->prepare( 'UPDATE '.self::subscriptions_table().' SET failure_count=failure_count+1,updated_at=%s WHERE id=%d', current_time('mysql',true), $subscription->id ) );
 		}
+		return in_array( $code, array( 200, 201, 202, 204 ), true );
 	}
 
 	private static function vapid_jwt( string $audience ): string {

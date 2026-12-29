@@ -91,7 +91,7 @@ final class CVD_Gestora_Confianza {
 	}
 
 	/** La vista dentro del área de gestoras (assets/gestora-confianza.js hace las llamadas). */
-	public static function render( WP_User $user ): string {
+	public static function render( WP_User $user, bool $embedded = false ): string {
 		$config = array(
 			'base'  => esc_url_raw( rest_url( self::NS . '/gestora/confianza' ) ),
 			'nonce' => wp_create_nonce( 'wp_rest' ),
@@ -99,9 +99,9 @@ final class CVD_Gestora_Confianza {
 		);
 		ob_start();
 		?>
-		<section class="cvga-view" data-view="confianza" id="cvga-confianza" data-cvga-confianza>
+		<<?php echo $embedded ? 'div class="cv2-embedded-module cv2-confianza"' : 'section class="cvga-view" data-view="confianza"'; ?> id="cvga-confianza" data-cvga-confianza>
 			<script type="application/json" data-conf-config><?php echo wp_json_encode( $config ); ?></script>
-			<div class="cvga-head"><h1>¿Es de confianza este número?</h1><p>Antes de mandar un pedido, mira si el número de tu cliente fue reportado por estafa.</p></div>
+			<?php if ( ! $embedded ) : ?><div class="cvga-head"><h1>¿Es de confianza este número?</h1><p>Antes de mandar un pedido, mira si el número de tu cliente fue reportado por estafa.</p></div><?php else : ?><p class="cv2-muted" style="margin:0 0 12px">Antes de mandar un pedido, mira si el móvil de tu cliente fue reportado por estafa.</p><?php endif; ?>
 			<form class="cvga-card cvga-conf" data-conf-mirar autocomplete="off">
 				<label class="cvga-field" for="cvga-conf-tel"><span>Número de tu cliente</span><input id="cvga-conf-tel" name="telefono" type="tel" inputmode="tel" maxlength="20" placeholder="Ej.: 5X XXX XXX" enterkeyhint="search"></label>
 				<div class="cvga-actions"><button class="cvga-btn" type="submit">Mirar</button></div>
@@ -121,7 +121,7 @@ final class CVD_Gestora_Confianza {
 				<div class="cvga-actions"><button class="cvga-btn cvga-btn-soft" type="submit">Reportar</button></div>
 				<p class="cvga-note" data-conf-rep-res role="status"></p>
 			</form>
-		</section>
+		<?php echo $embedded ? '</div>' : '</section>'; ?>
 		<?php
 		return (string) ob_get_clean();
 	}

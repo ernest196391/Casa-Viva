@@ -43,6 +43,7 @@ final class CVD_Customer_Navigation {
 
 	private static function is_customer_surface(): bool {
 		if ( is_admin() || wp_doing_ajax() ) { return false; }
+		if ( function_exists( 'is_page' ) && is_page( 'area-gestoras' ) ) { return false; }
 		if ( function_exists( 'is_checkout' ) && is_checkout() ) { return false; }
 		// «Mi catálogo y fotos» is a work tool, not a shopping page.
 		if ( isset( $_GET['cvd_contenido'] ) ) { return false; } // phpcs:ignore WordPress.Security.NonceVerification.Recommended

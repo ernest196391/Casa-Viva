@@ -230,10 +230,48 @@
     });
   }
 
-  function pollTracking() {
-    fetch(window.cvdLiveTracking.baseUrl + orderId + '/tracking?key=' + encodeURIComponent(orderKey), { credentials:'omit' })
+  // seguimiento-vivo-1712: con sesión (gestora o administración) va la cookie y el nonce para ver la vista V4.
+  function fetchTracking() {
+    var cfg = window.cvdLiveTracking, opts = cfg.restNonce ? { credentials:'same-origin', headers:{ 'X-WP-Nonce': cfg.restNonce }, cache:'no-store' } : { credentials:'omit', cache:'no-store' };
+    return fetch(cfg.baseUrl + orderId + '/tracking?key=' + encodeURIComponent(orderKey), opts)
       .then(function (response) { if (!response.ok) throw new Error('tracking'); return response.json(); })
-      .then(updateCustomer).catch(function () {});
+      .then(function (data) { try { updateCustomer(data); } catch (ignore) {} vivoMaybe(data); return data; });
+  }
+  function pollTracking() { if (vivo) return; fetchTracking().catch(function () {}); }
+
+  // seguimiento-vivo-1712 (V1–V6): con mensajero de Pa'llá en camino (o recién entregado), el mapa a pantalla completa.
+  var vivo = null, vivoCargando = false;
+  function cargar(src) { return new Promise(function (ok, fail) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s); }); }
+  function vivoMaybe(data) {
+    var r = data && data.ruta;
+    if (vivo || vivoCargando || !r || !(r.active || (r.delivered && r.store))) return;
+    var src = window.cvdLiveTracking.vivoUrl;
+    if (!src) return;
+    vivoCargando = true;
+    (window.PallaVivo ? Promise.resolve() : cargar(src)).then(function () {
+      if (!window.PallaVivo) return;
+      var kicker = tracking.querySelector('.cvd-kicker'), num = kicker ? (kicker.textContent.match(/\d+/) || [orderId])[0] : orderId;
+      var root = document.createElement('div');
+      document.body.appendChild(root);
+      var casaBox = tracking.querySelector('[data-casa]');
+      var volver = null;
+      vivo = window.PallaVivo.seguimiento(root, {
+        numero: num, tienda: data.tienda || '', cada: 5000,
+        datos: function () { return fetchTracking(); },
+        marcarCasa: casaBox ? function () {
+          root.hidden = true;
+          if (!volver) {
+            volver = document.createElement('button'); volver.type = 'button'; volver.className = 'pv-btn pv-volver'; volver.style.width = 'auto'; volver.textContent = 'Volver al seguimiento';
+            volver.addEventListener('click', function () { root.hidden = false; volver.hidden = true; });
+            document.body.appendChild(volver);
+          }
+          volver.hidden = false;
+          var abrir = casaBox.querySelector('[data-casa-abrir]'); if (abrir && !abrir.hidden) abrir.click();
+          casaBox.scrollIntoView({ block: 'start' });
+        } : null
+      });
+      vivo.poner(data);
+    }).catch(function () {}).then(function () { vivoCargando = false; });
   }
 
   tracking.addEventListener('submit', function (event) {
@@ -250,5 +288,5 @@
   });
 
   pollTracking();
-  window.setInterval(pollTracking, 15000);
+  window.setInterval(pollTracking, 5000); // seguimiento-vivo-1712: cada 5 s (antes 15 s)
 })();

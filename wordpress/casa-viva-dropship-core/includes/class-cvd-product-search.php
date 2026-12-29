@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
  * Solo lee productos publicados y visibles; los precios salen siempre de WooCommerce.
  */
 final class CVD_Product_Search {
-	private const CACHE_KEY = 'cvd_product_search_index_v2'; // v2 (3.14.97): SKU, más descripción y palabra del tipo
+	private const CACHE_KEY = 'cvd_product_search_index_v4_sin1812'; // v4 (18-dic-2026): etiquetas product_tag. v2 (3.14.97): SKU, más descripción y palabra del tipo // v2 (3.14.97): SKU, más descripción y palabra del tipo
 	private const MAX_RESULTS = 12;
 	private const MAX_SHOP_RESULTS = 200;
 
@@ -258,7 +258,8 @@ final class CVD_Product_Search {
 				continue;
 			}
 			$cats = wp_get_post_terms( $product->get_id(), 'product_cat', array( 'fields' => 'names' ) );
-			$extra = self::normalize( implode( ' ', is_wp_error( $cats ) ? array() : $cats ) . ' ' . $product->get_sku() . ' ' . $product->get_short_description() . ' ' . wp_trim_words( $product->get_description(), 120, '' ) );
+			$tags = wp_get_post_terms( $product->get_id(), 'product_tag', array( 'fields' => 'names' ) ); // 18-dic-2026: sinónimos guardados como etiquetas
+			$extra = self::normalize( implode( ' ', is_wp_error( $cats ) ? array() : $cats ) . ' ' . implode( ' ', is_wp_error( $tags ) ? array() : $tags ) . ' ' . $product->get_sku() . ' ' . $product->get_short_description() . ' ' . wp_trim_words( $product->get_description(), 120, '' ) );
 			$index[] = array(
 				'id'    => $product->get_id(),
 				'name'  => self::normalize( $product->get_name() ),
@@ -272,6 +273,11 @@ final class CVD_Product_Search {
 		return $index;
 	}
 
+	/** 18-dic-2026: letras repetidas por errata («acanalaada» → «acanalada», «sabaana» → «sabana»). */
+	private static function squeeze( string $word ): string {
+		return (string) preg_replace( '/(.)\1+/u', '$1', $word );
+	}
+
 	private static function word_score( string $term, array $words ): int {
 		$best = 0;
 		foreach ( $words as $word ) {
@@ -280,8 +286,15 @@ final class CVD_Product_Search {
 			}
 			if ( mb_strlen( $term ) >= 3 && 0 === strpos( $word, $term ) ) {
 				$best = max( $best, 2 );
-			} elseif ( mb_strlen( $term ) >= 4 && false !== strpos( $word, $term ) ) {
-				$best = max( $best, 1 );
+			}
+		}
+		// 18-dic-2026: ya no vale que la palabra esté dentro de otra («colcha» dentro de «acolchada» sacaba sillas acolchadas).
+		if ( ! $best && mb_strlen( $term ) >= 5 && preg_match( '/(.)\1/u', $term ) ) {
+			$sq = self::squeeze( $term );
+			foreach ( $words as $word ) {
+				if ( self::squeeze( $word ) === $sq ) {
+					return 3;
+				}
 			}
 		}
 		return $best;
@@ -289,10 +302,16 @@ final class CVD_Product_Search {
 
 	/** Puntuación de un término (con sus sinónimos) contra un producto. */
 	private static function term_score( string $term, array $row, array $aliases ): int {
+		// 18-dic-2026: «cómoda/cómodo» casi siempre es el adjetivo («conexión inalámbrica cómoda»). Solo cuenta si es el tipo de producto.
 		$variants = array_merge( array( $term ), array_map( array( __CLASS__, 'stem' ), $aliases[ $term ] ?? array() ) );
 		$best = 0;
 		foreach ( $variants as $index => $variant ) {
-			$penalty = $index ? 1 : 0;
+			// 18-dic-2026: «cómoda/cómodo» solo cuenta si es el tipo de producto (mueble), nunca como adjetivo ni dentro de otra palabra.
+			if ( in_array( $variant, array( 'comoda', 'comodo' ), true ) ) {
+				if ( in_array( (string) ( $row['first'] ?? '' ), array( 'comoda', 'gavetero' ), true ) ) { $best = max( $best, $index ? 7 : 11 ); }
+				continue;
+			}
+			$penalty = $index ? 4 : 0; // 18-dic-2026: los sinónimos puntúan claramente menos que la palabra escrita («sabanas» → primero juegos de sábanas)
 			if ( $variant === ( $row['first'] ?? '' ) ) { $best = max( $best, 11 - $penalty ); continue; } // 3.14.97: es el tipo de producto
 			$name = self::word_score( $variant, $row['words'] );
 			if ( $name ) {
@@ -304,7 +323,7 @@ final class CVD_Product_Search {
 				$best = max( $best, $extra - $penalty );
 			}
 		}
-		if ( ! $best && mb_strlen( $term ) >= 4 ) { // 3.14.97: escrito como suena («nebera», «telebisor»)
+		if ( ! $best && mb_strlen( $term ) >= 4 && ! in_array( $term, array( 'comoda', 'comodo' ), true ) ) { // 3.14.97: escrito como suena («nebera», «telebisor»)
 			$s = self::sound( $term );
 			foreach ( $row['words'] as $word ) { if ( self::sound( $word ) === $s ) { return 5; } }
 		}

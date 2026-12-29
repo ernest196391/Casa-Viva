@@ -820,6 +820,11 @@ final class CVD_Order_Edit {
 				}
 			}
 			$child->calculate_totals( false );
+			// nb305: el pedido nuevo se cotiza con los artículos que se llevó (tarifa dinámica) y su parte de Pa'llá.
+			if ( ! $to['pickup'] && class_exists( 'CVD_Shipping_Rates' ) && 'zone' === (string) $child->get_meta( '_cvd_shipping_rate_status', true ) ) {
+				$qc = CVD_Shipping_Rates::quote_for_order( $child );
+				if ( 'zone' === ( $qc['status'] ?? '' ) && absint( $qc['fee'] ?? 0 ) ) { CVD_Shipping_Rates::store_quote( $child, $qc ); }
+			}
 			$child->save();
 			// B descuenta lo que A devolvió (y queda marcado como descontado: WooCommerce no lo vuelve a descontar al cambiar de estado).
 			foreach ( $reduce as $copy ) { wc_maybe_adjust_line_item_product_stock( $copy ); }

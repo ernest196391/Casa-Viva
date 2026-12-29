@@ -232,11 +232,17 @@ final class CVD_Delivery {
 		if ( 'pickup' === $order->get_meta( '_cvd_fulfillment_type', true ) ) { return; }
 		$initialized = ! $order->get_meta( '_cvd_delivery_status', true );
 		if ( $initialized ) { $order->update_meta_data( '_cvd_delivery_status', 'unassigned' ); }
+		$op_now = sanitize_key( (string) $order->get_meta( '_cvd_operation_status', true ) );
+		if ( ( '' === $op_now || 'new' === $op_now ) && ! self::is_test_order( $order ) && ! self::supplier_hold( $order ) ) {
+			$order->update_meta_data( '_cvd_operation_status', 'ready' );
+			$order->update_meta_data( '_cvd_ready_for_pickup_at', current_time( 'mysql', true ) );
+		}
 		$rate = min( 100, max( 0, (float) get_option( 'cvd_shipping_platform_percent', 10 ) ) );
 		$fee = class_exists( 'CVD_Shipping_Rates' ) ? (float) CVD_Shipping_Rates::order_fee( $order ) : (float) $order->get_meta( '_cvd_shipping_fee_cup', true );
 		$order->update_meta_data( '_cvd_shipping_platform_rate', $rate );
 		$order->update_meta_data( '_cvd_shipping_platform_amount_cup', wc_format_decimal( $fee * $rate / 100, 2 ) );
 		$order->update_meta_data( '_cvd_shipping_courier_amount_cup', wc_format_decimal( $fee * ( 100 - $rate ) / 100, 2 ) );
+		self::apply_palla_cut( $order, $fee );
 		$order->update_meta_data( '_cvd_location_retention_days', min( 90, max( 1, absint( get_option( 'cvd_location_retention_days', 30 ) ) ) ) );
 		$order->update_meta_data( '_cvd_messenger_earning_status', 'pending' );
 		$order->save();
@@ -256,7 +262,7 @@ final class CVD_Delivery {
 		if ( $current && ! in_array( $current, array_map( 'absint', wp_list_pluck( $messengers, 'ID' ) ), true ) ) {
 			echo '<option value="' . esc_attr( $current ) . '" selected>Mensajero actual (no disponible)</option>';
 		}
-		foreach ( $messengers as $messenger ) { echo '<option value="' . esc_attr( $messenger->ID ) . '" ' . selected( $current, $messenger->ID, false ) . '>' . esc_html( $messenger->display_name ) . '</option>'; }
+		foreach ( $messengers as $messenger ) { echo '<option value="' . esc_attr( $messenger->ID ) . '" ' . selected( $current, $messenger->ID, false ) . '>' . esc_html( $messenger->display_name . ( class_exists( 'CVD_Palla_Parte' ) && CVD_Palla_Parte::paused( (int) $messenger->ID ) ? ' · al tope (parte de la app)' : '' ) ) . '</option>'; } // parte-app-1612
 		echo '</select></p>';
 	}
 
@@ -284,7 +290,7 @@ final class CVD_Delivery {
 	private static function assign( int $order_id, int $messenger_id ): void {
 		// La desasignación no forma parte del mapa 1C.1; conserva exactamente su
 		// escritor legacy en vez de inventar una transición central nueva.
-		if ( ! $messenger_id ) { $order=wc_get_order($order_id); if(!$order){return;} $previous=absint($order->get_meta('_cvd_messenger_user_id',true)); $order->update_meta_data('_cvd_messenger_user_id',0); $order->delete_meta_data('_cvd_direct_assignment'); self::transition($order,'unassigned',array('previous_messenger'=>$previous,'messenger'=>0)); return; }
+		if ( ! $messenger_id ) { $order=wc_get_order($order_id); if(!$order){return;} $previous=absint($order->get_meta('_cvd_messenger_user_id',true)); self::clear_messenger_metas($order); self::transition($order,'unassigned',array('previous_messenger'=>$previous,'messenger'=>0)); return; }
 		if ( ! class_exists( 'CVD_Order_Transition_Service' ) ) { return; }
 		$test = wc_get_order( $order_id );
 		if ( $test && self::refuse_test_order( $test ) ) { return; } // pedido de prueba: tampoco se asigna a mano
@@ -369,6 +375,12 @@ final class CVD_Delivery {
 		return false;
 	}
 
+	private static array $publishing_offers = array();
+
+	public static function publishing_offer( int $order_id ): bool {
+		return isset( self::$publishing_offers[ $order_id ] );
+	}
+
 	public static function publish_offer( WC_Order $order ): bool {
 		if ( 'pickup' === $order->get_meta( '_cvd_fulfillment_type', true ) ) { return false; }
 		if ( self::refuse_test_order( $order ) ) { return false; }
@@ -381,15 +393,31 @@ final class CVD_Delivery {
 			$order->save();
 			return false;
 		}
-		$wave_size = max( 1, absint( get_option( 'cvd_dispatch_first_wave_size', 2 ) ) );
-		$first_wave = array_slice( $eligible, 0, $wave_size );
-		$metadata=array('eligible_messengers'=>count($eligible),'first_wave'=>count($first_wave));
-		$result=CVD_Order_Transition_Service::transition($order->get_id(),'delivery','offered',array(
-			'actor_user_id'=>get_current_user_id(),'source'=>'cvd_delivery_publish_offer','metadata'=>$metadata,
-			'atomic_mutation'=>static function(WC_Order $locked_order)use($first_wave,$eligible):void{$locked_order->update_meta_data('_cvd_delivery_offered_at',current_time('mysql',true));$locked_order->delete_meta_data('_cvd_messenger_user_id');$locked_order->delete_meta_data('_cvd_direct_assignment');$locked_order->update_meta_data('_cvd_delivery_invited_messengers',wp_list_pluck($first_wave,'ID'));$locked_order->update_meta_data('_cvd_delivery_rank_snapshot',self::rank_snapshot($eligible,$locked_order));},
-			'after_commit'=>static function(WC_Order $saved_order)use($first_wave,$eligible):void{self::centralized_after_commit($saved_order,'offered');self::notify_offer($saved_order,$first_wave);if(count($eligible)>count($first_wave)&&!wp_next_scheduled('cvd_expand_delivery_offer',array($saved_order->get_id()))){wp_schedule_single_event(time()+max(30,absint(get_option('cvd_dispatch_wave_delay_seconds',90))),'cvd_expand_delivery_offer',array($saved_order->get_id()));}},
-		));
-		return !empty($result['success']);
+		// La primera oleada incluye a todos, incluso si estaba guardado el antiguo límite de dos.
+		$first_wave = $eligible;
+		$metadata = array( 'eligible_messengers' => count( $eligible ), 'first_wave' => count( $first_wave ) );
+		$order_id = $order->get_id();
+		self::$publishing_offers[ $order_id ] = true;
+		try {
+			$result = CVD_Order_Transition_Service::transition( $order_id, 'delivery', 'offered', array(
+				'actor_user_id' => get_current_user_id(), 'source' => 'cvd_delivery_publish_offer', 'metadata' => $metadata,
+				'atomic_mutation' => static function ( WC_Order $locked_order ) use ( $first_wave ): void {
+					$locked_order->update_meta_data( '_cvd_delivery_offered_at', current_time( 'mysql', true ) );
+					$locked_order->delete_meta_data( '_cvd_messenger_user_id' );
+					$locked_order->delete_meta_data( '_cvd_direct_assignment' );
+					$locked_order->update_meta_data( '_cvd_delivery_invited_messengers', wp_list_pluck( $first_wave, 'ID' ) );
+					$locked_order->update_meta_data( '_cvd_delivery_rank_snapshot', self::rank_snapshot( $first_wave, $locked_order ) );
+				},
+				'after_commit' => static function ( WC_Order $saved_order ) use ( $first_wave ): void {
+					if ( class_exists( 'CVD_Palla_Push' ) ) { CVD_Palla_Push::offer_published( $saved_order, $first_wave ); }
+					self::notify_offer( $saved_order, $first_wave );
+					self::centralized_after_commit( $saved_order, 'offered' );
+				},
+			) );
+		} finally {
+			unset( self::$publishing_offers[ $order_id ] );
+		}
+		return ! empty( $result['success'] );
 	}
 
 	/** 3.14.17: meta que deja publicar en el grupo un pedido con producto de proveedor (la pone VivaBot con PUBLICA/RECOGÍ o /mensajeria/). */
@@ -569,7 +597,8 @@ final class CVD_Delivery {
 	}
 
 	private static function notify_offer( WC_Order $order, array $messengers ): void {
-		if ( class_exists( 'CVD_Web_Push' ) ) { CVD_Web_Push::send_offer( $order, $messengers ); }
+		$messengers = array_filter( $messengers, static fn( WP_User $user ): bool => 'yes' === get_user_meta( $user->ID, '_cvd_messenger_available', true ) );
+		if ( class_exists( 'CVD_Web_Push' ) ) { CVD_Web_Push::send_offer( $order, $messengers, false ); }
 		if ( ! self::messenger_mail_on() ) { return; }
 		foreach ( $messengers as $messenger ) {
 			if ( ! $messenger->user_email ) { continue; }
@@ -798,6 +827,104 @@ final class CVD_Delivery {
 		return 'delivered' === self::status( wc_get_order( $order->get_id() ) );
 	}
 
+	/** Limpia TODAS las metas de mensajero al liberar o desasignar una carrera (evita mensajeros fantasma en CORE 2.0 y vale público). */
+	public static function clear_messenger_metas( WC_Order $order ): void {
+		foreach ( array(
+			'_cvd_messenger_user_id', '_cvd_courier_id', '_cvd_mensajero',
+			'_cvd_delivery_messenger_id', '_cvd_delivery_messenger_user_id', '_cvd_assigned_messenger',
+			'_cvd_direct_assignment', '_cvd_direct_assigned_at',
+			'_cvd_delivery_accepted_at', '_cvd_to_store_at', '_cvd_en_camino_tienda_at',
+			'_cvd_palla_claimed_at', '_cvd_palla_en_tienda_at', '_cvd_llegue_at',
+			'_cvd_bot_eta', '_cvd_bot_eta_at', '_cvd_palla_pase', '_cvd_palla_pase_to', '_cvd_trail',
+		) as $key ) {
+			$order->delete_meta_data( $key );
+		}
+	}
+
+	/** Paso 1 de Pa'llá: el mensajero avisa que va camino a la tienda (estado canónico to_store). */
+	public static function messenger_marks_to_store( WC_Order $order, WP_User $messenger, string $source = 'palla_app' ): string {
+		if ( self::is_test_order( $order ) ) { return 'test'; }
+		if ( $messenger->ID !== absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) ) { return 'not_assigned'; }
+		$current = self::status( $order );
+		if ( 'to_store' === $current ) { return 'already_to_store'; }
+		if ( in_array( $current, array( 'picked_up', 'handed_over', 'delivered', 'cash_returned', 'closed' ), true ) ) { return 'already_picked'; }
+		if ( 'assigned' === $current ) {
+			self::accept_assigned( $order, $messenger->ID, $source, 'marcó «Voy camino a la tienda» en Pa\'llá' );
+			$fresh = wc_get_order( $order->get_id() );
+			if ( $fresh instanceof WC_Order ) { $order = $fresh; $current = self::status( $order ); }
+		}
+		if ( 'accepted' !== $current ) { return 'not_now'; }
+		$res = CVD_Order_Transition_Service::transition( $order->get_id(), 'delivery', 'to_store', array(
+			'actor_user_id'   => $messenger->ID,
+			'source'          => sanitize_key( $source ) ?: 'palla_app',
+			'idempotency_key' => 'to-store:' . $order->get_id() . ':' . $messenger->ID,
+			'metadata'        => array( 'messenger' => $messenger->ID, 'source' => sanitize_key( $source ) ?: 'palla_app' ),
+			'atomic_mutation' => static function ( WC_Order $locked, $from, $to, WP_User $actor, string $at ) use ( $messenger ): void {
+				$locked->update_meta_data( '_cvd_to_store_at', $at );
+				$locked->update_meta_data( '_cvd_en_camino_tienda_at', $at );
+				$locked->add_order_note( '🛵 ' . $messenger->display_name . ' marcó «Voy camino a la tienda» en Pa\'llá.' );
+			},
+		) );
+		return ! empty( $res['success'] ) ? 'to_store' : 'error';
+	}
+
+	/** Paso 4 de Pa'llá: el mensajero confirma en el pop-up que depositó el dinero en la tienda Casa Viva. Idempotente: evita doble registro si tienda ya confirmó. */
+	public static function messenger_confirms_cash_deposit( WC_Order $order, WP_User $messenger, string $source = 'palla_app' ): string {
+		if ( self::is_test_order( $order ) ) { return 'test'; }
+		if ( $messenger->ID !== absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) ) { return 'not_assigned'; }
+		$current = self::status( $order );
+		$cash_status = sanitize_key( (string) $order->get_meta( '_cvd_cash_status', true ) );
+		if ( 'closed' === $current || 'verified' === $cash_status || $order->has_status( 'completed' ) ) { return 'cash_already'; }
+		if ( ! in_array( $current, array( 'delivered', 'cash_returned' ), true ) ) { return 'not_now'; }
+		if ( 'delivered' === $current ) {
+			$cash = CVD_Order_Transition_Service::transition( $order->get_id(), 'delivery', 'cash_returned', array(
+				'actor_user_id'            => $messenger->ID,
+				'idempotency_key'          => 'closeout:' . $order->get_id() . ':cash_returned',
+				'source'                   => sanitize_key( $source ) ?: 'palla_messenger_deposit',
+				'messenger_cash_deposited' => true,
+				'coupled_payment_state'    => 'returned',
+				'precondition'             => static function ( WC_Order $locked ) use ( $messenger ) {
+					$cs = sanitize_key( (string) $locked->get_meta( '_cvd_cash_status', true ) );
+					return absint( $locked->get_meta( '_cvd_messenger_user_id', true ) ) === $messenger->ID && in_array( $cs, array( '', 'pending_return' ), true ) ? true : CVD_Order_Transition_Service::PRECONDITION_FAILED;
+				},
+				'atomic_mutation'          => static function ( WC_Order $locked, $from, $to, WP_User $actor, string $at ) use ( $messenger ): void {
+					$locked->update_meta_data( '_cvd_cash_returned_by', $actor->ID );
+					$locked->update_meta_data( '_cvd_cash_returned_at', $at );
+					$locked->update_meta_data( '_cvd_cash_messenger_deposited_by', $actor->ID );
+					$locked->update_meta_data( '_cvd_cash_messenger_deposited_at', $at );
+					$locked->update_meta_data( '_cvd_commission_review_ready', 'yes' );
+					if ( '' === (string) $locked->get_meta( '_cvd_cash_store_received_at', true ) ) {
+						$locked->update_meta_data( '_cvd_cash_store_received_at', $at );
+						$locked->update_meta_data( '_cvd_cash_store_received_by', $actor->ID );
+						$locked->update_meta_data( '_cvd_cash_store_received_by_name', $messenger->display_name . ' (App Pa\'llá)' );
+					}
+					$locked->add_order_note( '💵 ' . $messenger->display_name . ' confirmó en App Pa\'llá que depositó el dinero en Casa Viva.' );
+				},
+			) );
+			if ( empty( $cash['success'] ) ) { return 'error'; }
+		}
+		$closed = CVD_Order_Transition_Service::transition( $order->get_id(), 'delivery', 'closed', array(
+			'actor_user_id'            => $messenger->ID,
+			'idempotency_key'          => 'closeout:' . $order->get_id() . ':closed',
+			'source'                   => 'palla_messenger_deposit_closeout',
+			'messenger_cash_deposited' => true,
+			'coupled_operation_state'  => 'delivered',
+			'coupled_payment_state'    => 'verified',
+			'precondition'             => static function ( WC_Order $locked ) use ( $messenger ) {
+				$cs = sanitize_key( (string) $locked->get_meta( '_cvd_cash_status', true ) );
+				return absint( $locked->get_meta( '_cvd_messenger_user_id', true ) ) === $messenger->ID && in_array( $cs, array( '', 'returned' ), true ) ? true : CVD_Order_Transition_Service::PRECONDITION_FAILED;
+			},
+			'atomic_mutation'          => static function ( WC_Order $locked, $from, $to, WP_User $actor, string $at ): void {
+				self::maybe_fail_closeout( 'before_payment' );
+				$locked->update_meta_data( '_cvd_cash_verified_by', $actor->ID );
+				$locked->update_meta_data( '_cvd_cash_verified_at', $at );
+			},
+			'atomic_after_state'       => array( __CLASS__, 'atomic_closeout' ),
+			'after_commit'             => static function ( WC_Order $saved ): void { self::centralized_after_commit( $saved, 'closed' ); },
+		) );
+		return ! empty( $closed['success'] ) ? 'cash_deposited' : 'error';
+	}
+
 	/** Cierra la custodia cuando la tienda confirma el dinero y deja las comisiones aprobadas, no pagadas. */
 	public static function close_after_cash_received( WC_Order $order ): bool {
 		$current=self::status($order);
@@ -890,11 +1017,58 @@ final class CVD_Delivery {
 	private static function messengers(): array { return array_values( array_filter( get_users( array( 'role' => 'cvd_messenger', 'orderby' => 'display_name' ) ), array( 'CVD_Registration', 'is_approved_messenger' ) ) ); }
 	public static function available_messengers(): array { return array_values( array_filter( self::messengers(), static fn( WP_User $user ): bool => 'yes' === get_user_meta( $user->ID, '_cvd_messenger_available', true ) ) ); }
 	private static function eligible_messengers( WC_Order $order ): array {
-		$users = self::available_messengers();
+		$paused = class_exists( 'CVD_Palla_Parte' ) ? array_flip( CVD_Palla_Parte::paused_ids() ) : array();
+		$users = array_values( array_filter( self::messengers(), static function ( WP_User $user ) use ( $order, $paused ): bool {
+			if ( isset( $paused[ $user->ID ] ) ) { return false; }
+			if ( 'yes' === get_user_meta( $user->ID, '_cvd_messenger_available', true ) ) { return true; }
+			return class_exists( 'CVD_Palla' ) && class_exists( 'CVD_Palla_Disponible' )
+				&& '' === CVD_Palla::blocked_reason( $user )
+				&& CVD_Palla_Disponible::wants_offer( $user->ID, $order );
+		} ) );
 		if ( class_exists( 'CVD_Messenger_Reputation' ) ) { return CVD_Messenger_Reputation::rank( $users, $order ); }
 		return $users;
 	}
 	public static function destination_zone( WC_Order $order ): string { return trim( (string) ( $order->get_meta( '_cvd_locality', true ) ?: $order->get_billing_city() ?: $order->get_billing_state() ) ) ?: 'Zona por confirmar'; }
+	/**
+	 * tarifas-1612 (Ernesto 16-dic-2026 22:59): las tarifas subieron +500 CUP (cercanas) y +750 CUP (lejanas). De esa subida,
+	 * 250 CUP (cercana) o 350 CUP (lejana) son de Pa'llá por carrera; el resto es más ganancia del mensajero (no se le baja nada).
+	 * Cercana/lejana por la tarifa NUEVA: lejana desde 3.500 CUP (antes de la subida: < 3.000 cercana, ≥ 3.000 lejana).
+	 * Opciones: cvd_palla_cut_on (yes/no), cvd_palla_lejana_desde_cup (3500), cvd_palla_cut_cercana_cup (250), cvd_palla_cut_lejana_cup (350).
+	 */
+	public static function palla_nivel( float $fee ): string {
+		return $fee >= absint( get_option( 'cvd_palla_lejana_desde_cup', 3500 ) ) ? 'lejana' : 'cercana';
+	}
+
+	public static function palla_cut( float $fee ): int {
+		if ( $fee <= 0 || 'no' === get_option( 'cvd_palla_cut_on', 'yes' ) ) { return 0; }
+		$pct = min( 100, max( 0, (float) get_option( 'cvd_palla_cut_percent', 10 ) ) );
+		if ( $pct > 0 ) {
+			$cut = (int) ( round( ( $fee * $pct / 100 ) / 10 ) * 10 );
+			$cap = absint( get_option( 'cvd_palla_cut_cap_cup', 500 ) );
+			if ( $cap > 0 ) { $cut = min( $cut, $cap ); }
+			return (int) min( $fee, max( 0, $cut ) );
+		}
+		$cut = 'lejana' === self::palla_nivel( $fee ) ? absint( get_option( 'cvd_palla_cut_lejana_cup', 350 ) ) : absint( get_option( 'cvd_palla_cut_cercana_cup', 250 ) );
+		return (int) min( $fee, $cut );
+	}
+
+	/**
+	 * Solo ANOTA en el pedido la parte de Pa'llá (para la billetera del mensajero). No toca la ganancia del mensajero
+	 * (_cvd_shipping_courier_amount_cup) ni lo que lleva a la tienda: los mensajeros todavía no entregan nada extra (decisión pendiente de Ernesto).
+	 */
+	public static function apply_palla_cut( WC_Order $order, float $fee ): void {
+		$desde = absint( get_option( 'cvd_palla_cut_desde', 0 ) );
+		$created = $order->get_date_created();
+		if ( ! $desde || ( $created && $created->getTimestamp() < $desde ) ) { return; } // pedidos de antes de la subida: como estaban
+		if ( absint( $order->get_meta( '_cvd_joined_with', true ) ) || $fee <= 0 ) {
+			$order->update_meta_data( '_cvd_palla_cut_cup', 0 );
+			return;
+		}
+		$cut = self::palla_cut( $fee );
+		$order->update_meta_data( '_cvd_palla_cut_cup', $cut );
+		$order->update_meta_data( '_cvd_palla_nivel', self::palla_nivel( $fee ) );
+	}
+
 	public static function courier_amount( WC_Order $order ): float { return (float) $order->get_meta( '_cvd_shipping_courier_amount_cup', true ); }
 	public static function zone_matches( WP_User $messenger, WC_Order $order ): bool {
 		$preferred = remove_accents( strtolower( trim( (string) get_user_meta( $messenger->ID, '_cvd_zone', true ) ) ) );
@@ -1011,6 +1185,9 @@ final class CVD_Delivery {
 		if ( in_array( $status, array( 'incident', 'failed', 'returned', 'cancelled' ), true ) ) { $html .= '<p class="cvd-tracking-alert">Casa Viva está revisando esta entrega. Te contactaremos si necesitamos confirmar algún dato.</p>'; }
 		$confirmed = (bool) $order->get_meta( '_cvd_customer_confirmed_at', true );
 		if ( in_array( $status, array( 'delivered', 'cash_returned', 'closed' ), true ) ) {
+			// resenas-seguimiento-1612 (diseño aprobado por Ernesto 16-dic 23:28): bloque de reseñas; si sale, sustituye a «Confirma tu entrega».
+			$cvdr = class_exists( 'CVD_Resena_Seguimiento' ) ? CVD_Resena_Seguimiento::bloque( $order ) : '';
+			if ( '' !== $cvdr ) { $html .= $cvdr; } else
 			if ( $confirmed ) { $html .= '<div class="cvd-confirmed-delivery"><strong>Entrega confirmada</strong><span>Gracias por evaluar el servicio.</span></div>'; }
 			else { $html .= '<form class="cvd-delivery-rating" data-delivery-rating><h2>Confirma tu entrega</h2><p>Tu confirmación no libera pagos automáticamente; Casa Viva verificará la operación.</p><label>Evaluación<select name="rating" required><option value="">Selecciona</option><option value="5">5 · Excelente</option><option value="4">4 · Muy buena</option><option value="3">3 · Buena</option><option value="2">2 · Regular</option><option value="1">1 · Mala</option></select></label><label>Comentario opcional<textarea name="comment" maxlength="400" rows="3"></textarea></label><button class="cvd-primary" type="submit">Confirmar entrega</button><span data-rating-status></span></form>'; }
 		}
