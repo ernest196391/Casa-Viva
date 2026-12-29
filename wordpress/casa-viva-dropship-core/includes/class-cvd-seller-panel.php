@@ -269,6 +269,9 @@ final class CVD_Seller_Panel {
 		if ( ! function_exists( 'wc_get_product' ) ) { return; }
 		$wc_id = absint( get_post_meta( $item_id, '_cvd_si_wc_product', true ) );
 		if ( ! $wc_id ) { return; }
+		$item = get_post( $item_id );
+		$seller_id = $item ? (int) $item->post_author : ( self::$seller ? (int) self::$seller->ID : 0 );
+		if ( class_exists( 'CVD_Seller_Storefront' ) && ! CVD_Seller_Storefront::wc_puede_tocar( $wc_id, $seller_id ) ) { return; }
 		$prod = wc_get_product( $wc_id );
 		if ( ! $prod ) { return; }
 		$stock = self::stock_of( $item_id );
@@ -916,7 +919,11 @@ final class CVD_Seller_Panel {
 			default:
 				self::json( array( 'ok' => false, 'error' => 'Acción desconocida.' ), 400 );
 		}
-		if ( is_wp_error( $res ) ) { self::json( array( 'ok' => false, 'error' => $res->get_error_message() ), 422 ); }
+		if ( is_wp_error( $res ) ) {
+			$err_data = $res->get_error_data();
+			$err_status = ( is_array( $err_data ) && isset( $err_data['status'] ) ) ? (int) $err_data['status'] : 422;
+			self::json( array( 'ok' => false, 'error' => $res->get_error_message() ), $err_status );
+		}
 		self::json( array_merge( array( 'ok' => true, 'state' => self::state() ), $extra ) );
 	}
 
@@ -976,10 +983,19 @@ final class CVD_Seller_Panel {
 			}
 		}
 
+		$vars_preview = json_decode( (string) self::in( 'variants', 'null' ), true );
+		if ( is_array( $vars_preview ) && ! empty( $vars_preview['options'] ) && is_array( $vars_preview['options'] ) ) {
+			if ( CVD_Seller_Storefront::wc_ids_ajenos( $vars_preview, (int) self::$seller->ID ) ) {
+				return new WP_Error( 'permiso', 'Ese producto de WooCommerce no es de tu tienda.', array( 'status' => 403 ) );
+			}
+		}
+
 		if ( $id > 0 ) {
 			$existing = self::own_item( $id );
 			if ( ! $existing ) { return new WP_Error( 'item', 'Ese producto no te pertenece.' ); }
-			wp_update_post( array( 'ID' => $id, 'post_title' => $title, 'post_content' => $desc, 'post_status' => 'pausado' === $vis ? 'draft' : 'publish' ) );
+			// Un borrador sigue en draft al guardar. Publicar es toggle / visibility_set, no item_save.
+			$next_status = CVD_Seller_Store::conservar_draft_al_editar( (string) $existing->post_status, 'pausado' === $vis ? 'draft' : 'publish' );
+			wp_update_post( array( 'ID' => $id, 'post_title' => $title, 'post_content' => $desc, 'post_status' => $next_status ) );
 		} else {
 			$limits = class_exists( 'CVD_Seller_Plans' ) ? CVD_Seller_Plans::limits_of( self::$seller->ID ) : array( 'max_items' => 2000 );
 			if ( count( self::items() ) >= (int) $limits['max_items'] ) {
@@ -1033,10 +1049,14 @@ final class CVD_Seller_Panel {
 				);
 			}
 			if ( $clean_opts ) {
-				CVD_Seller_Storefront::variants_save( $id, array(
+				$pack = array(
 					'label'   => self::clean( (string) ( $vars_raw['label'] ?? 'Opción' ) ) ?: 'Opción',
 					'options' => $clean_opts,
-				) );
+				);
+				if ( CVD_Seller_Storefront::wc_ids_ajenos( $pack, (int) self::$seller->ID ) ) {
+					return new WP_Error( 'permiso', 'Ese producto de WooCommerce no es de tu tienda.', array( 'status' => 403 ) );
+				}
+				CVD_Seller_Storefront::variants_save( $id, $pack );
 			} else {
 				delete_post_meta( $id, '_cvd_si_variants' );
 			}

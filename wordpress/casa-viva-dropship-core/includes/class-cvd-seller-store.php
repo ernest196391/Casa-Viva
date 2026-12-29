@@ -234,6 +234,11 @@ final class CVD_Seller_Store {
 		);
 	}
 
+	/** Guardar cambios no publica un borrador: publicar es una acción explícita. */
+	public static function conservar_draft_al_editar( string $status_actual, string $status_pedido ): string {
+		return 'draft' === $status_actual ? 'draft' : $status_pedido;
+	}
+
 	/** Valida y guarda un artículo. $id = 0 crea. Devuelve el WP_Post o WP_Error. */
 	private static function save_item( int $user_id, int $id, array $p ) {
 		$title = trim( sanitize_text_field( (string) ( $p['title'] ?? '' ) ) );
@@ -262,6 +267,7 @@ final class CVD_Seller_Store {
 		if ( $id ) {
 			$post = get_post( $id );
 			if ( ! $post || self::ITEM !== $post->post_type || (int) $post->post_author !== $user_id || 'trash' === $post->post_status ) { return new WP_Error( 'cvd_seller', 'Ese artículo no es tuyo o ya no existe.', array( 'status' => 404 ) ); }
+			$status = self::conservar_draft_al_editar( (string) $post->post_status, $status );
 			wp_update_post( array( 'ID' => $id, 'post_title' => $title, 'post_content' => $description, 'post_status' => $status ) );
 		} else {
 			if ( count( self::items_of( $user_id, array( 'publish', 'draft' ) ) ) >= self::MAX_ITEMS ) { return new WP_Error( 'cvd_seller', 'Llegaste al máximo de ' . self::MAX_ITEMS . ' artículos.', array( 'status' => 422 ) ); }

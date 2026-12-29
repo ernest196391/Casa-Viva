@@ -1,3 +1,13 @@
+# CURRENT — CV-SEC-CORE-3161: OTP Pa'llá, variantes Woo ajenas y borrador que se publicaba (2026-12-29)
+
+- Base main 58433151 (Core 3.16.1, PR #389). Tres fallos de seguridad/lógica en `wordpress/casa-viva-dropship-core/`:
+  1. Alta Pa'llá: `POST palla/cuenta/codigo` con `canal=email` mandaba el OTP al email del request. Ahora solo sale al email real ya registrado de ese móvil; si no hay correo o no coincide, hay que verificar por WhatsApp/SMS.
+  2. Panel de vendedor: una variante podía guardar el ID Woo de otro autor y `variants_sync_wc` / `sync_wc` le cambiaban el stock. Ahora 403 si el producto o la variación no es del vendedor (admin sí puede). El sync no toca stock ajeno.
+  3. Editar un artículo en `draft` lo pasaba a `publish`. Guardar conserva `draft`; publicar sigue siendo toggle / visibility_set / rest_pause.
+- Pruebas: `tests/core-security-otp-variants-draft.test.php`. Sin despliegue a Hostinger. PR hacia `main` para revisión.
+
+# PREVIOUS — historial de checkpoint
+
 # CURRENT — CV-ALT-CURRU: alts de fotos protegidos en la API REST + alt de Curru (2026-12-12)
 
 - Los alts de 15 productos 8xxx (Kevin) que CV-02 puso el 12-dic a las 00:53 (Cuba) los pisó el retoque posterior a la publicación de Kevin: VPS /root/kevin-agotados-1212/retoque.mjs (lanzado por fin.sh, terminó 01:00), con PUT /wc/v3/products/<id> images[].alt = nombre / «nombre – foto N». No está programado: ejecución única ya terminada. Ese script no está en git.

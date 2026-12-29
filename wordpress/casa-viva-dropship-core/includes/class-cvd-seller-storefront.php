@@ -1239,6 +1239,30 @@ footer{padding:18px 14px 90px;text-align:center;font-size:12px;color:var(--muted
 		return null !== self::variants_of( $item_id );
 	}
 
+	/** ¿Puede este vendedor (o un admin) asociar o mover el stock de ese producto/variación de WooCommerce? */
+	public static function wc_puede_tocar( int $wc_id, int $seller_id ): bool {
+		if ( $wc_id <= 0 ) { return true; }
+		$post = get_post( $wc_id );
+		if ( ! $post || ! in_array( $post->post_type, array( 'product', 'product_variation' ), true ) ) { return false; }
+		if ( current_user_can( 'manage_options' ) || current_user_can( 'manage_woocommerce' ) ) { return true; }
+		$author = (int) $post->post_author;
+		if ( 'product_variation' === $post->post_type ) {
+			$parent = get_post( (int) $post->post_parent );
+			if ( $parent ) { $author = (int) $parent->post_author ?: $author; }
+		}
+		return $seller_id > 0 && $author === $seller_id;
+	}
+
+	/** IDs de WooCommerce de las variantes que no pertenecen al vendedor. */
+	public static function wc_ids_ajenos( array $variants, int $seller_id ): array {
+		$ajenos = array();
+		foreach ( (array) ( $variants['options'] ?? array() ) as $o ) {
+			$wc = absint( is_array( $o ) ? ( $o['wc'] ?? 0 ) : 0 );
+			if ( $wc > 0 && ! self::wc_puede_tocar( $wc, $seller_id ) ) { $ajenos[] = $wc; }
+		}
+		return array_values( array_unique( $ajenos ) );
+	}
+
 	public static function variant_find( array $variants, string $key ): ?array {
 		$key = sanitize_title( $key );
 		foreach ( $variants['options'] as $o ) { if ( $o['key'] === $key ) { return $o; } }
@@ -1309,10 +1333,12 @@ footer{padding:18px 14px 90px;text-align:center;font-size:12px;color:var(--muted
 		if ( ! function_exists( 'wc_get_product' ) ) { return; }
 		$v = self::variants_of( $item_id );
 		if ( ! $v ) { return; }
+		$item = get_post( $item_id );
+		$seller_id = $item ? (int) $item->post_author : 0;
 		$sum = 0;
 		foreach ( $v['options'] as $o ) {
 			$sum += $o['stock'];
-			if ( $o['wc'] > 0 ) {
+			if ( $o['wc'] > 0 && self::wc_puede_tocar( (int) $o['wc'], $seller_id ) ) {
 				$vp = wc_get_product( $o['wc'] );
 				if ( $vp ) {
 					$vp->set_manage_stock( true );
@@ -1323,7 +1349,7 @@ footer{padding:18px 14px 90px;text-align:center;font-size:12px;color:var(--muted
 			}
 		}
 		$parent_id = absint( get_post_meta( $item_id, '_cvd_si_wc_product', true ) );
-		if ( $parent_id > 0 ) {
+		if ( $parent_id > 0 && self::wc_puede_tocar( $parent_id, $seller_id ) ) {
 			$pp = wc_get_product( $parent_id );
 			if ( $pp ) {
 				$pp->set_stock_status( $sum > 0 ? 'instock' : 'outofstock' );
