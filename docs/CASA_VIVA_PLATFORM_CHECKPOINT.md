@@ -1,4 +1,16 @@
-# CURRENT — CV-PALLA-BICI-V2: rediseño visual y correcciones UX de Pa'llá (2026-12-29)
+# CURRENT — CV-PALLA-3171: pulido visual de noche y Mi dinero (2026-12-29)
+
+- Fase: Pa'llá mensajero. Subfase: pulido 3.17.1 tras auditoría Redmi 720×1600 en modo noche. Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `7c007d52` (PR #388, Core 3.17.0, caché `palla-3.17.1`).
+- Último SHA verificado: `7c007d52`. Producción no se toca en este PR.
+- Mi dinero: el total de Hoy, Semana y Mes muestra una sola vez `CUP` (`0 CUP`, `10.100 CUP`). El historial ya trae `earnedText` con moneda.
+- Modo noche: `Pasar` queda legible (superficie `#2A2520`, texto `#F6F1E6`). Pasos 1 Recoger · 2 Entregar · 3 Cobrar, Vale y enlaces de navegación usan crema/piedra clara. El icono de `Probar una carrera` gana contraste.
+- Píldora «Nueva versión de Pa'llá lista»: va arriba, con hueco seguro, para no tapar `Escribir a la tienda` ni botones de hoja inferior.
+- Core 3.17.1. Caché SW `palla-3.17.2`. `?demo_update=1` sigue enseñando la píldora.
+- Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
+- Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
+
+# PREVIOUS — CV-PALLA-BICI-V2: rediseño visual y correcciones UX de Pa'llá (2026-12-29)
 
 - Fase: Pa'llá mensajero. Subfase: suite visual 08–26. Estado: en rama, sin fusionar ni desplegar.
 - Base: `origin/main` `58433151` (PR #389, Core 3.16.1 en vivo y pruebas de CI adaptadas) fusionado en esta rama. El rediseño Bici v2 y Core 3.17.0 se conservan.
