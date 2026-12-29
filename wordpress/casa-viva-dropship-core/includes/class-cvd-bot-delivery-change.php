@@ -56,7 +56,7 @@ final class CVD_Bot_Delivery_Change {
 		$official = self::official_municipality( $municipality );
 		if ( '' === $official ) { return self::out( array( 'result' => 'zone_unknown', 'municipality' => $municipality, 'municipalities' => array_keys( CVD_Shipping_Rates::localities() ) ) ); }
 		// Sin reparto escrito aparte, se busca dentro de la dirección («… Tulipán y La Rosa. Nuevo Vedado.»).
-		$quote = CVD_Shipping_Rates::quote( $official, '' !== $zone ? $zone : $address );
+		$quote = CVD_Shipping_Rates::quote( $official, '' !== $zone ? $zone : $address, CVD_Shipping_Rates::order_size_counts( $order ) ); // nb305: con tamaños
 		if ( 'zone' !== ( $quote['status'] ?? '' ) || empty( $quote['fee'] ) ) {
 			return self::out( array( 'result' => 'zone_unknown', 'municipality' => $official, 'zone' => $zone, 'zones' => CVD_Shipping_Rates::localities()[ $official ] ?? array() ) );
 		}
@@ -81,6 +81,10 @@ final class CVD_Bot_Delivery_Change {
 		$order->update_meta_data( '_cvd_shipping_rate_status', 'zone' );
 		$order->update_meta_data( '_cvd_shipping_rate_label', (string) $quote['label'] );
 		$order->update_meta_data( '_cvd_shipping_rate_version', CVD_Shipping_Rates::VERSION );
+		$order->update_meta_data( '_cvd_shipping_base_fee_cup', absint( $quote['base_fee'] ?? $fee ) ); // nb305
+		$order->update_meta_data( '_cvd_shipping_surcharge_cup', absint( $quote['surcharge'] ?? 0 ) );
+		$order->update_meta_data( '_cvd_shipping_breakdown', sanitize_text_field( (string) ( $quote['breakdown'] ?? '' ) ) );
+		if ( $fee > 0 && class_exists( 'CVD_Delivery' ) ) { CVD_Delivery::apply_palla_cut( $order, (float) $fee ); }
 		$order->delete_meta_data( '_cvd_delivery_status' ); // reparto desde cero: «por ofertar»
 		$order->add_order_note( sprintf(
 			'VivaBot: pasado de recogida a mensajería a petición de %s (gestor/a dueño/a del pedido) por WhatsApp: %s, %s (%s). Mensajería %s CUP según la tarifa oficial.%s',

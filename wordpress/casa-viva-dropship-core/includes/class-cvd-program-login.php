@@ -11,7 +11,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class CVD_Program_Login {
 	public static function register(): void {
-		add_filter( 'authenticate', array( __CLASS__, 'login_with_whatsapp' ), 15, 3 );
+		// 3.16.1: después de usuario (20) y correo (20); antes, si la contraseña fallaba, WordPress cambiaba el aviso por «no está registrado».
+		add_filter( 'authenticate', array( __CLASS__, 'login_with_whatsapp' ), 30, 3 );
 		add_filter( 'auth_cookie_expiration', array( __CLASS__, 'long_session' ), 20, 3 );
 		add_action( 'admin_post_cvd_program_password', array( __CLASS__, 'save_password' ) );
 	}

@@ -94,6 +94,11 @@ final class CVD_Payout_Pay_Page {
 		self::no_cache();
 		$payout = CVD_Payouts::get( $payout_id );
 		$access = $payout ? self::access( $payout ) : array( 'ok' => false );
+		// 29-dic-2026: sin firma y sin sesión, se pide entrar con la cuenta y se vuelve aquí (antes: «Este enlace ya no vale»).
+		if ( $payout && ! $access['ok'] && ! is_user_logged_in() && '' === (string) ( $_REQUEST['t'] ?? '' ) && 'GET' === ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) {
+			wp_safe_redirect( wp_login_url( self::url( $payout_id ) ) );
+			exit;
+		}
 		if ( ! $payout || ! $access['ok'] ) {
 			status_header( 403 );
 			self::shell( 'Enlace no válido', '<div class="box"><h1>Este enlace ya no vale</h1><p>Caducó o no es para ti. Pide el aviso otra vez a Ernesto, o entra en la web con tu cuenta y vuelve a abrirlo.</p></div>' );
@@ -144,6 +149,7 @@ final class CVD_Payout_Pay_Page {
 		} elseif ( '' !== $notice ) {
 			$h .= '<div class="err">' . esc_html( $notice ) . '</div>';
 		}
+		if ( 'sesion' === $access['via'] && current_user_can( 'manage_woocommerce' ) ) { $h .= '<a class="back" href="' . esc_url( home_url( '/contabilidad/' ) ) . '">← Volver a Contabilidad</a>'; } // 29-dic-2026
 		$h .= '<p class="kick">Casa Viva · pago de comisión #' . (int) $v['id'] . '</p>';
 		$h .= '<h1>Pagar a ' . esc_html( $v['name'] ) . '</h1>';
 		$h .= '<div class="total"><small>' . esc_html( $label ) . '</small><strong>' . esc_html( $v['pay_text'] ) . '</strong>';
@@ -163,7 +169,7 @@ final class CVD_Payout_Pay_Page {
 				$rows[] = array( 'Dónde cobra', $v['account'] ?: '(no lo puso)', $v['account'], 'Copiar' );
 			}
 			$phone = $v['phone'] ?: CVD_Payout_Math::phone8( $v['whatsapp'] );
-			if ( $phone ) { $rows[] = array( 'Teléfono', $phone, $phone, 'Copiar teléfono' ); }
+			if ( $phone ) { $rows[] = array( 'Móvil', $phone, $phone, 'Copiar móvil' ); }
 			if ( 'mixed' === $v['kind'] ) { // 3.14.68: dos importes, los dos en efectivo
 				$rows[] = array( 'En dólares', CVD_Payout_Math::usd( $v['pay'] ), '', '' );
 				$rows[] = array( 'En CUP', CVD_Payout_Math::cup( $v['pay_cup'] ), '', '' );
@@ -174,6 +180,11 @@ final class CVD_Payout_Pay_Page {
 			foreach ( $rows as $row ) {
 				$h .= '<div class="row"><div><small>' . esc_html( $row[0] ) . '</small><b>' . esc_html( $row[1] ) . '</b></div>' . ( '' !== (string) $row[2] ? '<button type="button" class="btn soft" data-copy="' . esc_attr( (string) $row[2] ) . '">' . esc_html( $row[3] ) . '</button>' : '' ) . '</div>';
 			}
+				// 29-dic-2026: resumen completo en un toque (titular, método, tarjeta, móvil y monto).
+				$sum = array( 'Pago #' . (int) $v['id'] . ' · ' . $v['name'], 'Método: ' . $label );
+				foreach ( $rows as $row ) { if ( '' !== (string) $row[2] && in_array( $row[0], array( 'Tarjeta', 'Dónde cobra', 'Teléfono', 'Móvil' ), true ) ) { $sum[] = ( 'Teléfono' === $row[0] ? 'Móvil' : $row[0] ) . ': ' . $row[2]; } }
+				$sum[] = 'Monto: ' . $v['pay_text'];
+				$h .= '<div class="row"><div><small>Todo junto</small><b>Resumen del pago</b></div><button type="button" class="btn soft" data-copy="' . esc_attr( implode( "\\n", $sum ) ) . '">Copiar resumen</button></div>';
 			$h .= '</div>';
 			if ( $v['cash'] ) { $h .= '<p class="note">Dale el dinero en la tienda cuando venga. Si falta dinero allí, avísale a Lennys.</p>'; }
 		}
@@ -228,7 +239,7 @@ final class CVD_Payout_Pay_Page {
 			. '.detail{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px;margin-bottom:12px}.detail summary{padding:10px 0;font-weight:700;cursor:pointer}.detail ul{list-style:none;margin:0;padding:0}.detail li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.detail small{color:var(--muted);font-size:13px}.num{text-align:right;white-space:nowrap}.num small{display:block}.minus b{color:var(--bad)}.sum{font-weight:700}'
 			. '.pay{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}.pay label{display:block;margin-bottom:12px}.pay label span{display:block;font-weight:700;font-size:14px;margin-bottom:6px}.pay input[type=file]{width:100%;font:inherit;padding:10px;border:2px dashed var(--line);border-radius:12px;background:#fff}.pay input[name=cvd_ref]{width:100%;font:inherit;padding:11px;border:1px solid #cdb8ad;border-radius:11px;min-height:44px}.muted{color:var(--muted);font-size:13px;display:block;margin-top:8px;text-align:center}'
 			. '.note{background:#fff7e6;border:1px solid #f0d9a8;border-radius:12px;padding:10px 12px;font-size:14px}.ok{background:#e7f4ec;border:1px solid #b9dcc6;color:#1f5a37;border-radius:12px;padding:12px;margin-bottom:12px;font-weight:700}.err{background:#fff0ed;border:1px solid #f0c4bb;color:var(--bad);border-radius:12px;padding:12px;margin-bottom:12px}'
-			. '.done{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:8px}.done b{font-size:18px}.done small{color:var(--muted)}.box{background:var(--card);border-radius:14px;padding:20px;margin-top:30px}';
+			. '.done{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:8px}.done b{font-size:18px}.done small{color:var(--muted)}.back{display:inline-block;margin:0 0 10px;color:var(--brand);font-weight:700;text-decoration:none;min-height:44px;line-height:44px}.box{background:var(--card);border-radius:14px;padding:20px;margin-top:30px}';
 	}
 
 	/** Copiar, achicar la captura antes de subirla (internet lento) y no enviar dos veces. */

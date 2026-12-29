@@ -6,6 +6,8 @@
  * mismo cid (el servidor no las repite). «La cojo» sin red NO va a la cola: se enseña la pantalla 5. */
 (function () {
 	'use strict';
+	var CARGA_HTML = '<main class="pl-closed pl-loading" role="status" aria-label="Pa’llá">' + ((window.PALLA && window.PALLA.cargaLuz) || '') + '</main>'; // 3.14.203: carga «Luz» (HTML desde PHP: CVD_Palla::carga_luz)
+	var ENT_ICO = '<span class="cv-ent-ico" aria-hidden="true"><svg viewBox="0 0 1000 1000"><path fill="#1A1714" fill-rule="evenodd" d="M600 240A160 160 0 0 1 760 400A160 160 0 0 1 600 560L390 560L390 732A28 28 0 0 1 362 760L268 760A28 28 0 0 1 240 732L240 268A28 28 0 0 1 268 240Z M615.67 386.42A14 14 0 0 1 615.67 413.58L407.4 465.65A14 14 0 0 1 390 452.07L390 347.93A14 14 0 0 1 407.4 334.35Z"/></svg></span>'; // 3.14.203: icono P-flecha de Entrar
 	try { localStorage.setItem('palla.rol', 'mensajero'); } catch (e0) { /* 3.14.184: la última app usada es la que abre /palla/inicio/ */ }
 	// 2.0 (3-dic, TWA): la app de Android abre esta web en Chrome (Trusted Web Activity) con ?twa=<paquete>. Ahí no hay
 	// window.PallaApp nativo: este puente hace lo mismo llamando a la app con intent://puente (PuenteActivity). Chrome solo
@@ -52,6 +54,8 @@
 	var API = C.api || '/wp-json/casa-viva/v1/palla/';
 	var app = document.getElementById('app');
 	if (!app) { return; }
+	document.documentElement.classList.add('cvx-on');
+	document.body.classList.add('cvx-on');
 
 	var state = { token: '', hoy: null, offline: false, blocked: null, toast: '', form: {}, busy: '', queue: [], loading: true, done: {} };
 	var toastTimer = 0;
@@ -161,7 +165,10 @@
 			var c = findCarrera(q.order);
 			if (!c) { return; }
 			c.queued = q.action;
+			if (q.action === 'en_camino_tienda' && c.stage === 'pickup') { c.deliveryStatus = 'to_store'; }
 			if (q.action === 'recogi' && c.stage === 'pickup') { c.stage = 'route'; }
+			if (q.action === 'depositar_dinero') { state.hoy.carreras = state.hoy.carreras.filter(function (x) { return x !== c; }); }
+			if (q.action === 'en_tienda' && c.stage === 'pickup') { c.enTienda = c.enTienda || 'cola'; } // seguimiento-vivo-1712
 			if (q.action === 'entregado') { c.stage = 'delivered'; c.money = { after: true, bring: '', sentence: 'Se manda solo cuando vuelva la señal. Luego te digo cuánto llevas a la tienda.', fee: c.money.fee, feeText: c.money.feeText }; }
 			if (q.action === 'problema') { c.stage = 'incident'; }
 			if (q.action === 'hora') { c.eta = q.payload.texto; }
@@ -169,22 +176,25 @@
 		});
 	}
 
+	var loadSequence = 0;
 	function load() {
+		var sequence = ++loadSequence;
 		// 11-dic (datos móviles): con la huella de lo último recibido; si no cambió, el servidor contesta 304 sin cuerpo.
 		var q = !P && state.hoyH && state.hoy && !state.offline ? 'hoy?h=' + encodeURIComponent(state.hoyH) : 'hoy';
 		return api(q).then(function (res) {
+			if (sequence !== loadSequence) { return; }
 			if (blockedFrom(res)) { state.loading = false; render(); return; }
 			if (res.status === 304) { state.offline = false; pollOk(); return; }
 			if (res.status !== 200 || !res.data.ok) { throw new Error('hoy'); }
 			state.blocked = null;
 			var before = (state.hoy && !state.offline ? state.hoy.carreras : []).filter(function (c) { return !c.queued && !state.done[c.id]; });
 			state.hoy = res.data;
-			state.hoyH = res.data.h || '';
-			keepWaitingOffer(); // 9-dic: la oferta anotada / esperando no desaparece mientras se decide
+			state.hoyH = res.offline ? '' : (res.data.h || '');
+			if (res.offline) { hideOfflineOffers(); }
 			// PROPUESTA 2-dic: el servidor manda un enlace nuevo cuando al actual le quedan < 15 días → no caduca mientras se use.
 			if (!res.offline && res.data.token && res.data.token !== state.token) { state.token = res.data.token; store.set(PFX + 'k', res.data.token); nativeToken(res.data.token); }
 			if (!res.offline) { nativeDisp(res.data.disp); } // 3.14.83: la app de Android se apaga/enciende con el botón (y a su hora)
-			if (!res.offline) { newOffers(res.data.ofertas || []); } // 3.14.69.15: bocina si sale una carrera nueva
+			if (!res.offline) { newOffers(res.data.ofertas || []); newPasses(res.data.pases || []); checkPushDevice(false); } // 3.14.69.15: bocina si sale una carrera nueva
 			var gone = before.filter(function (c) { return !findCarrera(c.id); });
 			var passed = gone.filter(function (c) { return c.pase; });
 			// 3.14.69.16 (Pedri 25-oct): si la cerró por WhatsApp no es «ya no está a tu nombre», es «entregado».
@@ -196,16 +206,29 @@
 			if (lost.length) { notes.push(lost.map(function (c) { return '#' + c.number; }).join(', ') + (lost.length === 1 ? ' ya no es tuya' : ' ya no son tuyas') + '. Si tienes el paquete, llama a la tienda.'); }
 			if (notes.length) { showToast(notes.join(' ')); }
 			state.offline = res.offline;
-			if (!res.offline) { store.set(PFX + 'hoy', JSON.stringify(res.data)); }
+			if (!res.offline) {
+				store.set(PFX + 'hoy', JSON.stringify({ token: state.token, data: Object.assign({}, res.data, { ofertas: [], pases: [] }) }));
+			}
 			applyQueue();
 			state.loading = false;
 			render();
+			var parte = res.data.parteApp;
+			if (!res.offline && route().view === 'cuenta' && parte && state.cuenta && !state.cuentaLoading
+				&& (parte.pagado !== state.cuenta.pagado || parte.pendiente !== state.cuenta.pendiente)) { loadCuenta(); }
 			trackSync(); // 3.14.71.2: con carreras abiertas, el recorrido
 			pollOk();
 		}).catch(function () {
+			if (sequence !== loadSequence) { return; }
 			state.offline = true;
 			pollFail();
-			if (!state.hoy) { try { state.hoy = JSON.parse(store.get(PFX + 'hoy') || 'null'); } catch (e) { state.hoy = null; } applyQueue(); }
+			if (!state.hoy) {
+				try {
+					var saved = JSON.parse(store.get(PFX + 'hoy') || 'null');
+					state.hoy = saved && saved.token === state.token ? saved.data : null;
+				} catch (e) { state.hoy = null; }
+				applyQueue();
+			}
+			hideOfflineOffers();
 			state.loading = false;
 			render();
 		});
@@ -268,14 +291,21 @@
 	}
 	function pendingLeft(p) { return Math.max(0, Math.ceil((p.endsAt - Date.now()) / 1000)); }
 	function pendingText(p) { var s = pendingLeft(p); return s > 0 ? 'Anotado, se decide en ' + s + ' s' : 'Anotado, decidiendo…'; }
-	// Mientras espera (not_yet o pending) la oferta no desaparece de «Libres» aunque el sondeo no la traiga.
-	function keepWaitingOffer() {
-		var w = state.pending || state.notYet;
-		if (!w || !w.offer || !state.hoy) { return; }
-		if (!findOffer(w.id)) { state.hoy.ofertas = [w.offer].concat(state.hoy.ofertas || []); }
+	// La espera tiene su propio estado. Nunca vuelve a insertar una oferta que el servidor retiró.
+	function hideOfflineOffers() {
+		if (state.hoy) { state.hoy.ofertas = []; state.hoy.pases = []; }
+		state.alarm = null;
+		alarmStop();
+	}
+
+	function forgetOffer(id) {
+		loadSequence++;
+		if (state.hoy) { state.hoy.ofertas = (state.hoy.ofertas || []).filter(function (o) { return String(o.id) !== String(id); }); }
+		if (state.alarm && String(state.alarm.id) === String(id)) { state.alarm = null; alarmStop(); }
 	}
 	function claim(id, auto) {
 		var offer = findOffer(id);
+		if (!auto && (state.offline || navigator.onLine === false)) { state.offline = true; showToast('Sin señal. «Sí» espera a que vuelva.'); render(); return; }
 		if (!auto && state.busy) { return; }
 		if (!auto && state.pending && String(state.pending.id) === String(id)) { return; } // ya apuntado: espera la decisión
 		if (!auto) { stopNotYet(); }
@@ -288,12 +318,27 @@
 			state.offline = false;
 			var d = res.data || {}, out = claimOutcome(d), number = d.number || (kept && kept.number) || '';
 			if (out === 'won') {
-				var wasPending = !!(state.pending && String(state.pending.id) === String(id));
 				stopNotYet(id); stopPending(id);
+				forgetOffer(id);
 				if (d.carrera) { putCarrera(d.carrera); }
-				showToast(wasPending ? '¡#' + number + ' es tuya!' : (d.message || '¡#' + number + ' es tuya!'));
-				if (d.carrera) { go('#carrera/' + d.carrera.id); } else { load(); render(); }
+				load();
+				var zona = d.carrera && d.carrera.customer ? d.carrera.customer.zone : (kept && kept.zone) || '';
+				var fee = (d.carrera && d.carrera.money && d.carrera.money.feeText) || (kept && kept.feeText) || '';
+				state.fase = { tipo: 'tuya', id: d.carrera ? d.carrera.id : id, zona: zona, fee: fee, at: Date.now() };
+				try { if (navigator.vibrate) { navigator.vibrate([40, 60, 40]); } } catch (eV) {}
+				go('#resultado/' + (d.carrera ? d.carrera.id : id), true);
+				setTimeout(function () {
+					if (!state.fase || state.fase.tipo !== 'tuya') { return; }
+					var cid = state.fase.id; state.fase = null;
+					if (cid && history.replaceState) { history.replaceState(null, '', '#carreras'); } // qa-1712: Atrás desde la carrera → «Carreras», no «#resultado»
+					if (cid) { go('#carrera/' + cid); }
+				}, 1000);
 				return;
+			}
+			if (d.result === 'parte_tope') { // parte-app-1612: pasó del tope; aviso privado, la carrera sigue libre
+				stopNotYet(id); stopPending(id);
+				showToast(d.message || 'Ponte al día con la parte de la app para seguir cogiendo carreras.');
+				load(); return;
 			}
 			if (out === 'pending') {
 				stopNotYet(id);
@@ -307,27 +352,24 @@
 				p.endsAt = Date.now() + closes * 1000;
 				if (!p.tick) { p.tick = setInterval(function () { if (state.pending) { render(); } }, 1000); } // cuenta atrás en vivo
 				p.timer = setTimeout(function () { claim(id, true); }, closes * 1000 + PENDING_AFTER);
-				keepWaitingOffer();
 				render(); return;
 			}
 			if (out === 'not_yet') {
 				// Se queda en «Libres» con «Sale en unos segundos…» y se reintenta sola (acotado).
 				var w = state.notYet;
 				if (!w || String(w.id) !== String(id)) { stopNotYet(); w = state.notYet = { id: id, offer: kept, since: Date.now(), timer: 0 }; }
-				if (Date.now() - w.since >= NOT_YET_MAX) { stopNotYet(id); showToast('#' + number + ' todavía no salió. Toca «La cojo» en un momento.'); render(); return; }
+				if (Date.now() - w.since >= NOT_YET_MAX) { stopNotYet(id); showToast('#' + number + ' todavía no salió. Toca «Sí» en un momento.'); render(); return; }
 				clearTimeout(w.timer);
 				w.timer = setTimeout(function () { claim(id, true); }, NOT_YET_EVERY);
 				if (!auto) { showToast('#' + number + ' sale en unos segundos.'); }
-				keepWaitingOffer();
 				render(); return;
 			}
 			// taken
 			stopNotYet(id); stopPending(id);
-			var who = String(d.messenger || '').trim().split(' ')[0];
-			state.hoy.ofertas = ((state.hoy && state.hoy.ofertas) || []).filter(function (o) { return String(o.id) !== String(id); });
-			var lostTxt = who ? 'Ya la cogió ' + who : 'La cogió otro mensajero';
-			state.result = { kind: 'taken', text: lostTxt + ' · quedas de reserva', at: Date.now() };
-			showToast('#' + number + ': ' + lostTxt.charAt(0).toLowerCase() + lostTxt.slice(1) + '.');
+			forgetOffer(id);
+			state.fase = { tipo: 'otro', at: Date.now(), messenger: d.messenger || '' };
+			go('#resultado', true);
+			setTimeout(function () { if (state.fase && state.fase.tipo === 'otro') { state.fase = null; go('#carreras'); } }, 3000);
 			load(); // refresca «Libres»
 		}).catch(function () {
 			// Sin red no se pone en cola: otro mensajero puede cogerla antes.
@@ -337,8 +379,8 @@
 				p.net++; clearTimeout(p.timer); p.timer = setTimeout(function () { claim(id, true); }, 3000); render(); return;
 			}
 			stopPending(id); stopNotYet(id);
-			if (auto) { showToast('Sin señal. Toca «La cojo» cuando vuelva.'); render(); return; }
-			go('#ayuda/oferta-' + id);
+			showToast('Sin señal. «Sí» necesita conexión.');
+			render();
 		});
 	}
 
@@ -352,6 +394,8 @@
 			state.offline = false;
 			var d = res.data || {};
 			if (d.result === 'bad_to') { state.form.err = d.message; render(); return; }
+			if (d.result === 'pass_busy') { showToast(d.message); return; }
+			if (d.result === 'pass_accepted') { forgetOffer(body.order); }
 			if (d.carrera) { putCarrera(d.carrera); }
 			state.form = {};
 			showToast(d.message || 'Listo.');
@@ -362,7 +406,7 @@
 
 	/** La carrera sale de «Mis carreras» por algo que hizo el mensajero (no avisar «ya no está a tu nombre»). */
 	function endsCarrera(action, result) {
-		return ['entregado', 'suelto'].indexOf(action) !== -1 || ['not_now', 'not_found', 'test'].indexOf(result) !== -1;
+		return ['entregado', 'suelto', 'depositar_dinero'].indexOf(action) !== -1 || ['not_now', 'not_found', 'test'].indexOf(result) !== -1;
 	}
 
 	function act(c, action, payload, pathName) {
@@ -382,6 +426,8 @@
 			state.form = {}; draftClear();
 			if (endsCarrera(action, d.result)) { state.done[c.id] = 1; }
 			showToast(d.message);
+			if (action === 'depositar_dinero' && (d.result === 'cash_deposited' || d.result === 'cash_already')) { state.confirmarDeposito = null; go('#carreras', true); load(); return; }
+			if (action === 'entregado' && (d.result === 'delivered' || d.result === 'already')) { go('#hecho/' + c.id, true); load(); return; }
 			go(d.result === 'released' ? '#carreras' : '#carrera/' + c.id, true);
 			load();
 		}).catch(function () {
@@ -392,7 +438,7 @@
 				state.form = {};
 				applyQueue();
 				showToast('Sin conexión: quedó guardado. Se manda solo cuando vuelva la señal.');
-				go(action === 'suelto' ? '#carreras' : '#carrera/' + c.id, true);
+				go(action === 'entregado' ? '#hecho/' + c.id : (action === 'suelto' ? '#carreras' : '#carrera/' + c.id), true);
 			});
 		});
 	}
@@ -403,8 +449,26 @@
 		var p = h.split('/');
 		return { view: p[0] || 'carreras', id: p[1] || '' };
 	}
+	function currentHash() { return location.hash || (state.blocked ? '#entrar' : '#carreras'); }
+	var backPending = false;
 	function go(hash, replace) {
-		if (replace && history.replaceState) { history.replaceState(null, '', hash); render(); } else if (location.hash === hash) { render(); } else { location.hash = hash; }
+		if (currentHash() === hash) { render(); return; }
+		if (!history.pushState || !history.replaceState) {
+			if (replace) { location.replace(hash); } else { location.hash = hash; }
+			return;
+		}
+		var previous = replace ? (history.state || {}).pallaFrom : currentHash();
+		history[replace ? 'replaceState' : 'pushState']({ pallaFrom: previous || null }, '', hash);
+		routeChanged();
+	}
+	function goBack(parent) {
+		if (backPending) { return; }
+		if (currentHash() !== parent && history.state && history.state.pallaFrom === parent) {
+			backPending = true;
+			history.back();
+			return;
+		}
+		go(parent, true);
 	}
 
 	// ------------------------------------------------------------ Pantallas
@@ -445,7 +509,7 @@
 		if (trk.buf === null) { try { trk.buf = JSON.parse(store.get(PFX + 'trk') || '[]') || []; } catch (e) { trk.buf = []; } }
 		if (active && trk.watch === null) {
 			trk.watch = navigator.geolocation.watchPosition(onPos, function () {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
-			trk.timer = setInterval(trackFlush, 60000);
+			trk.timer = setInterval(trackFlush, 8000); // seguimiento-vivo-1712: en vivo (antes, lotes cada 60 s)
 		} else if (!active && trk.watch !== null) {
 			navigator.geolocation.clearWatch(trk.watch); trk.watch = null; clearInterval(trk.timer); trackFlush();
 		}
@@ -458,7 +522,8 @@
 		var c = p.coords;
 		if (c.accuracy > 150) { return; }
 		var pt = { lat: +c.latitude.toFixed(5), lon: +c.longitude.toFixed(5), acc: Math.round(c.accuracy), t: Math.round((p.timestamp || Date.now()) / 1000) };
-		if (trk.last && pt.t - trk.last.t < 30 && meters(trk.last, pt) < 50) { return; }
+		// seguimiento-vivo-1712: un punto cada 5–10 s al moverse (≥ 10 m) y cada 30 s si está quieto (antes 30 s / 50 m).
+		if (trk.last && (pt.t - trk.last.t < 5 || (meters(trk.last, pt) < 10 && pt.t - trk.last.t < 30))) { return; }
 		trk.last = pt;
 		trk.buf.push(pt);
 		trk.buf = trk.buf.slice(-240);
@@ -468,12 +533,14 @@
 		if (!trk.buf || !trk.buf.length || trk.sending) { return; }
 		var batch = trk.buf.slice();
 		trk.sending = true;
-		api('ubicacion', { points: batch }).then(function (res) {
+		var vv = vmap.calc && Date.now() - vmap.calc.at < 60000 ? { order: vmap.calc.order, pct: vmap.calc.pct, eta: vmap.calc.eta, tramo: vmap.calc.tramo } : null;
+		api('ubicacion', vv ? { points: batch, vivo: vv } : { points: batch }).then(function (res) {
 			trk.sending = false;
 			if (res.status !== 200 || !res.data.ok) { return; }
 			trk.buf = trk.buf.slice(batch.length);
 			store.set(PFX + 'trk', JSON.stringify(trk.buf));
 			if (res.data.arrived && res.data.arrived.length) { showToast('📍 ' + res.data.arrived.map(function (n) { return '#' + n; }).join(', ') + ': avisamos de que llegaste.'); load(); }
+			else if (res.data.enTienda && res.data.enTienda.length) { load(); } // «Llegué a la tienda» automático (≤ 120 m)
 		}).catch(function () { trk.sending = false; }); // sin señal: se queda guardado para el próximo minuto
 	}
 	// 3.14.69.16 (Pedri 25-oct: «lo tocas y no se nota»): el botón gira mientras actualiza.
@@ -494,13 +561,60 @@
 	// El teléfono se da de alta en Core (POST palla/push, con cookie): llega una señal y /palla/sw.js enseña el último aviso.
 	function pushSupported() { return !P && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && location.protocol === 'https:'; }
 	function pushAllowed() { return pushSupported() && state.hoy && state.hoy.push && state.hoy.push.allowed && state.hoy.push.key; }
+	function checkPushDevice(force) {
+		if (NATIVE || P || !pushAllowed() || state.pushChecking || (!force && state.pushDevice != null)) { return; }
+		if (force) { state.pushDevice = null; }
+		state.pushChecking = true;
+		var token = state.token;
+		Promise.all([
+			navigator.serviceWorker.getRegistration().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }),
+			fetch(API + 'push', { credentials: 'include', cache: 'no-store', headers: { 'X-Palla-Token': state.token } })
+				.then(function (res) { if (!res.ok) { throw new Error('push'); } return res.json(); })
+		]).then(function (items) {
+			if (state.token !== token) { return; }
+			state.pushDevice = !!(items[0] && items[1].web && Notification.permission === 'granted');
+		}).catch(function () { state.pushDevice = null; }).then(function () { state.pushChecking = false; render(); });
+	}
+
 	function pushState() { if (!pushAllowed()) { return 'none'; } if (Notification.permission === 'denied') { return 'denied'; } return Notification.permission === 'granted' && store.get(PFX + 'push') ? 'on' : 'off'; }
 	function keyBytes(b64) { var pad = '='.repeat((4 - b64.length % 4) % 4), raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/')), out = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) { out[i] = raw.charCodeAt(i); } return out; }
 	function pushCall(method, endpoint) {
 		return fetch(API + 'push', { method: method, headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Palla-Token': state.token }, body: JSON.stringify({ endpoint: endpoint }), credentials: 'include', cache: 'no-store' }).then(function (r) { return r.json(); });
 	}
+	// palla-refresco-sonido-1812: el iPhone solo deja sonar si el sonido arranca DENTRO del toque. Se crea/reanuda el
+	// audio y se toca un silencio ahora mismo (síncrono), y la bocina justo después.
+	function unlockSound() {
+		var ctx = audioCtx();
+		if (!ctx) { return null; }
+		try { var b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch (e) {}
+		if (ctx.state !== 'running' && ctx.resume) { try { ctx.resume().catch(function () {}); } catch (e) {} }
+		return ctx;
+	}
+	function honkNow() {
+		var ctx = unlockSound();
+		if (!ctx) { return false; }
+		if (ctx.state === 'running') { honk(); return true; }
+		if (ctx.resume) { ctx.resume().then(function () { honk(); }).catch(function () {}); }
+		return true;
+	}
+	function isIOS() { var ua = navigator.userAgent || ''; return /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+	// Tras activar: aviso de prueba REAL desde la tienda (pasa por el mismo camino que una carrera).
+	function pruebaReal(prefijo) {
+		return fetch(API + 'push/prueba', { method: 'POST', headers: { 'Accept': 'application/json', 'X-Palla-Token': state.token }, credentials: 'include', cache: 'no-store' }).then(function (r) { return r.json(); })
+			.then(function (d) {
+				if (d && d.sent) { showToast(prefijo + ' Te mandamos un aviso de prueba: debe salirte «Prueba de Pa\'llá».' + (isIOS() ? ' Si sale pero no suena, revisa el interruptor de silencio del iPhone y el volumen.' : '')); }
+				else { showToast(prefijo + ((d && d.message) ? ' ' + d.message : '')); }
+			}).catch(function () { showToast(prefijo); });
+	}
 	function pushOn() {
-		if (!pushAllowed() || state.busy) { return; }
+		// palla-pedri-safearea-1812: antes, si no se podían activar, el botón no hacía nada y no decía por qué.
+		if (state.busy) { return; }
+		if (P) { showToast('Sal de Práctica para activar avisos.'); return; }
+		if (NATIVE) { showToast('En la app de Pa\'llá los avisos ya vienen activados.'); return; }
+		if (!pushSupported()) { showToast('Ábrelo en Chrome (o instala Pa\'llá en la pantalla de inicio), no desde WhatsApp.'); return; }
+		if (Notification.permission === 'denied') { showToast(isIOS() ? 'Las notificaciones están bloqueadas: iPhone → Ajustes → Notificaciones → Pa\'llá → Permitir notificaciones.' : 'Activa las notificaciones de casaviva.company en los ajustes de Chrome (⋮ → Configuración → Notificaciones).'); return; }
+		if (!pushAllowed()) { showToast(state.hoy ? 'Los avisos no están disponibles para tu cuenta ahora. Escríbele a la tienda.' : 'Espera a que cargue Pa\'llá y prueba otra vez.'); return; }
+		honkNow(); // palla-refresco-sonido-1812: suena en este mismo toque
 		state.busy = 'push'; render();
 		Notification.requestPermission().then(function (perm) {
 			if (perm !== 'granted') { throw new Error('permiso'); }
@@ -508,24 +622,26 @@
 		}).then(function (reg) {
 			return reg.pushManager.getSubscription().then(function (sub) { return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(state.hoy.push.key) }); });
 		}).then(function (sub) {
-			return pushCall('POST', sub.endpoint).then(function (d) { if (!d || !d.subscribed) { throw new Error('core'); } store.set(PFX + 'push', sub.endpoint); });
-		}).then(function () { state.busy = ''; showToast('🔔 Avisos activados. Te avisamos aunque tengas la app cerrada.'); })
+			return pushCall('POST', sub.endpoint).then(function (d) { if (!d || !d.subscribed) { throw new Error('core'); } store.set(PFX + 'push', sub.endpoint); state.pushDevice = true; });
+		}).then(function () { state.busy = ''; render(); pruebaReal('🔔 Avisos activados.'); })
 			.catch(function (e) { state.busy = ''; showToast(e && e.message === 'permiso' ? 'Sin permiso no te podemos avisar. Si cambias de idea: Chrome → ⋮ → Configuración → Notificaciones.' : 'No se pudieron activar los avisos ahora. Prueba otra vez con señal.'); });
 	}
 	function pushOff() {
 		var ep = store.get(PFX + 'push');
-		store.set(PFX + 'push', null);
+		store.set(PFX + 'push', null); state.pushDevice = false;
 		navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) { if (sub) { ep = sub.endpoint; return sub.unsubscribe(); } })
-			.then(function () { return ep ? pushCall('DELETE', ep) : null; }).catch(function () {}).then(function () { showToast('Avisos desactivados en este teléfono.'); });
+			.then(function () { return ep ? pushCall('DELETE', ep) : null; }).catch(function () {}).then(function () { showToast('Avisos desactivados en este móvil.'); });
 	}
 	// «Probar aquí»: aviso hecho por el propio teléfono (si no sale, Android tiene los avisos bloqueados o en silencio).
 	function pushLocal() {
-		navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification('🔔 Prueba en este teléfono', { body: 'Si ves esto, el teléfono deja enseñar avisos de Pa\'llá.', icon: C.icon192 || undefined, tag: 'palla-local', renotify: true, vibrate: [300, 120, 300] }); })
-			.then(function () { showToast('Mira arriba en el teléfono: debe salir «Prueba en este teléfono».'); }, function () { showToast('El teléfono no deja enseñar avisos. Ajustes → Apps → Chrome → Notificaciones.'); });
+		honkNow(); // palla-refresco-sonido-1812
+		navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification('🔔 Prueba en este móvil', { body: 'Si ves esto, el móvil deja enseñar avisos de Pa\'llá.', icon: C.icon192 || undefined, tag: 'palla-local', renotify: true, vibrate: [300, 120, 300] }); })
+			.then(function () { showToast('Mira arriba en el móvil: debe salir «Prueba en este móvil».'); }, function () { showToast('El móvil no deja enseñar avisos. Ajustes → Apps → Chrome → Notificaciones.'); });
 	}
 	// «Probar desde la tienda»: Core manda un aviso de verdad por internet (cierra la app para verlo como llegará).
 	function pushTest() {
 		if (state.busy) { return; }
+		honkNow(); // palla-refresco-sonido-1812
 		state.busy = 'push-test'; render();
 		fetch(API + 'push/prueba', { method: 'POST', headers: { 'Accept': 'application/json', 'X-Palla-Token': state.token }, credentials: 'include', cache: 'no-store' }).then(function (r) { return r.json(); })
 			.then(function (d) { state.busy = ''; showToast(d && d.sent ? 'Enviado. Cierra la app y espera un minuto: debe sonar «Prueba de Pa\'llá».' : ((d && d.message) || 'No se pudo enviar ahora.')); })
@@ -545,6 +661,12 @@
 		return snd.ctx;
 	}
 	function soundReady() { return !!(snd.ctx && snd.ctx.state === 'running'); }
+	// iconos-1712: el vehículo del mensajero (moto, bici…) para su icono en el mapa. En práctica, ?veh=bici|triciclo|…
+	function miVehiculo() {
+		if (P) { return (/[?&]veh=([a-z-]+)/.exec(location.search) || [])[1] || 'moto'; }
+		var yo = state.hoy && state.hoy.yo;
+		return (yo && (yo.vehiculo || yo.vehicle)) || 'moto';
+	}
 	function honk() { // bocina de moto: dos pitidos fuertes, distintos de WhatsApp
 		var ctx = audioCtx();
 		if (!ctx || ctx.state !== 'running') { return; }
@@ -581,6 +703,16 @@
 		if (navigator.vibrate) { try { navigator.vibrate(0); } catch (e) {} }
 	}
 	/** Cada vez que llega la lista: ¿hay alguna carrera libre que no estaba? (la 1.ª vez solo se apunta lo que hay). */
+	function newPasses(list) {
+		var ids = list.map(function (p) { return String(p.id) + ':' + (p.at || ''); });
+		var seen = state.seenPasses || [];
+		state.seenPasses = ids;
+		if (!ids.some(function (id) { return seen.indexOf(id) === -1; })) { return; }
+		if (document.visibilityState !== 'hidden') {
+			honk();
+			if (navigator.vibrate) { navigator.vibrate([250, 100, 250]); }
+		}
+	}
 	function newOffers(list) {
 		var ids = list.map(function (o) { return String(o.id); });
 		var seen = snd.seen;
@@ -591,6 +723,7 @@
 		if (!seen) { return; }
 		var fresh = list.filter(function (o) { return seen.indexOf(String(o.id)) === -1; });
 		if (fresh.length) { alarmStart(fresh); }
+		if (fresh.length && state.verInicio) { state.verInicio = false; } // palla-oferta-vivo-1812: una carrera nueva abre directo la oferta
 	}
 	function waiting() { return store.get(PFX + 'espera') === '1'; }
 	function lockScreen() {
@@ -602,7 +735,7 @@
 		store.set(PFX + 'espera', '1');
 		store.set(PFX + 'espera-desde', String(Date.now()));
 		lockScreen();
-		showToast('wakeLock' in navigator ? '🛵 Esperando carreras: la pantalla se queda encendida y suena cuando salga una.' : 'Este teléfono no deja mantener la pantalla encendida desde la app: sube «Suspender después de» en Ajustes → Pantalla. El sonido sí está activado.');
+		showToast('wakeLock' in navigator ? '🛵 Esperando carreras: la pantalla se queda encendida y suena cuando salga una.' : 'Este móvil no deja mantener la pantalla encendida desde la app: sube «Suspender después de» en Ajustes → Pantalla. El sonido sí está activado.');
 		setTimeout(honk, 150);
 	}
 	function waitOff() {
@@ -624,6 +757,16 @@
 	var NATIVE = !P && window.PallaApp && typeof window.PallaApp.setToken === 'function' ? window.PallaApp : null;
 	function nativeToken(token) { if (NATIVE && token) { try { NATIVE.setToken(token); } catch (e) {} } }
 	function nativeStatus() { try { return NATIVE && NATIVE.status ? String(NATIVE.status()) : ''; } catch (e) { return ''; } }
+	function nativePerms() {
+		if (!NATIVE || typeof NATIVE.getPermissions !== 'function') { return null; }
+		try {
+			var raw = NATIVE.getPermissions();
+			return typeof raw === 'string' ? JSON.parse(raw) : (raw || null);
+		} catch (e) { return null; }
+	}
+	window.addEventListener('palla-perms', function () {
+		try { if (typeof render === 'function' && state && state.hoy) { render(); } } catch (e) {}
+	});
 	// 3.14.69.16 (Ernesto 27-oct: «quitar botones innecesarios y textos explicativos»): una sola línea, sin explicación.
 	function soundCard() {
 		if (waiting() || NATIVE) { return ''; }
@@ -658,7 +801,7 @@
 	function screenAjustes() {
 		var dp = (state.hoy && state.hoy.disp) || { zonas: [], todas: [], solo: false, hasta: '' };
 		var horas = ['', '12:00', '14:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
-		var html = '<header class="pl-top"><a href="#carreras" class="pl-btn pl-btn--link">‹ Volver</a><h1 class="pl-h1">Mis zonas</h1></header><main class="pl-main"><p class="pl-muted" style="margin:0">Marca dónde te gusta repartir. Si no marcas ninguna, te suenan todas.</p>';
+		var html = '<header class="pl-top"><a data-act="atras" href="#carreras" class="pl-btn pl-btn--link">‹ Volver</a><h1 class="pl-h1">Mis zonas</h1></header><main class="pl-main"><p class="pl-muted" style="margin:0">Marca dónde te gusta repartir. Si no marcas ninguna, te suenan todas.</p>';
 		// Fichas pequeñas en dos columnas (15 tarjetas grandes eran demasiado largas).
 		html += '<div class="pl-zonas">' + (dp.todas || []).map(function (z) {
 			return '<label class="pl-zona"><input type="checkbox" data-zona value="' + esc(z) + '"' + ((dp.zonas || []).indexOf(z) !== -1 ? ' checked' : '') + '> ' + esc(z) + '</label>';
@@ -721,6 +864,7 @@
 	// nueva con «Aceptar» (= «La cojo», el mismo claim de siempre) y «Rechazar» (solo la esconde en este teléfono).
 	var hmap = { box: null, watch: null, me: null, on: false };
 	function homeOffers() {
+		if (state.offline || navigator.onLine === false) { return []; }
 		var list = (state.hoy && state.hoy.ofertas) || [], skip = state.skip || {};
 		var pend = state.pending || state.notYet;
 		return list.filter(function (o) { return !skip[o.id] || (pend && String(pend.id) === String(o.id)); });
@@ -777,7 +921,7 @@
 		if (d.pendingText) { sheet = '<a class="pl-mh-cash" href="#dinero"><span>💵 Efectivo para la tienda<small>Llévalo ' + deadlinePlain(d.deadline) + '</small></span><b>' + esc(d.pendingText) + '</b></a>' + sheet; }
 		if (!offers.length) { sheet += iosHint() + pushHomeCard(); }
 		(h.pases || []).forEach(function (x) {
-			extra += '<article class="pl-card pl-card--brand"><div class="pl-row" style="align-items:center"><span class="pl-strong">🔁 ' + esc(x.from) + ' te pasa #' + esc(x.number) + '</span></div>'
+			sheet += '<article class="pl-card pl-card--brand"><div class="pl-row" style="align-items:center"><span class="pl-strong">🔁 ' + esc(x.from) + ' te pasa #' + esc(x.number) + '</span></div>'
 				+ '<div class="pl-muted">' + esc([x.zone, x.when, x.feeText].filter(Boolean).join(' · ')) + '</div>'
 				+ '<div class="pl-grid2"><button type="button" class="pl-btn pl-btn--primary" data-act="pase-si" data-id="' + x.id + '">La acepto</button><button type="button" class="pl-btn pl-btn--secondary" data-act="pase-no" data-id="' + x.id + '">No puedo</button></div></article>';
 		});
@@ -811,7 +955,7 @@
 		if (hmap.watch === null && navigator.geolocation && !P) {
 			hmap.watch = navigator.geolocation.watchPosition(function (p) { hmap.me = [p.coords.latitude, p.coords.longitude]; drawHomeMap(); }, function (err) {
 				// 12-dic (Pedri: «me sale buscando ubicación pero no me la muestra»): antes no decía nada.
-				if (!hmap.me && !hmap.warned) { hmap.warned = true; showToast(err && err.code === 1 ? 'Pa\'llá no ve tu ubicación. Actívala en los ajustes del teléfono (Ubicación → Mientras uso la app).' : 'Todavía no hay señal de GPS. Sal a cielo abierto un momento.'); }
+				if (!hmap.me && !hmap.warned) { hmap.warned = true; showToast(err && err.code === 1 ? 'Pa\'llá no ve tu ubicación. Actívala en los ajustes del móvil (Ubicación → Mientras uso la app).' : 'Todavía no hay señal de GPS. Sal a cielo abierto un momento.'); }
 			}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 		}
 		drawHomeMap();
@@ -820,12 +964,12 @@
 		if (!hmap.on || !hmap.box) { return; }
 		var offers = state.hoy && !state.sim ? homeOffers() : (state.sim && state.sim.step !== 'idle' ? [1] : []);
 		var to = offers.length ? storePoint() : null; // con carrera nueva: se ve la tienda donde se recoge
-		mapaJs().then(function () { return window.PallaMapa.mensajero(hmap.box, hmap.me, to, 'tienda'); }).catch(function () {});
+		mapaJs().then(function () { return window.PallaMapa.mensajero(hmap.box, hmap.me, to, 'tienda', miVehiculo()); }).catch(function () {});
 	}
 
 	// ---------- 3.14.197: «Probar una carrera» (solo testers). Todo en este teléfono: no llama al servidor, no crea
 	// pedidos, no publica en el grupo, no manda avisos, no toca dinero ni puntuación y no guarda nada.
-	var SIM_OFFER = { number: 'PRUEBA', from: 'Casa Viva · Nuevo Vedado', zone: 'Siboney, Playa', feeText: '2.300 CUP', collect: '44 USD', items: '4× Cojín decorativo', when: 'hoy · por la tarde' };
+	var SIM_OFFER = { number: 'PRUEBA', from: 'Casa Viva · Nuevo Vedado', zone: 'Siboney, Playa', feeText: '2.800 CUP', collect: '44 USD', items: '4× Cojín decorativo', when: 'hoy · por la tarde' };
 	function simSet(step, extra) { state.sim = Object.assign({ step: step, t0: Date.now() }, extra || {}); render(); }
 	function simClearTimers() { var s = state.sim; if (s) { clearTimeout(s.timer); clearInterval(s.tick); } }
 	function simStart() { simClearTimers(); state.sim = { step: 'offer', t0: Date.now(), lose: false }; var so = state.sim; so.tick = setInterval(function () { if (state.sim === so && so.step === 'offer') { render(); } else { clearInterval(so.tick); } }, 500); try { honk(); } catch (e) {} try { if (navigator.vibrate) { navigator.vibrate([600, 150, 600]); } } catch (e2) {} render(); }
@@ -910,7 +1054,7 @@
 				if (cmap.me) { return; }
 				cmap.denied = !!(err && err.code === 1);
 				var el = app.querySelector('[data-mapa-texto]');
-				if (el) { el.textContent = cmap.denied ? 'Activa la ubicación para Pa\'llá en los ajustes del teléfono' : 'Sin señal de GPS todavía. Sal a cielo abierto o usa «Navegar».'; }
+				if (el) { el.textContent = cmap.denied ? 'Activa la ubicación para Pa\'llá en los ajustes del móvil' : 'Sin señal de GPS todavía. Sal a cielo abierto o usa «Navegar».'; }
 			}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 		}
 		drawCarreraMap();
@@ -919,9 +1063,142 @@
 		var c = findCarrera(cmap.id); if (!c || !cmap.box) { return; }
 		var kind = c.stage === 'pickup' ? 'tienda' : 'casa';
 		var to = kind === 'tienda' ? (C.storeGeo && C.storeGeo.length === 2 ? C.storeGeo : [23.1143, -82.39774]) : (c.dest || null);
-		mapaJs().then(function () { return window.PallaMapa.mensajero(cmap.box, cmap.me, to, kind); }).then(function (txt) {
+		mapaJs().then(function () { return window.PallaMapa.mensajero(cmap.box, cmap.me, to, kind, miVehiculo()); }).then(function (txt) {
 			cmap.text = txt || ''; var el = app.querySelector('[data-mapa-texto]'); if (el) { el.textContent = cmap.text; }
 		}).catch(function () { var el = app.querySelector('[data-mapa-texto]'); if (el) { el.textContent = 'El mapa no cargó ahora (¿señal?). Usa «Ir».'; } });
+	}
+
+	// ------------------------------------------------------------ Seguimiento en vivo (seguimiento-vivo-1712, S1–S7)
+	// Un solo mapa (vivo.js) en un div que se vuelve a colocar tras cada redibujo. Las cifras se cambian en su sitio
+	// (sin repintar) en cada posición: minutos de OSRM en rango, km y el % del tramo (vuelve a 0 en el 2.º tramo).
+	var vmap = { box: null, ctrl: null, ctrlP: null, key: '', etapa: '', watch: null, me: null, rumbo: null, sim: null, simT: 0, falta: {}, hecho: {}, calc: null, sello: 0 };
+	function storeGeo() { return C.storeGeo && C.storeGeo.length === 2 ? C.storeGeo : [23.1143, -82.39774]; }
+	function vivoStop() {
+		if (vmap.watch !== null && navigator.geolocation) { navigator.geolocation.clearWatch(vmap.watch); }
+		vmap.watch = null;
+		if (vmap.simT) { clearInterval(vmap.simT); vmap.simT = 0; }
+	}
+	function vivoPanel() {
+		var panel = app.querySelector('[data-pv-panel]'), esc2 = app.querySelector('.pv-escena');
+		if (panel && esc2) { esc2.style.setProperty('--pv-panel', panel.offsetHeight + 'px'); }
+		return panel;
+	}
+	function vivoEtapa(c) { return c.stage === 'route' ? (c.arrived ? 'llegaste' : 'cliente') : (c.enTienda ? 'entienda' : 'tienda'); }
+	function mountVivo(r) {
+		var ph = app.querySelector('[data-pv-app-mapa]');
+		if (!ph || !window.PallaVivo) { vivoStop(); return; }
+		var tipoEl = app.querySelector('[data-pv-tipo]'), tipo = tipoEl ? tipoEl.getAttribute('data-pv-tipo') : '';
+		var c = tipo === 'oferta' ? null : findCarrera(r.id);
+		var o = tipo === 'oferta' ? (homeOffers()[0] || null) : null;
+		var key = c ? 'c' + c.id : 'o' + (o ? o.id : '');
+		if (!vmap.box) { vmap.box = document.createElement('div'); vmap.box.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; }
+		if (vmap.key !== key) { vmap.key = key; vmap.etapa = ''; }
+		ph.appendChild(vmap.box);
+		vivoPanel();
+		if (!vmap.ctrlP) {
+			vmap.ctrlP = window.PallaVivo.mapa(vmap.box, {
+				pad: function () { var p = vivoPanel(); return { top: 76, bottom: (p ? p.offsetHeight : 200) + 28, left: 44, right: 44 }; },
+				mov: 4500
+			}).then(function (ctl) { vmap.ctrl = ctl; vivoTick(); return ctl; }).catch(function () { vmap.ctrlP = null; });
+		} else if (vmap.ctrl) { vmap.ctrl.resize(); }
+		if (c && !P && vmap.watch === null && navigator.geolocation) {
+			vmap.watch = navigator.geolocation.watchPosition(function (p) {
+				if (p.coords.accuracy > 200) { return; }
+				vmap.me = [p.coords.latitude, p.coords.longitude];
+				vmap.rumbo = p.coords.heading != null && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 1 ? p.coords.heading : null;
+				vivoTick();
+			}, function () {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+		}
+		if (c && P && !vmap.simT) { vmap.simT = setInterval(simPaso, 5000); }
+		if (!c) { vivoStop(); }
+		vivoTick();
+	}
+	// Modo práctica: el GPS es de mentira; la moto avanza por la ruta unos 90 m cada 5 s.
+	function simPaso() {
+		var r = route(), c = findCarrera(r.id);
+		if (!c || !vmap.sim) { return; }
+		var f = vmap.falta[c.id];
+		if (f && f.length > 1) {
+			var V = window.PallaVivo, left = 90, at = vmap.sim;
+			for (var i = 1; i < f.length && left > 0; i++) {
+				var d = V.dist(at, f[i]);
+				if (d <= left) { left -= d; at = f[i]; } else { var k = left / d; at = [at[0] + (f[i][0] - at[0]) * k, at[1] + (f[i][1] - at[1]) * k]; left = 0; }
+			}
+			vmap.sim = at;
+		}
+		vivoTick();
+	}
+	function vivoPoner(v) { // cambia las cifras en su sitio
+		var q = function (s) { return app.querySelector(s); };
+		var mi = q('[data-pv-min]'), k = q('[data-pv-km]'), pc = q('[data-pv-pct]'), ri = q('[data-pv-riel]');
+		if (mi && v.min) { mi.textContent = v.min; }
+		if (k) { k.textContent = v.km || ''; }
+		if (pc && v.pct != null) { pc.textContent = v.pct + ' %'; }
+		if (ri && v.pct != null) { ri.style.transform = 'scaleX(' + (v.pct / 100) + ')'; }
+	}
+	function vivoTick() {
+		var V = window.PallaVivo;
+		if (!V || !vmap.ctrl) { return; }
+		var r = route(), sello = ++vmap.sello, tienda = storeGeo();
+		var tipoEl = app.querySelector('[data-pv-tipo]'), tipo = tipoEl ? tipoEl.getAttribute('data-pv-tipo') : '';
+		if (!tipo) { return; }
+		var offline = !!(state.offline || navigator.onLine === false);
+		if (tipo === 'oferta') {
+			var o = homeOffers()[0];
+			if (!o) { return; }
+			var dest = o.dest && o.dest.length === 2 ? o.dest : null;
+			var nuevo = vmap.etapa !== 'oferta' + o.id; vmap.etapa = 'oferta' + o.id;
+			vmap.ctrl.pintar({ tienda: tienda, cliente: dest, enfocar: [tienda, dest], nuevoEncuadre: nuevo });
+			if (dest) {
+				V.tramo('of' + o.id, 'cycling').calc(null, tienda, dest).then(function (res) {
+					if (sello !== vmap.sello || !res) { return; }
+					vmap.ctrl.pintar({ tienda: tienda, cliente: dest, falta: res.falta, enfocar: [tienda, dest] });
+				});
+			}
+			return;
+		}
+		var c = findCarrera(r.id);
+		if (!c) { return; }
+		var etapa = vivoEtapa(c), cliente = c.dest && c.dest.length === 2 ? c.dest : null;
+		if (P && !vmap.sim) { vmap.sim = c.stage === 'route' ? tienda.slice() : [tienda[0] - 0.0105, tienda[1] - 0.0112]; }
+		if (P && c.stage === 'route' && vmap.simStage === 'pickup') { vmap.sim = tienda.slice(); }
+		vmap.simStage = c.stage;
+		if (P && etapa === 'entienda' && window.PallaVivo.dist(vmap.sim, tienda) > 40) { vmap.sim = [tienda[0] - 0.0002, tienda[1] - 0.0003]; } // práctica: ya está en la puerta
+		if (P && etapa === 'llegaste' && cliente && window.PallaVivo.dist(vmap.sim, cliente) > 60) { vmap.sim = [cliente[0] - 0.0003, cliente[1] - 0.0002]; }
+		var veh = P ? vmap.sim : vmap.me;
+		var nuevo2 = vmap.etapa !== etapa; vmap.etapa = etapa;
+		var base = { veh: veh, vehiculo: miVehiculo(), rumbo: P ? null : vmap.rumbo, tienda: tienda, nuevoEncuadre: nuevo2 }; // vehiculo: iconos-1712
+		if (etapa === 'entienda' || etapa === 'llegaste') {
+			base.cliente = etapa === 'llegaste' ? cliente : null;
+			base.hecho = vmap.hecho[c.id] || null;
+			base.enfocar = etapa === 'llegaste' ? [veh || cliente, cliente] : [veh || tienda, tienda];
+			vmap.ctrl.pintar(base);
+			vivoPoner({ pct: 100 });
+			return;
+		}
+		var tramoId = etapa === 'tienda' ? 'tienda' : 'cliente';
+		var to = etapa === 'tienda' ? tienda : cliente;
+		var from = tienda;
+		if (etapa === 'tienda') { // inicio del 1.er tramo: dónde estaba al empezar (se guarda en el móvil)
+			var ok = 'palla.vivo.o.' + c.id;
+			try { from = JSON.parse(store.get(ok) || 'null'); } catch (e) { from = null; }
+			if (!from && veh) { from = veh.slice(); store.set(ok, JSON.stringify(from)); }
+		}
+		base.cliente = etapa === 'cliente' ? cliente : null;
+		base.enfocar = [veh, to || tienda];
+		if (!to) { vmap.ctrl.pintar(base); vivoPoner({ min: '—', km: '', pct: 0 }); return; }
+		if (!veh && !from) { vmap.ctrl.pintar(base); return; }
+		V.tramo(c.id + ':' + tramoId, 'cycling').calc(veh, from, to).then(function (res) {
+			if (sello !== vmap.sello || !res) { if (!res) { vmap.ctrl.pintar(base); } return; }
+			var v = { min: V.rango(res.s, res.aprox, 'cycling'), km: V.km(res.m), pct: res.pct };
+			state.vivo = state.vivo || {}; state.vivo[c.id] = v;
+			vmap.calc = { order: c.id, pct: res.pct, eta: Math.max(1, Math.round(res.s / 60)), tramo: tramoId, at: Date.now() };
+			vmap.falta[c.id] = res.falta; vmap.hecho[c.id] = res.hecho && res.hecho.length > 1 ? res.hecho : vmap.hecho[c.id];
+			base.falta = res.falta;
+			if (offline && res.hecho && res.hecho.length > 1) { base.perdido = res.hecho; base.origen = res.hecho[0]; } else { base.hecho = res.hecho; } // S6: lo de antes, punteado
+			vmap.ctrl.pintar(base);
+			vivoPoner(v);
+		});
 	}
 
 	function screenCarrera(c) {
@@ -947,7 +1224,7 @@
 		if (c.arrived) { body += '<div class="pl-strong">📍 Llegaste · ya lo saben</div>'; }
 		else if (c.when) { body += '<div class="pl-muted">Pidió ' + esc(c.when) + '</div>'; }
 		if (cu.note) { body += '<div class="pl-muted">📝 ' + esc(cu.note) + '</div>'; }
-		body += '<div class="pl-grid2">' + (cu.phone ? '<a class="pl-btn pl-btn--secondary" href="tel:+' + esc(cu.phone) + '">' + icon('tel', 20) + 'Llamar</a>' : '<span class="pl-btn pl-btn--secondary" aria-disabled="true">Sin teléfono</span>')
+		body += '<div class="pl-grid2">' + (cu.phone ? '<a class="pl-btn pl-btn--secondary" href="tel:+' + esc(cu.phone) + '">' + icon('tel', 20) + 'Llamar</a>' : '<span class="pl-btn pl-btn--secondary" aria-disabled="true">Sin móvil</span>')
 			+ (c.map || cu.address || cu.zone ? '<a class="pl-btn pl-btn--secondary" href="' + esc(goUrl(c)) + '" target="_blank" rel="noopener noreferrer">' + icon('mapa', 20) + (c.mapFrom === 'auto' ? 'Ir 📍 aprox.' : c.mapFrom ? 'Ir 📍' : 'Ir') + '</a>' : '<span class="pl-btn pl-btn--secondary" aria-disabled="true">Sin mapa</span>') + '</div>';
 		if (cu.alt) { body += '<div class="pl-muted">Otro: <a href="tel:+' + esc(cu.alt) + '">' + esc(cu.altLabel) + '</a></div>'; }
 		body += '</section>';
@@ -981,6 +1258,8 @@
 			acts += '<div class="pl-swipe' + b('entregado') + '" data-swipe data-id="' + c.id + '" role="button" aria-label="Desliza para entregar"><span class="pl-swipe-label">Desliza para entregar' + (m.chargeShort && !m.unknown && !m.prepaid ? ' · ' + esc(m.chargeShort) : '') + '</span><span class="pl-swipe-knob">' + icon('bien', 22) + '</span></div>';
 		}
 		else if (c.stage === 'delivered') { acts += '<a class="pl-btn pl-btn--secondary pl-btn--lg pl-btn--block" href="#dinero">💵 Mi dinero</a>'; }
+		// franja-defecto-1512 (Ernesto t270u/t271u): botón para elegir la franja de entrega con un toque. APAGADO por defecto (opción cvd_palla_boton_franja = no).
+		if (C.botonFranja && ['pickup', 'route'].indexOf(c.stage) !== -1 && !c.eta && !c.queued) { acts += '<div style="display:flex;justify-content:center"><button type="button" class="pl-btn pl-btn--pill" data-act="franja-abrir" data-id="' + c.id + '">' + esc(C.franjaLabel || '🕒 Elegir hora') + '</button></div>'; }
 		if (['pickup', 'route', 'delivered'].indexOf(c.stage) !== -1) { links.push('<a href="#problema/' + c.id + '">Problema</a>'); }
 		if (c.stage === 'pickup') { links.push('<a href="#suelto/' + c.id + '">No puedo</a>'); }
 		if (['pickup', 'route'].indexOf(c.stage) !== -1 && !c.pase && !c.queued) { links.push('<a href="#pasar/' + c.id + '">Pasar</a>'); }
@@ -1127,8 +1406,20 @@
 		return html + '<button type="button" class="pl-btn pl-btn--primary pl-btn--lg pl-btn--block' + (state.busy === 'hora-' + c.id ? ' pl-btn--busy' : '') + '" data-act="hora" data-id="' + c.id + '">🕒 Guardar la hora</button>';
 	}
 
+	// franja-defecto-1512: cada opción es UN toque. Guarda lo mismo que la hora por WhatsApp (POST palla/hora → _cvd_bot_eta + _cvd_bot_eta_at + _cvd_palla_bot).
+	// Los textos de las franjas vienen de la opción cvd_palla_franjas (borrador pendiente del Entrenador en franja-textos-borrador.md).
+	function sheetFranja(c) {
+		var fr = (C.franjas && C.franjas.length) ? C.franjas : [];
+		var html = '<div class="pl-sheet-head"><h1 class="pl-h1" id="pl-sheet-t">' + esc(C.franjaLabel || 'Elegir hora') + '</h1><a class="pl-x" href="#carrera/' + c.id + '" aria-label="Cerrar">' + icon('cerrar') + '</a></div>'
+			+ '<div class="pl-muted" style="font-size:16px;line-height:24px">#' + esc(c.number) + ' · ' + esc((c.customer || {}).zone) + (c.when ? ' · pidió ' + esc(c.when) : '') + '</div><div class="pl-fs">';
+		fr.forEach(function (t) {
+			html += '<button type="button" class="pl-btn pl-btn--secondary pl-btn--lg pl-btn--block' + (state.busy === 'hora-' + c.id ? ' pl-btn--busy' : '') + '" data-act="franja" data-id="' + c.id + '" data-v="' + esc(t) + '">' + esc(t.charAt(0).toUpperCase() + t.slice(1)) + '</button>';
+		});
+		return html + '</div>';
+	}
+
 	function sheetPasar(c) {
-		var list = (state.hoy && state.hoy.companeros) || [], f = state.form;
+		var list = ((state.hoy && state.hoy.companeros) || []).filter(function (p) { return !p.pausado; }), f = state.form; // relevo-1712
 		var html = '<div class="pl-sheet-head"><h1 class="pl-h1" id="pl-sheet-t">¿A quién se la pasas?</h1><a class="pl-x" href="#carrera/' + c.id + '" aria-label="Cerrar">' + icon('cerrar') + '</a></div>'
 			+ '<p style="margin:0">#' + esc(c.number) + ' sigue siendo tuya hasta que acepte.' + (c.stage === 'route' ? ' Dale el paquete en mano.' : '') + '</p>';
 		if (!list.length) { return html + '<p class="pl-empty">Nadie más usa Pa\'llá todavía.</p>'; }
@@ -1142,7 +1433,7 @@
 	function sheetSuelto(c) {
 		return '<div class="pl-sheet-head"><h1 class="pl-h1" id="pl-sheet-t">¿Sueltas la #' + esc(c.number) + '?</h1><a class="pl-x" href="#carrera/' + c.id + '" aria-label="Cerrar">' + icon('cerrar') + '</a></div>'
 			+ '<p style="margin:0">Vuelve a quedar libre para otro.</p>'
-			+ '<button type="button" class="pl-btn pl-btn--danger pl-btn--lg pl-btn--block' + (state.busy === 'suelto-' + c.id ? ' pl-btn--busy' : '') + '" data-act="suelto" data-id="' + c.id + '">Sí, la suelto</button><a class="pl-btn pl-btn--secondary pl-btn--block" href="#carrera/' + c.id + '">No, sigo con ella</a>';
+			+ '<button type="button" class="pl-btn pl-btn--danger pl-btn--lg pl-btn--block' + (state.busy === 'suelto-' + c.id ? ' pl-btn--busy' : '') + '" data-act="suelto" data-id="' + c.id + '">Sí, la suelto</button><a class="pl-btn pl-btn--secondary pl-btn--block" data-act="atras" href="#carrera/' + c.id + '">No, sigo con ella</a>';
 	}
 
 	function screenDinero() {
@@ -1215,7 +1506,7 @@
 		}
 		var ps = pushState();
 		if (NATIVE) { html += '<p class="pl-muted">🔔 Avisos de la app: ' + esc(nativeStatus() || 'activos') + '</p>'; }
-		else if (ps === 'on') { html += '<p class="pl-muted">🔔 Avisos activados · <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="push-off">Quitar</button></p>'; }
+		else if (ps === 'on') { html += '<p class="pl-muted">🔔 Avisos activados · <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="push-test">Probar</button> · <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="push-off">Quitar</button></p>'; }
 		html += '<a class="pl-btn pl-btn--secondary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp || '') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Escribir a la tienda por WhatsApp</a>'
 			+ '<a class="pl-btn pl-btn--link pl-btn--block" href="/palla/chofer/?modo=chofer">¿Llevas viajes en triciclo o taxi? Ábrelos aquí</a></main>'; // 3.14.198: una sola Pa'llá
 		return html + nav('ayuda');
@@ -1225,17 +1516,30 @@
 		var b = state.blocked || {};
 		var title = { palla_token: 'Entra otra vez', palla_closed: 'Todavía no está abierta', palla_not_tester: 'Pa\'llá está en prueba', palla_not_messenger: 'Solo para mensajeros', palla_nolink: 'Entra en Pa\'llá' }[b.code] || 'No puedes entrar ahora';
 		// 3.14.69.18: en la app de Android, si se abrió sin el enlace, se puede pegar aquí.
+		// 3.14.203 (palla-luz-entrar-1512): pantalla Entrar nueva, elegida por Ernesto (v3 · variante 2, icono insignia sobre la hoja).
+		// Mismos ids y data-act que antes (pl-tel, pl-cod, pl-enlace, codigo, codigo-sms, entrar, enlace): la lógica no cambia.
+		if (b.code === 'palla_nolink' || b.code === 'palla_token') {
+			return '<main class="cv-ent cv-ent--palla"><div class="cv-ent-cielo"></div><div class="cv-ent-hoja">' + ENT_ICO
+				+ (b.code === 'palla_token' && b.message ? '<p class="cv-ent-msg cv-ent-msg--arriba" role="alert">' + esc(b.message) + '</p>' : '')
+				+ '<label class="cv-ent-tit" for="pl-tel">Tu móvil</label><div class="cv-ent-tel"><span class="pref">+53</span><input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5123 4567" value="' + esc(state.entrarTel || '') + '"></div>'
+				+ (state.entrarAdmin ? '<p class="cv-ent-msg" role="alert"><b>Pide el código al administrador.</b> ' + esc(state.entrarAdmin) + '</p>' : '')
+				+ (state.entrarPaso === 'codigo' ? '<div class="cv-ent-cod"><label for="pl-cod">Código de 4 números</label><input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></div><button type="button" class="cv-ent-btn" data-act="entrar">Entrar</button><p class="cv-ent-msg">¿No llega? ' + (state.entrarSms ? '<button type="button" class="cv-ent-en" data-act="codigo-sms">Mándamelo por SMS</button> · ' : '') + (state.entrarEmail !== false ? '<button type="button" class="cv-ent-en" data-act="codigo-email">Mándamelo al correo</button> · ' : '') + 'o pídeselo en la tienda.</p>'
+					: '<button type="button" class="cv-ent-btn" data-act="codigo">Mandarme el código</button>')
+				+ (C.whatsapp ? '<a class="cv-ent-link" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Pa\'llá') + '" target="_blank" rel="noopener noreferrer">O pide tu enlace a la tienda</a>' : '')
+				+ (NATIVE ? '<details class="cv-ent-mas"><summary>¿Ya tienes el enlace? Pégalo aquí</summary><input id="pl-enlace" class="cv-ent-pega" type="url" inputmode="url" autocomplete="off" placeholder="https://casaviva.company/palla/#k=…"><button type="button" class="cv-ent-btn cv-ent-btn--2" data-act="enlace">Entrar</button></details>' : '')
+				+ '</div></main>';
+		}
 		var paste = NATIVE && (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<label class="pl-field" style="width:100%">Pega tu enlace de Pa\'llá<input id="pl-enlace" type="url" inputmode="url" autocomplete="off" placeholder="https://casaviva.company/palla/#k=…"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="enlace">Entrar</button>' : '';
 		// 3.14.116 (3-nov, Lázaro: «la descargué pero me dice de un enlace»): un toque abre WhatsApp con «Pa'llá» escrito y el bot contesta con el enlace.
 		// 3.14.178 (auditoría 3-dic): entrar con el móvil y un código, sin escribir al bot ni esperar un enlace.
 		var login = (b.code === 'palla_nolink' || b.code === 'palla_token') ? '<p>Escribe tu móvil y te mandamos un código de 4 números.</p>'
 			+ '<label class="pl-field" style="width:100%">Tu móvil<input id="pl-tel" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="5xxxxxxx" value="' + esc(state.entrarTel || '') + '"></label>'
 			+ (state.entrarAdmin ? '<p class="pl-muted" role="alert"><b>Pide el código al administrador.</b> ' + esc(state.entrarAdmin) + '</p>' : '')
-			+ (state.entrarPaso === 'codigo' ? '<label class="pl-field" style="width:100%">Código<input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="entrar">Entrar</button><p class="pl-muted">¿No llega? ' + (state.entrarSms ? '<button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-sms">Mándamelo por SMS</button> o ' : '') + 'Pídeselo al administrador: te lo da en persona.</p>'
+			+ (state.entrarPaso === 'codigo' ? '<label class="pl-field" style="width:100%">Código<input id="pl-cod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="····"></label><button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="entrar">Entrar</button><p class="pl-muted">¿No llega? ' + (state.entrarSms ? '<button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-sms">Mándamelo por SMS</button> · ' : '') + (state.entrarEmail !== false ? '<button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="codigo-email">Mándamelo al correo</button> · ' : '') + 'o pídeselo en la tienda.</p>'
 				: '<button type="button" class="pl-btn pl-btn--primary pl-btn--block" data-act="codigo">Mandarme el código</button>') : '';
 		var ask = (b.code === 'palla_nolink' || b.code === 'palla_token') && C.whatsapp ? '<p>Toca el botón, envía el mensaje y en un momento te llega <b>tu enlace</b> por WhatsApp. Tócalo y entras.</p><a class="pl-btn pl-btn--primary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Pa\'llá') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Pedir mi enlace por WhatsApp</a>' : '';
 		var ayuda = !ask && C.whatsapp ? '<a class="pl-btn pl-btn--secondary pl-btn--block" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, soy mensajero de Pa\'llá y la app me dice: ' + (b.message || title)) + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : ''; // 3.14.184 (top 8 · 6)
-		return '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>' + esc(title) + '</h1>' + (ask || paste || login ? '' : '<p>' + esc(b.message || '') + '</p>') + ayuda + login + (login && ask ? '<p style="margin-top:18px">O pídelo por WhatsApp:</p>' + ask.replace(/<p>.*?<\/p>/, '').replace('pl-btn--primary', 'pl-btn--secondary') : ask) + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
+		return '<main class="pl-closed"><h1>' + esc(title) + '</h1>' + (ask || paste || login ? '' : '<p>' + esc(b.message || '') + '</p>') + ayuda + login + (login && ask ? '<p style="margin-top:18px">O pídelo por WhatsApp:</p>' + ask.replace(/<p>.*?<\/p>/, '').replace('pl-btn--primary', 'pl-btn--secondary') : ask) + (paste ? '<p style="margin-top:18px">¿Ya tienes el enlace? Pégalo aquí:</p>' + paste.replace('pl-btn--primary', 'pl-btn--secondary') : '') + '<button type="button" class="pl-btn pl-btn--secondary" data-act="retry">Probar otra vez</button></main>';
 	}
 
 	function practiceBar() {
@@ -1246,24 +1550,533 @@
 			+ '<button type="button" data-act="p-reset">Reiniciar</button></div>';
 	}
 
+	function kitModel(r) {
+		var offers = homeOffers();
+		var c = r.id ? (findCarrera(r.id) || (r.view === 'hecho' ? state.ultimaCarrera : null)) : null;
+		var escribir = C.whatsapp ? ('https://wa.me/' + C.whatsapp + '?text=' + encodeURIComponent("Pa'llá")) : '#';
+		return {
+			view: r.view, id: r.id, C: C, state: state,
+			blocked: state.blocked, loading: state.loading, hoy: state.hoy,
+			offline: !!(state.offline || navigator.onLine === false),
+			practica: !!P, permisosOk: store.get('palla.permisos') === '1' || !!P,
+			entrarTel: state.entrarTel || '', entrarPaso: state.entrarPaso || '',
+			entrarSms: !!state.entrarSms, entrarEmail: state.entrarEmail, entrarAdmin: state.entrarAdmin || '', // palla-codigo-correo-1712
+			ent: state.ent || {}, entErr: state.entErr || '', registro: !!state.registro, nativo: !!NATIVE, // palla-entrada-1712
+			codigo: state.codigo || '', codigoMal: !!state.codigoMal,
+			pending: state.pending, fase: state.fase, offers: offers,
+			verInicio: !!state.verInicio,
+			carrera: c, form: state.form || {}, busy: state.busy,
+			disp: state.hoy && state.hoy.disp, dinero: state.hoy && state.hoy.dinero,
+			dineroTab: state.dineroTab || 'hoy', hist: state.hist,
+			carreras: (state.hoy && state.hoy.carreras) || [],
+			pases: (state.hoy && state.hoy.pases) || [],
+			activarAvisos: !NATIVE && !P && !!pushAllowed() && state.pushDevice !== true && (!iosSafari() || installed()),
+			instalarPalla: !NATIVE && !P && /Android/i.test(navigator.userAgent || ''),
+			nativePerms: nativePerms(),
+			histVale: state.histVale && state.histVale.id === r.id ? state.histVale : null,
+			programadas: (state.hoy && state.hoy.programadas) || [],
+			tarifas: state.tarifas || (C && C.tarifas) || [],
+			tarifaQ: state.tarifaQ || '', tarifaRecientes: state.tarifaRecientes || [],
+			muniAbierto: state.muniAbierto || '',
+			permisos: state.permisos || { sonido: true, ubicacion: true, despierto: true },
+			avisosOn: pushState() === 'on' || !!store.get(PFX + 'sonido'),
+			zonas: state.zonasDraft || ((state.hoy && state.hoy.disp && state.hoy.disp.zonas) || []),
+			solo: state.soloDraft != null ? state.soloDraft : !!(state.hoy && state.hoy.disp && state.hoy.disp.solo),
+			hasta: state.hastaDraft != null ? state.hastaDraft : ((state.hoy && state.hoy.disp && state.hoy.disp.hasta) || ''),
+			todasZonas: (state.hoy && state.hoy.disp && state.hoy.disp.todas) || (C && C.zonas) || [],
+			companeros: (state.hoy && state.hoy.companeros) || [],
+			buscaCompa: state.buscaCompa || '', compaTab: state.compaTab || 'recientes',
+			recientes: (function () { try { return JSON.parse(store.get(PFX + 'recientes') || '[]'); } catch (e) { return []; } })(),
+			confirmarSalir: !!state.confirmarSalir, confirmarDeposito: state.confirmarDeposito || null, cobro: state.cobro, toast: state.toast, vivo: state.vivo || {},
+			cuenta: state.cuenta || null, ofKm: state.ofKm || {}, // mi-cuenta-1712
+			perfil: state.perfil || null, perfilFoto: state.perfilFoto || '', perfilSubiendo: !!state.perfilSubiendo, // palla-perfil-1712
+			transf: state.transf || null, transfLoading: !!state.transfLoading, transfForm: state.transfForm || {}, transfPreview: state.transfPreview || '', transfSubiendo: !!state.transfSubiendo, transfErr: state.transfErr || '', transfOk: state.transfOk || '', transfCopiado: state.transfCopiado || '', // palla-transferencias-1712
+			miTarjeta: state.miTarjeta || null, mtLoading: !!state.mtLoading, mtForm: state.mtForm || {}, mtGuardando: !!state.mtGuardando, mtErr: state.mtErr || '', mtOk: state.mtOk || '', mtCopiado: state.mtCopiado || '', mtConfirmBorrar: !!state.mtConfirmBorrar, // palla-tarjeta-mensajero-1712
+			histDet: state.histDet || null, histPeriodo: state.histPeriodo || 'mes', histDetLoading: !!state.histDetLoading, histDetMas: !!state.histDetMas, // palla-historial-1712
+			avisos: state.avisos || null, avisosLoading: !!state.avisosLoading, avisosNoLeidos: state.avisosNoLeidos, // palla-avisos-1712
+			vehiculo: state.vehiculo || null, vehForm: state.vehForm || {}, vehPreview: state.vehPreview || '', vehSubiendo: !!state.vehSubiendo, vehErr: state.vehErr || '', vehOk: state.vehOk || '',
+			reputacion: state.reputacion || null,
+			segForm: state.segForm || {}, segGuardando: !!state.segGuardando, segErr: state.segErr || '', segOk: state.segOk || '',
+			enlaceTienda: escribir, escribir: escribir,
+			llegar: c ? goUrl(c) : (C.storeMap || '#')
+		};
+	}
+	function renderKit() {
+		var r = route();
+		if (['carrera', 'pedido', 'cobrar', 'algo', 'problema', 'suelto', 'pasar', 'esperando'].indexOf(r.view) !== -1 && r.id && !findCarrera(r.id) && state.hoy) {
+			r = { view: 'carreras', id: '' };
+			if (history.replaceState) { history.replaceState(null, '', '#carreras'); } // qa-1712: sin hash viejo de una carrera que ya no es tuya
+		}
+		var view = r.view + '/' + r.id;
+		var scroll = view === lastView ? window.scrollY : 0;
+		var entraCuenta = r.view === 'cuenta' && lastView.indexOf('cuenta/') !== 0; // mi-cuenta-1712: al entrar, datos frescos
+		var entraTransf = r.view === 'transferir' && lastView.indexOf('transferir/') !== 0; // palla-transferencias-1712
+		var entraMiTarjeta = r.view === 'mi-tarjeta' && lastView.indexOf('mi-tarjeta/') !== 0; // palla-tarjeta-mensajero-1712
+		var entraHistorial = r.view === 'historial' && lastView.indexOf('historial/') !== 0; // palla-historial-1712
+		var entraAvisos = r.view === 'avisos' && lastView.indexOf('avisos/') !== 0; // palla-avisos-1712
+		app.innerHTML = window.PallaUI.pintar(kitModel(r));
+		window.scrollTo(0, scroll);
+		lastView = view;
+		mountHomeMap();
+		mountVivo(r); // seguimiento-vivo-1712
+		ofertaKm(); // mi-cuenta-1712: distancia por carretera en «Carrera nueva»
+		if (entraCuenta && poll) { pollSoon(); }
+		if (r.view === 'cuenta' && !state.cuentaLoading && (entraCuenta || !state.cuenta || Date.now() - (state.cuentaAt || 0) > 60000)) { loadCuenta(); } // mi-cuenta-1712
+		if (r.view === 'transferir' && state.hoy && state.token && !state.blocked && !state.transfLoading && (entraTransf || !state.transf || Date.now() - (state.transfAt || 0) > 60000)) { loadTransferencias(); } // palla-transferencias-1712
+		if (r.view === 'mi-tarjeta' && state.hoy && state.token && !state.blocked && !state.mtLoading && (entraMiTarjeta || !state.miTarjeta || Date.now() - (state.mtAt || 0) > 60000)) { loadMiTarjeta(); } // palla-tarjeta-mensajero-1712
+		if (r.view === 'historial' && r.id && state.hoy && state.token && !state.blocked && (!state.histVale || state.histVale.id !== r.id)) { loadVale(r.id); }
+		if (r.view === 'historial' && !r.id && state.hoy && state.token && !state.blocked && !state.histDetLoading && (entraHistorial || !state.histDet || Date.now() - (state.histDetAt || 0) > 60000)) { loadHistorialDetalle(state.histPeriodo || 'mes', false); } // palla-historial-1712
+		if (r.view === 'avisos' && state.hoy && state.token && !state.blocked && !state.avisosLoading && (entraAvisos || !state.avisos || Date.now() - (state.avisosAt || 0) > 60000)) { loadAvisos(); } // palla-avisos-1712
+		if ((r.view === 'dinero') && state.dineroTab && state.dineroTab !== 'hoy' && !state.hist && !state.histLoading) { loadHistory(); }
+		if (['perfil', 'seguridad', 'dinero', 'vehiculo', 'reputacion'].indexOf(r.view) !== -1 && state.hoy && state.token && !state.blocked && !state.perfilLoading && (!state.perfil || Date.now() - (state.perfilAt || 0) > 60000)) { loadPerfil(); } // palla-perfil-1712
+		if (r.view === 'vehiculo' && state.hoy && state.token && !state.blocked && !state.vehLoading && (!state.vehiculo || Date.now() - (state.vehAt || 0) > 60000)) { loadVehiculo(); }
+		if (r.view === 'reputacion' && state.hoy && state.token && !state.blocked && !state.repLoading && (!state.reputacion || Date.now() - (state.repAt || 0) > 60000)) { loadReputacion(); }
+		if ((r.view === 'tarifas') && !state.tarifasLoading && !(state.tarifas || (C && C.tarifas) || []).length) { loadTarifas(); }
+		var carreraAbierta = r.id ? findCarrera(r.id) : null;
+		if (carreraAbierta && carreraAbierta.pase && carreraAbierta.pase.at && !state.paseCaducando) {
+			var stamp = Date.parse(String(carreraAbierta.pase.at).replace(' ', 'T') + 'Z');
+			if (stamp && Date.now() - stamp > ((C.paseMin || 5) * 60000)) {
+				state.paseCaducando = carreraAbierta.id;
+				passCall('pase', { order: carreraAbierta.id, decision: 'cancelar' }, 'pase-' + carreraAbierta.id, function () { state.paseCaducando = 0; });
+			}
+		}
+	}
+	// palla-perfil-1712: «Perfil» (GET /palla/perfil). Sin señal: lo último guardado; si nunca llegó, se pinta con «hoy» y «—».
+	function loadPerfil() {
+		if (P) { return; }
+		state.perfilLoading = true;
+		api('perfil').then(function (res) {
+			state.perfilLoading = false; state.perfilAt = Date.now();
+			if (res.status === 200 && res.data && res.data.ok) { state.perfil = res.data; store.set(PFX + 'perfil', JSON.stringify(res.data)); render(); return; }
+			throw new Error('perfil');
+		}).catch(function () {
+			state.perfilLoading = false; state.perfilAt = Date.now();
+			if (!state.perfil) { try { state.perfil = JSON.parse(store.get(PFX + 'perfil') || 'null'); } catch (e) { state.perfil = null; } if (state.perfil) { render(); } }
+		});
+	}
+	// Foto de perfil: se reduce en el móvil (lado 1024 px, JPEG) para que suba rápido con datos; el servidor la deja en 512 px.
+	function reducirFoto(file) {
+		return new Promise(function (resolve) {
+			if (!file || !/^image\//.test(file.type || '') || !window.URL || !document.createElement('canvas').toBlob) { resolve(file); return; }
+			var url = URL.createObjectURL(file), img = new Image();
+			img.onload = function () {
+				var s = Math.min(1, 1024 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+				var cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * s)); cv.height = Math.max(1, Math.round(img.naturalHeight * s));
+				cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+				cv.toBlob(function (b) { URL.revokeObjectURL(url); resolve(b && b.size < file.size ? new File([b], 'perfil.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', 0.86);
+			};
+			img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+			img.src = url;
+		});
+	}
+	
+	// palla-pantallas-perfil-1712: Mi vehículo, Reputación y estadísticas, Cuenta y seguridad
+	function loadVehiculo() {
+		if (P) { return; }
+		state.vehLoading = true;
+		api('vehiculo').then(function (res) {
+			state.vehLoading = false; state.vehAt = Date.now();
+			if (res.status === 200 && res.data && res.data.ok) {
+				state.vehiculo = res.data;
+				if (!state.vehForm || !state.vehForm._dirty) {
+					state.vehForm = { tipo: res.data.tipo || 'moto', marca: res.data.marca || '', color: res.data.color || '', chapa: res.data.chapa || '' };
+				}
+				render();
+			}
+		}).catch(function () { state.vehLoading = false; state.vehAt = Date.now(); });
+	}
+	function loadReputacion() {
+		if (P) { return; }
+		state.repLoading = true;
+		api('perfil/reputacion').then(function (res) {
+			state.repLoading = false; state.repAt = Date.now();
+			if (res.status === 200 && res.data && res.data.ok) { state.reputacion = res.data; render(); }
+		}).catch(function () { state.repLoading = false; state.repAt = Date.now(); });
+	}
+	function reducirVehFoto(file) {
+		return new Promise(function (resolve) {
+			var img = new Image(), url = URL.createObjectURL(file);
+			img.onload = function () {
+				try {
+					var s = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+					var cv = document.createElement('canvas');
+					cv.width = Math.max(1, Math.round(img.naturalWidth * s)); cv.height = Math.max(1, Math.round(img.naturalHeight * s));
+					var ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+					cv.toBlob(function (b) { URL.revokeObjectURL(url); resolve(b && b.size < file.size ? new File([b], 'vehiculo.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', 0.86);
+				} catch (e) { URL.revokeObjectURL(url); resolve(file); }
+			};
+			img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+			img.src = url;
+		});
+	}
+	function guardarVehiculo() {
+		if (P) { showToast('En la práctica no se guarda el vehículo.'); return; }
+		if (state.vehSubiendo) { return; }
+		var v = state.vehiculo || (state.perfil && state.perfil.vehiculo) || {};
+		var f = state.vehForm || {};
+		var tipo = f.tipo || v.tipo || 'moto';
+		var marca = String(f.marca != null ? f.marca : (v.marca || '')).trim();
+		var color = String(f.color != null ? f.color : (v.color || '')).trim();
+		var chapa = String(f.chapa != null ? f.chapa : (v.chapa || '')).trim();
+		state.vehErr = ''; state.vehOk = '';
+		if (marca.length < 2) { state.vehErr = 'Escribe la marca y el modelo de tu vehículo.'; render(); return; }
+		if (color.length < 2) { state.vehErr = 'Escribe el color de tu vehículo.'; render(); return; }
+		if (tipo !== 'bici' && chapa.length < 3) { state.vehErr = 'Escribe la chapa de tu vehículo.'; render(); return; }
+		if (!state.vehFile && !v.foto) { state.vehErr = 'Sube una foto real de tu vehículo.'; render(); return; }
+		state.vehSubiendo = true; render();
+		var prep = state.vehFile ? reducirVehFoto(state.vehFile) : Promise.resolve(null);
+		prep.then(function (imgFile) {
+			var fd = new FormData();
+			fd.append('tipo', tipo); fd.append('marca', marca); fd.append('color', color); fd.append('chapa', chapa);
+			if (imgFile) { fd.append('foto', imgFile, imgFile.name || 'vehiculo.jpg'); }
+			return fetch(API + 'vehiculo', { method: 'POST', headers: { 'X-Palla-Token': state.token }, body: fd, cache: 'no-store', credentials: 'omit' });
+		}).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); })
+		.then(function (j) {
+			state.vehSubiendo = false;
+			if (!j || !j.ok) { state.vehErr = (j && j.message) || 'No se pudo guardar el vehículo.'; render(); return; }
+			state.vehiculo = j; state.vehFile = null; state.vehPreview = '';
+			state.vehForm = { tipo: j.tipo, marca: j.marca, color: j.color, chapa: j.chapa };
+			state.vehOk = j.message || 'Vehículo enviado a revisión.';
+			if (state.perfil) { state.perfil.vehiculo = Object.assign({}, state.perfil.vehiculo || {}, j, { texto: j.resumen || j.tipoTexto }); store.set(PFX + 'perfil', JSON.stringify(state.perfil)); }
+			render();
+		}).catch(function () { state.vehSubiendo = false; state.vehErr = 'Sin conexión. Inténtalo otra vez.'; render(); });
+	}
+	// palla-transferencias-1712: Tarjetas receptoras y envío de comprobante de transferencia
+	function loadTransferencias() {
+		if (P || !state.token) { return; }
+		state.transfLoading = true;
+		api('transferencias').then(function (res) {
+			state.transfLoading = false; state.transfAt = Date.now();
+			if (res.status === 200 && res.data && res.data.ok) {
+				state.transf = res.data;
+				var tf = state.transfForm || {};
+				if (!tf._dirty) {
+					var pend = res.data.saldo && res.data.saldo.pendiente > 0 ? String(res.data.saldo.pendiente) : '';
+					var firstId = res.data.tarjetas && res.data.tarjetas[0] ? res.data.tarjetas[0].id : '';
+					state.transfForm = { tarjeta_id: tf.tarjeta_id || firstId, monto: pend, referencia: tf.referencia || '' };
+				}
+				render();
+			}
+		}).catch(function () { state.transfLoading = false; render(); });
+	}
+	function copiarDatoTransf(valor, key) {
+		if (!valor) { return; }
+		var done = function () {
+			state.transfCopiado = key;
+			clearTimeout(state.transfCopiadoT);
+			state.transfCopiadoT = setTimeout(function () { state.transfCopiado = ''; render(); }, 2000);
+			showToast('Copiado.');
+			render();
+		};
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(valor).then(done, function () {
+				try {
+					var ta = document.createElement('textarea'); ta.value = valor; ta.style.position = 'fixed'; ta.style.opacity = '0';
+					document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+				} catch (e) { showToast(valor); }
+			});
+		} else {
+			try {
+				var ta2 = document.createElement('textarea'); ta2.value = valor; ta2.style.position = 'fixed'; ta2.style.opacity = '0';
+				document.body.appendChild(ta2); ta2.select(); document.execCommand('copy'); document.body.removeChild(ta2); done();
+			} catch (e2) { showToast(valor); }
+		}
+	}
+	function enviarTransferencia() {
+		if (P) { showToast('En la práctica no se envían comprobantes.'); return; }
+		if (state.transfSubiendo) { return; }
+		var tr = state.transf || {};
+		var tarjetas = tr.tarjetas || [];
+		var f = state.transfForm || {};
+		var tid = f.tarjeta_id || (tarjetas[0] ? tarjetas[0].id : '');
+		var pend = tr.saldo && tr.saldo.pendiente > 0 ? String(tr.saldo.pendiente) : '';
+		var montoStr = String(f.monto != null ? f.monto : pend).replace(/[^\d]/g, '');
+		var monto = parseInt(montoStr, 10) || 0;
+		var ref = String(f.referencia || '').trim();
+		state.transfErr = ''; state.transfOk = '';
+		if (!tid) { state.transfErr = 'Elige la tarjeta a la que hiciste la transferencia.'; render(); return; }
+		if (monto <= 0) { state.transfErr = 'Escribe el monto enviado en CUP.'; render(); return; }
+		if (!state.transfFile) { state.transfErr = 'Sube la captura del comprobante.'; render(); return; }
+		state.transfSubiendo = true; render();
+		reducirVehFoto(state.transfFile).then(function (imgFile) {
+			var fd = new FormData();
+			fd.append('tarjeta_id', tid);
+			fd.append('monto', String(monto));
+			if (ref) { fd.append('referencia', ref); }
+			fd.append('comprobante', imgFile, imgFile.name || 'comprobante.jpg');
+			return fetch(API + 'transferencias', { method: 'POST', headers: { 'X-Palla-Token': state.token }, body: fd, cache: 'no-store', credentials: 'omit' });
+		}).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); })
+		.then(function (j) {
+			state.transfSubiendo = false;
+			if (!j || !j.ok) { state.transfErr = (j && j.message) || 'No se pudo enviar el comprobante.'; render(); return; }
+			state.transf = j; state.transfAt = Date.now();
+			state.transfFile = null; state.transfPreview = '';
+			var nextPend = j.saldo && j.saldo.pendiente > 0 ? String(j.saldo.pendiente) : '';
+			state.transfForm = { tarjeta_id: tid, monto: nextPend, referencia: '' };
+			state.transfOk = j.message || 'Comprobante enviado. Queda en revisión.';
+			render();
+		}).catch(function () { state.transfSubiendo = false; state.transfErr = 'Sin conexión. Inténtalo otra vez.'; render(); });
+	}
+	// palla-tarjeta-mensajero-1712: Tarjeta del mensajero para cobrar
+	function loadMiTarjeta() {
+		if (P || !state.token) { return; }
+		state.mtLoading = true;
+		api('mi-tarjeta').then(function (res) {
+			state.mtLoading = false; state.mtAt = Date.now();
+			if (res.status === 200 && res.data && res.data.ok && res.data.tarjeta) {
+				state.miTarjeta = res.data.tarjeta;
+				if (!state.mtForm || !state.mtForm._dirty) {
+					var t = res.data.tarjeta;
+					state.mtForm = { numero: t.numero || '', movil: t.movil || '', titular: t.titular || '', banco: t.banco || 'Transfermóvil', moneda: t.moneda || 'CUP' };
+				}
+				if (state.perfil) { state.perfil.miTarjeta = res.data.tarjeta; store.set(PFX + 'perfil', JSON.stringify(state.perfil)); }
+				render();
+			}
+		}).catch(function () { state.mtLoading = false; render(); });
+	}
+	function copiarMiTarjeta(valor) {
+		if (!valor) { return; }
+		var done = function () {
+			state.mtCopiado = 'num';
+			clearTimeout(state.mtCopiadoT);
+			state.mtCopiadoT = setTimeout(function () { state.mtCopiado = ''; render(); }, 2000);
+			showToast('Copiado.');
+			render();
+		};
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(valor).then(done, function () { showToast(valor); });
+		} else {
+			try {
+				var ta = document.createElement('textarea'); ta.value = valor; ta.style.position = 'fixed'; ta.style.opacity = '0';
+				document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+			} catch (e) { showToast(valor); }
+		}
+	}
+	function guardarMiTarjeta() {
+		if (P) { showToast('En la práctica no se guarda la tarjeta.'); return; }
+		if (state.mtGuardando) { return; }
+		var t = state.miTarjeta || (state.perfil && state.perfil.miTarjeta) || {};
+		var f = state.mtForm || {};
+		var num = String(f.numero != null ? f.numero : (t.numero || '')).replace(/\D/g, '');
+		var mov = String(f.movil != null ? f.movil : (t.movil || '')).trim();
+		var tit = String(f.titular != null ? f.titular : (t.titular || (state.perfil && state.perfil.nombre) || '')).trim();
+		var banco = f.banco || t.banco || 'Transfermóvil';
+		var moneda = f.moneda || t.moneda || 'CUP';
+		state.mtErr = ''; state.mtOk = ''; state.mtConfirmBorrar = false;
+		if (num.length !== 16) { state.mtErr = 'Escribe los 16 dígitos de tu tarjeta.'; render(); return; }
+		var movDig = mov.replace(/\D/g, '');
+		if (movDig && movDig.length < 8) { state.mtErr = 'Escribe un móvil válido (8 dígitos).'; render(); return; }
+		if (tit.length < 2) { state.mtErr = 'Escribe el nombre del titular de la tarjeta.'; render(); return; }
+		state.mtGuardando = true; render();
+		api('mi-tarjeta', { numero: num, movil: mov, titular: tit, banco: banco, moneda: moneda }).then(function (res) {
+			state.mtGuardando = false;
+			var j = res && res.data;
+			if (!j || !j.ok || !j.tarjeta) { state.mtErr = (j && j.message) || 'No se pudo guardar la tarjeta.'; render(); return; }
+			state.miTarjeta = j.tarjeta; state.mtAt = Date.now();
+			state.mtForm = { numero: j.tarjeta.numero || '', movil: j.tarjeta.movil || '', titular: j.tarjeta.titular || '', banco: j.tarjeta.banco || 'Transfermóvil', moneda: j.tarjeta.moneda || 'CUP' };
+			state.mtOk = j.message || 'Tarjeta guardada.';
+			if (state.perfil) { state.perfil.miTarjeta = j.tarjeta; store.set(PFX + 'perfil', JSON.stringify(state.perfil)); }
+			render();
+		}).catch(function () { state.mtGuardando = false; state.mtErr = 'Sin conexión. Inténtalo otra vez.'; render(); });
+	}
+	function borrarMiTarjeta() {
+		if (P) { showToast('En la práctica no se borra la tarjeta.'); return; }
+		if (state.mtGuardando) { return; }
+		state.mtGuardando = true; state.mtErr = ''; state.mtOk = ''; render();
+		api('mi-tarjeta', { accion: 'borrar' }).then(function (res) {
+			state.mtGuardando = false; state.mtConfirmBorrar = false;
+			var j = res && res.data;
+			if (!j || !j.ok || !j.tarjeta) { state.mtErr = (j && j.message) || 'No se pudo borrar la tarjeta.'; render(); return; }
+			state.miTarjeta = j.tarjeta; state.mtAt = Date.now();
+			state.mtForm = { numero: '', movil: '', titular: j.tarjeta.titular || '', banco: 'Transfermóvil', moneda: 'CUP' };
+			state.mtOk = j.message || 'Tarjeta borrada.';
+			if (state.perfil) { state.perfil.miTarjeta = j.tarjeta; store.set(PFX + 'perfil', JSON.stringify(state.perfil)); }
+			render();
+		}).catch(function () { state.mtGuardando = false; state.mtErr = 'Sin conexión. Inténtalo otra vez.'; render(); });
+	}
+	// palla-historial-1712: Historial detallado de carreras con filtro de período y paginación
+	function loadVale(id) {
+		var record = { id: id, loading: true };
+		state.histVale = record;
+		api('historial?id=' + encodeURIComponent(id)).then(function (res) {
+			record.vale = res.status === 200 && res.data.ok ? res.data.vale : null;
+			record.error = res.data.message;
+		}).catch(function () { record.error = 'Sin señal. Prueba otra vez.'; }).then(function () {
+			record.loading = false;
+			if (state.histVale === record && route().view === 'historial' && route().id === id) { render(); }
+		});
+	}
+
+	function loadHistorialDetalle(periodo, append) {
+		if (P || !state.token) { return; }
+		var p = periodo || state.histPeriodo || 'mes';
+		var nextPage = append && state.histDet ? ((state.histDet.page || 1) + 1) : 1;
+		state.histPeriodo = p;
+		if (append) { state.histDetMas = true; } else { state.histDetLoading = true; }
+		render();
+		api('historial?periodo=' + encodeURIComponent(p) + '&page=' + nextPage + '&limit=20').then(function (res) {
+			state.histDetLoading = false; state.histDetMas = false; state.histDetAt = Date.now();
+			if (res.status === 200 && res.data && res.data.ok) {
+				if (append && state.histDet && Array.isArray(state.histDet.items)) {
+					state.histDet = Object.assign({}, res.data, { items: state.histDet.items.concat(res.data.items || []) });
+				} else {
+					state.histDet = res.data;
+				}
+			}
+			render();
+		}).catch(function () { state.histDetLoading = false; state.histDetMas = false; render(); });
+	}
+	// palla-avisos-1712: Buzón de avisos (campanita)
+	function normalizarDestinoAviso(dest) {
+		if (!dest) { return ''; }
+		if (dest === '#transferencias') { return '#transferir'; }
+		if (dest === '#mi-cuenta') { return '#cuenta'; }
+		return dest;
+	}
+	function syncAvisosBadge(noLeidos) {
+		state.avisosNoLeidos = Math.max(0, +noLeidos || 0);
+		if (state.perfil) { state.perfil.avisos_no_leidos = state.avisosNoLeidos; store.set(PFX + 'perfil', JSON.stringify(state.perfil)); }
+	}
+	function loadAvisos() {
+		if (P || !state.token) { return; }
+		state.avisosLoading = true;
+		api('avisos').then(function (res) {
+			state.avisosLoading = false; state.avisosAt = Date.now();
+			if (res.status === 200 && res.data && res.data.ok) {
+				state.avisos = res.data;
+				syncAvisosBadge(res.data.no_leidos);
+			}
+			render();
+		}).catch(function () { state.avisosLoading = false; render(); });
+	}
+	function marcarAvisoLeido(id, todos, dest) {
+		if (state.avisos && Array.isArray(state.avisos.items)) {
+			state.avisos.items = state.avisos.items.map(function (it) {
+				if (todos || String(it.id) === String(id)) { return Object.assign({}, it, { leido: true }); }
+				return it;
+			});
+			var nl = state.avisos.items.filter(function (x) { return !x.leido; }).length;
+			state.avisos.no_leidos = nl;
+			syncAvisosBadge(nl);
+		}
+		if (!P && state.token) {
+			api('avisos/leer', todos ? { todos: true } : { id: id }).then(function (res) {
+				if (res.status === 200 && res.data && res.data.ok) {
+					state.avisos = res.data;
+					syncAvisosBadge(res.data.no_leidos);
+					if (!dest) { render(); }
+				}
+			}).catch(function () {});
+		}
+		var target = normalizarDestinoAviso(dest);
+		if (target) { go(target); } else { render(); }
+	}
+	function segPost(path, body, onOk) {
+		if (P) { showToast('En la práctica no se cambia la cuenta.'); return; }
+		if (state.segGuardando) { return; }
+		state.segGuardando = true; state.segErr = ''; state.segOk = ''; render();
+		api(path, { method: 'POST', body: body }).then(function (res) {
+			state.segGuardando = false;
+			var j = res && res.data;
+			if (res.status >= 200 && res.status < 300 && j && j.ok) {
+				if (j.cuenta && state.perfil) { state.perfil.cuenta = j.cuenta; store.set(PFX + 'perfil', JSON.stringify(state.perfil)); }
+				state.segOk = j.message || 'Guardado.';
+				if (onOk) { onOk(j); }
+				render();
+			} else {
+				state.segErr = (j && j.message) || 'No se pudo guardar.'; render();
+			}
+		}).catch(function () { state.segGuardando = false; state.segErr = 'Sin conexión. Inténtalo otra vez.'; render(); });
+	}
+	window.addEventListener('palla:carne-actualizado', function (ev) {
+		var est = ev && ev.detail && ev.detail.estado;
+		if (est && state.perfil) { state.perfil.carne = est; store.set(PFX + 'perfil', JSON.stringify(state.perfil)); }
+	});
+
+	function subirFoto(file) {
+		var T = window.PALLA_TEXTOS || {};
+		if (!file) { return; }
+		if (!/^image\/(jpeg|png|webp)$/.test(file.type || '')) { showToast('Solo fotos JPG, PNG o WebP.'); return; }
+		state.perfilSubiendo = true; render();
+		reducirFoto(file).then(function (f) {
+			if (f.size > 5 * 1024 * 1024) { var eG = new Error('grande'); eG.msg = T.fotoGrande; throw eG; }
+			var fd = new FormData(); fd.append('foto', f, f.name || 'perfil.jpg');
+			return fetch(API + 'perfil/foto', { method: 'POST', headers: { 'X-Palla-Token': state.token }, body: fd, cache: 'no-store', credentials: 'omit' })
+				.then(function (r) { return r.json().catch(function () { return {}; }); });
+		}).then(function (j) {
+			state.perfilSubiendo = false;
+			if (!j || !j.ok) { var eS = new Error('subida'); eS.msg = (j && j.message) || T.fotoMal; throw eS; }
+			state.perfilFoto = j.foto || ''; if (state.perfil) { state.perfil.foto = j.foto || ''; store.set(PFX + 'perfil', JSON.stringify(state.perfil)); }
+			showToast(T.fotoLista || 'Foto puesta.');
+		}).catch(function (e) { state.perfilSubiendo = false; showToast((e && e.msg) || T.fotoMal || 'No se pudo subir la foto.'); });
+	}
+	// mi-cuenta-1712: «Mi cuenta» (GET /palla/cuenta, libro de cuentas de la parte de Pa'llá). Sin señal: lo último guardado.
+	function loadCuenta() {
+		state.cuentaLoading = true;
+		api('cuenta').then(function (res) {
+			state.cuentaLoading = false; state.cuentaAt = Date.now();
+			if (res.status === 200 && res.data && res.data.ok) { state.cuenta = res.data; store.set(PFX + 'cuenta', JSON.stringify(res.data)); }
+			else { throw new Error('cuenta'); }
+			render();
+		}).catch(function () {
+			state.cuentaLoading = false; state.cuentaAt = Date.now();
+			var viejo = null;
+			try { viejo = JSON.parse(store.get(PFX + 'cuenta') || 'null'); } catch (e) { viejo = null; }
+			state.cuenta = state.cuenta && !state.cuenta.error ? state.cuenta : (viejo || { error: true });
+			render();
+		});
+	}
+	// mi-cuenta-1712: km por carretera tienda → cliente (OSRM, punto del cliente a ~100 m). Si solo hay línea recta, no se enseña.
+	function ofertaKm() {
+		if (!app.querySelector('[data-of-km-fila]') || !window.PallaVivo) { return; }
+		var o = homeOffers()[0];
+		if (!o || !o.dest || o.dest.length !== 2) { return; }
+		state.ofKm = state.ofKm || {};
+		if (state.ofKm[o.id] || state.ofKmPide === o.id) { return; }
+		state.ofKmPide = o.id;
+		window.PallaVivo.tramo('ofkm' + o.id, 'cycling').calc(null, storeGeo(), o.dest).then(function (res) {
+			state.ofKmPide = 0;
+			if (!res || !res.m || res.aprox) { return; }
+			state.ofKm[o.id] = window.PallaVivo.km(res.m);
+			var f = app.querySelector('[data-of-km-fila]'), k = app.querySelector('[data-of-km]');
+			if (f && k && app.querySelector('[data-of-oferta="' + o.id + '"]')) { k.textContent = state.ofKm[o.id]; f.hidden = false; }
+		}).catch(function () { state.ofKmPide = 0; });
+	}
+	function loadTarifas() {
+		if (state.tarifasLoading) { return; }
+		var cached = null;
+		try { cached = JSON.parse(store.get('palla.tarifas') || 'null'); } catch (e) {}
+		if (cached && cached.length) { state.tarifas = cached; }
+		state.tarifasLoading = true;
+		api('tarifas').then(function (res) {
+			state.tarifasLoading = false;
+			if (res.status === 200 && res.data && res.data.rows) {
+				state.tarifas = res.data.rows;
+				store.set('palla.tarifas', JSON.stringify(res.data.rows));
+				render();
+			}
+		}).catch(function () { state.tarifasLoading = false; if (state.tarifas) { render(); } });
+	}
 	var lastView = '';
 	function render() {
+		if (window.PallaUI) { renderKit(); return; }
 		var r = route(), html, sheet = '';
 		if (state.blocked) { html = screenBlocked(); }
 		else if (!state.hoy) {
-			html = state.loading ? '<main class="pl-closed pl-loading" role="status"><div class="pl-logo" aria-hidden="true">P</div><div class="pl-bar" aria-hidden="true"></div><p class="pl-dots">Cargando Pa\'llá</p></main>' // 3.14.69.15: logo animado
-				: '<main class="pl-closed"><div class="pl-logo" aria-hidden="true">P</div><h1>Sin conexión</h1><p>La primera vez hace falta señal para bajar tus carreras.</p><button type="button" class="pl-btn pl-btn--primary" data-act="retry">Probar otra vez</button>' + (C.whatsapp ? '<a class="pl-btn pl-btn--secondary" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, la app de mensajero de Pa\'llá no me carga.') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : '') + '</main>';
+			html = state.loading ? CARGA_HTML // 3.14.69.15: logo animado
+				: '<main class="pl-closed"><h1>Sin conexión</h1><p>La primera vez hace falta señal para bajar tus carreras.</p><button type="button" class="pl-btn pl-btn--primary" data-act="retry">Probar otra vez</button>' + (C.whatsapp ? '<a class="pl-btn pl-btn--secondary" href="https://wa.me/' + esc(C.whatsapp) + '?text=' + encodeURIComponent('Hola, la app de mensajero de Pa\'llá no me carga.') + '" target="_blank" rel="noopener noreferrer">' + icon('mensaje') + 'Ayuda por WhatsApp</a>' : '') + '</main>';
 		} else {
 			var c = r.id ? findCarrera(r.id) : null;
-			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(r.view) !== -1 && !c) { r.view = 'carreras'; }
+			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar', 'franja'].indexOf(r.view) !== -1 && !c) { r.view = 'carreras'; }
 			if (r.view === 'hora' || r.view === 'entregado') { r.view = 'carrera'; } // 3.14.86: ya no hay hoja de hora ni de cobro
-			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(r.view) !== -1) {
+			if (['carrera', 'entregado', 'problema', 'suelto', 'hora', 'pasar', 'franja'].indexOf(r.view) !== -1) {
 				html = screenCarrera(c);
 				if (r.view === 'entregado' && c.stage !== 'delivered') { sheet = sheetEntregado(c); }
 				if (r.view === 'problema') { sheet = sheetProblema(c); }
 				if (r.view === 'suelto' && c.stage === 'pickup') { sheet = sheetSuelto(c); }
 				if (r.view === 'hora' && ['pickup', 'route', 'incident'].indexOf(c.stage) !== -1) { sheet = sheetHora(c); }
 				if (r.view === 'pasar' && ['pickup', 'route'].indexOf(c.stage) !== -1) { sheet = sheetPasar(c); }
+				if (r.view === 'franja' && C.botonFranja && ['pickup', 'route'].indexOf(c.stage) !== -1 && !c.eta) { sheet = sheetFranja(c); } // franja-defecto-1512
 			} else if (r.view === 'dinero') { html = screenDinero(); }
 			else if (r.view === 'ayuda') { html = screenAyuda(r.id); }
 			else if (r.view === 'ajustes') { html = screenAjustes(); } // 3.14.83
@@ -1281,31 +2094,138 @@
 		mountHomeMap(); // 3.14.197
 	}
 
+	// palla-entrada-1712: lo escrito en «entrar-email» y «crear-cuenta» sobrevive a cada render (toast, error…).
+	var ENT_IDS = { 'pl-usuario': 'usuario', 'pl-clave': 'clave', 'pl-nombre': 'nombre', 'pl-movil': 'movil', 'pl-email': 'email' };
+	function entLeer() {
+		state.ent = state.ent || {};
+		Object.keys(ENT_IDS).forEach(function (id) { var x = document.getElementById(id); if (x) { state.ent[ENT_IDS[id]] = x.value; } });
+	}
+	function entReset() { state.entrarPaso = ''; state.codigo = ''; state.codigoMal = false; state.entErr = ''; state.registro = null; state.entrarAdmin = ''; }
+	function entDentro(token) {
+		store.set(PFX + 'k', token);
+		state.ent = {}; entReset(); state.blocked = null; state.loading = true;
+		if (['entrar', 'entrar-email', 'crear-cuenta'].indexOf(route().view) !== -1 && history.replaceState) { history.replaceState(null, '', location.pathname + location.search + '#carreras'); }
+		render(); start();
+	}
+	app.addEventListener('input', function (e) { var k = e.target && ENT_IDS[e.target.id]; if (k) { state.ent = state.ent || {}; state.ent[k] = e.target.value; } });
+	(function googleVuelta() { // vuelve de /palla/google/vuelta con ?google=motivo (si entró, trae #k= y lo coge el arranque de siempre)
+		var gm = /[?&]google=([a-z]+)/.exec(location.search || '');
+		if (!gm) { return; }
+		var em = /[?&]email=([^&#]*)/.exec(location.search || '');
+		var txt = { apagado: 'Google todavía no está listo. Entra con tu móvil.', nuevo: 'Ese Google aún no tiene cuenta. Créala con tu móvil.', movil: 'Entra con tu móvil y el código.' }[gm[1]] || 'No se pudo entrar con Google. Prueba otra vez.';
+		if (gm[1] === 'nuevo' && em) { state.ent = { email: decodeURIComponent(em[1]) }; }
+		if (history.replaceState) { history.replaceState(null, '', location.pathname + (location.hash || '')); }
+		setTimeout(function () { showToast(txt); }, 400);
+	})();
+
 	// ------------------------------------------------------------ Eventos (un solo oyente para toda la app)
 	app.addEventListener('click', function (e) {
+		var link = e.target.closest('a[href^="#"]');
+		if (link && (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) { return; }
+		if (link && link.matches('[data-act="atras"], .pl-back, .pl-fm-back, .pl-x')) {
+			e.preventDefault();
+			if (state.blocked) { entReset(); }
+			goBack(link.getAttribute('href'));
+			return;
+		}
 		var el = e.target.closest('[data-act]');
+		if (!el && link && /^#[a-z]/.test(link.getAttribute('href'))) {
+			e.preventDefault();
+			go(link.getAttribute('href'));
+			return;
+		}
 		if (!el) { return; }
 		var a = el.getAttribute('data-act'), r = route(), c = findCarrera(el.getAttribute('data-id') || r.id);
-		if (a === 'scrim') { if (e.target === el) { go('#carrera/' + r.id); } return; }
+		if (a === 'scrim') { if (e.target === el) { goBack('#carrera/' + r.id); } return; }
 		// 3.14.69.16: «Actualizar» ya no borra la pantalla: el botón gira y la lista se pone al día.
 		if (a === 'refresh' && state.hoy && !state.blocked) { if (state.busy) { return; } state.busy = 'refresh'; render(); flush().then(load).then(function () { state.busy = ''; render(); }); return; }
 		if (a === 'refresh' || a === 'retry') { state.blocked = null; state.loading = true; render(); start(); return; }
+		// palla-entrada-1712: entrar con email/contraseña y crear cuenta atada al móvil (la entrada por código sigue igual, abajo).
+		if (a === 'ver-clave') {
+			var ci = document.getElementById(el.getAttribute('data-for') || 'pl-clave');
+			if (ci) { var ver = ci.type === 'password'; ci.type = ver ? 'text' : 'password'; el.setAttribute('aria-pressed', ver ? 'true' : 'false'); }
+			return;
+		}
+		if (a === 'olvide-clave') { entReset(); go('#crear-cuenta'); showToast('Pon tu móvil y una contraseña nueva. Te mandamos un código.'); return; }
+		if (a === 'entrar-clave') {
+			entLeer();
+			var eu = (state.ent.usuario || '').trim(), ec = state.ent.clave || '';
+			if (!eu || !ec) { state.entErr = 'Escribe tu email y tu contraseña.'; render(); return; }
+			if (state.busy) { return; }
+			state.busy = 'entrar'; state.entErr = ''; render();
+			entrarPost('entrar/clave', { usuario: eu, clave: ec }).then(function (d) {
+				state.busy = '';
+				if (!d.ok || !d.token) { state.entErr = d.message || 'Email o contraseña mal. Prueba otra vez.'; render(); return; }
+				entDentro(d.token);
+			});
+			return;
+		}
+		if (a === 'crear-cuenta') {
+			entLeer();
+			var rg = { nombre: (state.ent.nombre || '').trim(), telefono: (state.ent.movil || '').replace(/\D+/g, ''), email: (state.ent.email || '').trim(), clave: state.ent.clave || '' };
+			if (rg.telefono.length > 8 && rg.telefono.indexOf('53') === 0) { rg.telefono = rg.telefono.slice(2); }
+			var rgErr = rg.nombre.length < 2 ? 'Escribe tu nombre.' : (!/^5\d{7}$/.test(rg.telefono) ? 'Escribe tu móvil: 8 números, empieza por 5.' : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rg.email) ? 'Revisa el email.' : (rg.clave.length < 8 ? 'La contraseña necesita 8 letras o números como mínimo.' : '')));
+			if (rgErr) { state.entErr = rgErr; render(); return; }
+			if (state.busy) { return; }
+			state.busy = 'crear'; state.entErr = ''; render();
+			entrarPost('cuenta/codigo', rg).then(function (d) {
+				state.busy = '';
+				if (!d.ok && d.code !== 'admin' && d.code !== 'sin_sms') { state.entErr = d.message || 'No se pudo mandar el código.'; render(); return; }
+				state.registro = rg; state.entrarTel = rg.telefono; state.codigo = ''; state.codigoMal = false; state.entrarPaso = 'codigo';
+				state.entrarEmail = d.email_disponible; // palla-codigo-correo-1712
+				if (!d.ok) { state.entrarAdmin = d.message; render(); return; }
+				state.entrarAdmin = ''; state.entrarSms = !!d.sms; render(); showToast(d.canal === 'sms' ? 'Te llega por SMS.' : 'Te llega por WhatsApp.');
+			});
+			return;
+		}
 		if (a === 'codigo' || a === 'codigo-sms') {
 			var tel = ((document.getElementById('pl-tel') || {}).value || '').replace(/\D+/g, '');
 			if (tel.length < 8) { showToast('Escribe tu móvil: 8 números.'); return; }
 			state.entrarTel = tel;
 			entrarPost('entrar/codigo', { telefono: tel, canal: a === 'codigo-sms' ? 'sms' : 'whatsapp' }).then(function (d) {
+				state.entrarEmail = d.email_disponible; // palla-codigo-correo-1712
 				if (!d.ok) { if (d.code === 'admin' || d.code === 'sin_sms') { state.entrarAdmin = d.message; state.entrarPaso = 'codigo'; render(); return; } showToast(d.message || 'No se pudo mandar el código.'); return; }
 				state.entrarAdmin = ''; state.entrarSms = !!d.sms; state.entrarPaso = 'codigo'; render(); showToast(d.canal === 'sms' ? 'Te llega por SMS.' : 'Te llega por WhatsApp.');
 				var c = document.getElementById('pl-cod'); if (c) { c.focus(); }
 			});
 			return;
 		}
+		if (a === 'codigo-email') { // palla-codigo-correo-1712: «Mándamelo al correo» (entrar con móvil o crear cuenta)
+			if (state.busy === 'correo') { return; }
+			var pe;
+			if (state.registro) { pe = entrarPost('cuenta/codigo', Object.assign({}, state.registro, { canal: 'email' })); }
+			else {
+				var telE = String(state.entrarTel || ((document.getElementById('pl-tel') || {}).value || '')).replace(/\D+/g, '');
+				if (telE.length < 8) { showToast('Escribe tu móvil: 8 números.'); return; }
+				state.entrarTel = telE;
+				pe = entrarPost('entrar/codigo', { telefono: telE, canal: 'email' });
+			}
+			state.busy = 'correo';
+			pe.then(function (d) {
+				state.busy = '';
+				if (!d.ok) {
+					if (d.code === 'sin_email') { state.entrarEmail = false; }
+					if (d.code === 'sin_email' || d.code === 'limit' || d.code === 'correo') { state.entrarAdmin = d.message; state.entrarPaso = 'codigo'; render(); return; }
+					showToast(d.message || 'No se pudo mandar el correo.'); render(); return;
+				}
+				state.entrarEmail = true; state.entrarAdmin = ''; state.entrarPaso = 'codigo'; state.codigoMal = false; render();
+				showToast('Te lo mandamos al correo' + (d.email ? ' (' + d.email + ')' : '') + '. Revisa también Spam.');
+			});
+			return;
+		}
 		if (a === 'entrar') {
 			var cod = ((document.getElementById('pl-cod') || {}).value || '').replace(/\D+/g, '');
 			if (cod.length !== 4) { showToast('El código tiene 4 números.'); return; }
+			if (state.registro) { // palla-entrada-1712: el código confirma el móvil y crea la cuenta (email + contraseña) atada a él
+				entrarPost('cuenta/crear', Object.assign({}, state.registro, { codigo: cod })).then(function (d) {
+					if (d.ok && d.token) { entDentro(d.token); return; }
+					if (['wrong', 'expired', 'tries'].indexOf(d.code) !== -1 || !d.code) { state.codigoMal = true; state.entrarPaso = 'codigo'; render(); return; }
+					entReset(); state.entErr = d.message || 'No se pudo crear tu cuenta.'; state.entErrAt = Date.now(); go('#crear-cuenta');
+				});
+				return;
+			}
 			entrarPost('entrar', { telefono: state.entrarTel, codigo: cod }).then(function (d) {
-				if (!d.ok || !d.token) { showToast(d.message || 'Código mal.'); return; }
+				if (!d.ok || !d.token) { state.codigoMal = true; state.entrarPaso = 'codigo'; render(); return; }
 				store.set(PFX + 'k', d.token); state.entrarPaso = ''; state.blocked = null; state.loading = true; render(); start();
 			});
 			return;
@@ -1315,11 +2235,119 @@
 			if (!km) { showToast('Ese no es un enlace de Pa\'llá.'); return; }
 			store.set(PFX + 'k', km[1]); state.blocked = null; state.loading = true; render(); start(); return;
 		}
-		if (a === 'dtab') { state.dineroTab = el.getAttribute('data-tab'); if (state.dineroTab === 'hist') { state.hist = null; } render(); return; }
+		if (a === 'perfil-foto') { if (P) { showToast('En la práctica no se cambia la foto.'); return; } var inp = document.getElementById('pl-perfil-foto'); if (inp) { inp.value = ''; inp.click(); } return; } // palla-perfil-1712
+		if (a === 'veh-tipo') { var tv = el.getAttribute('data-v') || 'moto'; state.vehForm = Object.assign({}, state.vehForm || {}, { tipo: tv, _dirty: true }); state.vehErr = ''; render(); return; }
+		if (a === 'veh-foto-btn') { var vi = document.getElementById('pl-veh-foto'); if (vi) { vi.value = ''; vi.click(); } return; }
+		if (a === 'veh-guardar') { guardarVehiculo(); return; }
+		if (a === 'tr-copiar') { copiarDatoTransf(el.getAttribute('data-copy') || '', el.getAttribute('data-k') || ''); return; }
+		if (a === 'tr-tarjeta') { state.transfForm = Object.assign({}, state.transfForm || {}, { tarjeta_id: el.getAttribute('data-v') || '', _dirty: true }); state.transfErr = ''; render(); return; }
+		if (a === 'tr-foto-btn') { var ti = document.getElementById('pl-tr-foto'); if (ti) { ti.value = ''; ti.click(); } return; }
+		if (a === 'tr-enviar') { enviarTransferencia(); return; }
+		if (a === 'mt-copiar') { copiarMiTarjeta(el.getAttribute('data-copy') || ''); return; }
+		if (a === 'mt-banco') { state.mtForm = Object.assign({}, state.mtForm || {}, { banco: el.getAttribute('data-v') || 'Transfermóvil', _dirty: true }); state.mtErr = ''; state.mtOk = ''; render(); return; }
+		if (a === 'mt-moneda') { state.mtForm = Object.assign({}, state.mtForm || {}, { moneda: el.getAttribute('data-v') || 'CUP', _dirty: true }); state.mtErr = ''; state.mtOk = ''; render(); return; }
+		if (a === 'mt-guardar') { guardarMiTarjeta(); return; }
+		if (a === 'mt-borrar-pedir') { state.mtConfirmBorrar = true; state.mtErr = ''; state.mtOk = ''; render(); return; }
+		if (a === 'mt-borrar-no') { state.mtConfirmBorrar = false; render(); return; }
+		if (a === 'mt-borrar-si') { borrarMiTarjeta(); return; }
+		if (a === 'hs-periodo') { var hp = el.getAttribute('data-v') || 'mes'; state.histPeriodo = hp; state.histDet = null; loadHistorialDetalle(hp, false); return; }
+		if (a === 'hs-mas') { if (!state.histDetMas) { loadHistorialDetalle(state.histPeriodo || 'mes', true); } return; }
+		if (a === 'av-abrir') { marcarAvisoLeido(el.getAttribute('data-id') || '', false, el.getAttribute('data-dest') || ''); return; }
+		if (a === 'av-todos') { marcarAvisoLeido('', true, ''); return; }
+		if (a === 'seg-clave') {
+			var sf = state.segForm || {};
+			segPost('seguridad/clave', { claveActual: sf.claveActual || '', claveNueva: sf.claveNueva || '', claveConfirmar: sf.claveConfirmar || '' }, function () {
+				state.segForm = Object.assign({}, state.segForm || {}, { claveActual: '', claveNueva: '', claveConfirmar: '' });
+			});
+			return;
+		}
+		if (a === 'seg-correo') {
+			var sf2 = state.segForm || {};
+			var mail = sf2.correo != null ? sf2.correo : ((state.perfil && state.perfil.cuenta && state.perfil.cuenta.correoCompleto) || '');
+			segPost('seguridad/correo', { correo: mail });
+			return;
+		}
+		if (a === 'seg-google-off') { segPost('seguridad/google/desvincular', {}); return; }
+		if (a === 'dtab') { state.dineroTab = el.getAttribute('data-tab') === 'hist' ? 'semana' : el.getAttribute('data-tab'); render(); return; }
 		if (a === 'hist-retry') { state.hist = null; render(); return; }
+		if (a === 'instalar-cerrar') { try { localStorage.setItem('palla_install_dismissed_v1', '1'); } catch (er) {} render(); return; }
 		if (a === 'ios-hint-cerrar') { store.set(PFX + 'ios-hint', String(Date.now())); render(); return; }
 		if (a === 'cojo') { claim(el.getAttribute('data-id')); return; }
+		if (a === 'tecla') {
+			var dig = String(state.codigo || '').replace(/\D/g, ''), key = el.getAttribute('data-n');
+			state.codigoMal = false;
+			state.codigo = key === 'b' ? dig.slice(0, -1) : (dig.length < 4 ? dig + key : dig);
+			render(); return;
+		}
+		if (a === 'permiso') {
+			state.permisos = state.permisos || { sonido: true, ubicacion: true, despierto: true };
+			var pk = el.getAttribute('data-k');
+			state.permisos[pk] = state.permisos[pk] === false;
+			render(); return;
+		}
+		if (a === 'permisos-seguir' || a === 'permisos-no') {
+			store.set('palla.permisos', '1');
+			if (a === 'permisos-seguir') {
+				var pr = state.permisos || {};
+				if (pr.sonido !== false) { try { audioCtx(); setTimeout(honk, 150); } catch (eS) {} }
+				if (pr.ubicacion !== false && navigator.geolocation) { navigator.geolocation.getCurrentPosition(function () {}, function () {}, { timeout: 8000 }); }
+				if (pr.despierto !== false && navigator.wakeLock && navigator.wakeLock.request) { navigator.wakeLock.request('screen').catch(function () {}); }
+			}
+			render(); return;
+		}
+		if (a === 'ir-recoger') { var fid = state.fase && state.fase.id; state.fase = null; if (fid) { go('#carrera/' + fid); } return; }
+		if (a === 'ir-algo' && c) { go('#algo/' + c.id); return; }
+		if (a === 'algo-problema' && c) { go('#problema/' + c.id); return; }
+		if (a === 'algo-pasar' && c) { go('#pasar/' + c.id); return; }
+		if (a === 'algo-no' && c) { go(c.stage === 'pickup' ? '#suelto/' + c.id : '#problema/' + c.id); return; }
+		if (a === 'motivo-fila') { state.form = state.form || {}; state.form.motivo = el.getAttribute('data-v'); state.form.err = ''; render(); return; }
+		if (a === 'cobrar-metodo') { state.form = state.form || {}; state.form.como = el.getAttribute('data-v'); render(); return; }
+		if (a === 'confirmar-cobro' && c) {
+			var mny = c.money || {}, como = (state.form && state.form.como) || (mny.transfer ? 'transferencia' : 'efectivo');
+			state.ultimaCarrera = c;
+			state.cobro = { id: c.id, efectivo: !mny.prepaid && como !== 'transferencia', fee: mny.feeText || '' };
+			var pedidoComo = mny.transfer ? 'transferencia' : 'efectivo';
+			if (!mny.prepaid && como !== pedidoComo) {
+				var prod = mny.products || {};
+				withGeo(function (g) { act(c, 'entregado', Object.assign({ otra: 1, usd: prod.USD || 0, cup: prod.CUP || 0, eur: prod.EUR || 0, como: como }, g)); });
+				return;
+			}
+			entregarYa(c); return;
+		}
+		if (a === 'hecho-seguir') { state.cobro = null; go('#carreras'); return; }
+		if (a === 'pasar-a' && el.getAttribute('data-v')) {
+			state.form = state.form || {}; state.form.to = el.getAttribute('data-v'); state.form.err = '';
+			try {
+				var rec = JSON.parse(store.get(PFX + 'recientes') || '[]');
+				rec = [String(state.form.to)].concat(rec.filter(function (x) { return String(x) !== String(state.form.to); })).slice(0, 8);
+				store.set(PFX + 'recientes', JSON.stringify(rec));
+			} catch (eR) {}
+			render(); return;
+		}
+		if (a === 'compa-tab') { state.compaTab = el.getAttribute('data-v'); render(); return; }
+		if (a === 'chip') {
+			var z = el.getAttribute('data-zona');
+			var zs = (state.zonasDraft || ((state.hoy && state.hoy.disp && state.hoy.disp.zonas) || [])).slice();
+			var iZ = zs.indexOf(z);
+			if (iZ === -1) { zs.push(z); } else { zs.splice(iZ, 1); }
+			state.zonasDraft = zs; render(); return;
+		}
+		if (a === 'solo') { state.soloDraft = !(el.getAttribute('aria-pressed') === 'true'); render(); return; }
+		if (a === 'muni') { state.muniAbierto = state.muniAbierto === el.getAttribute('data-v') ? '' : el.getAttribute('data-v'); render(); return; }
+		if (a === 'tarifa-borrar') { state.tarifaQ = ''; render(); return; }
+		if (a === 'sesion-preguntar') { state.confirmarSalir = true; try { history.pushState({ plDlg: 1 }, '', location.href); } catch (eD) {} render(); return; } // qa-1712: Atrás = «Ahora no»
+		if (a === 'sesion-no') { state.confirmarSalir = false; if (history.state && history.state.plDlg) { history.back(); } render(); return; }
+		if (a === 'sesion-si') {
+			store.set(PFX + 'k', null); store.set(PFX + 'hoy', null);
+			loadSequence++; state.token = ''; state.hoy = null; state.histVale = null; state.histDet = null; state.pushDevice = null; state.seenPasses = [];
+			state.confirmarSalir = false;
+			state.blocked = { code: 'palla_nolink', message: '' }; state.entrarPaso = ''; render(); return;
+		}
+		if (a === 'probar') { location.href = location.pathname + '?practica=1'; return; }
+		if (a === 'p-salir') { location.href = location.pathname; return; }
+		if (a === 'cuando' && c) { showToast(c.when || 'La hora la confirma la tienda.'); return; }
 		// 3.14.197
+		if (a === 'ver-oferta') { state.verInicio = false; if (location.hash === '#carreras' || location.hash === '') { render(); } else { go('#carreras'); } return; } // palla-oferta-vivo-1812
 		if (a === 'rechazar') { state.skip = state.skip || {}; state.skip[el.getAttribute('data-id')] = 1; render(); return; } // solo en este teléfono
 		if (a === 'hoja-inicio') { state.hojaInicio = !state.hojaInicio; render(); return; }
 		if (a === 'centrar-inicio') { if (window.PallaMapa && hmap.box) { window.PallaMapa.centrar(hmap.box, hmap.me); } if (!hmap.me) { showToast('Buscando tu ubicación…'); } return; }
@@ -1330,22 +2358,45 @@
 		if (a === 'sim-route') { if (state.sim) { simSet('route'); } return; }
 		if (a === 'sim-done') { if (state.sim) { simSet('done'); } return; }
 		if (a === 'sim-end') { simClearTimers(); state.sim = null; render(); return; }
-		if (a === 'disp-on') { dispSave({ on: true }, function () { showToast('Disponible: te sonarán las carreras.'); }); return; } // 3.14.83
+		if (a === 'disp-on') { unlockSound(); dispSave({ on: true }, function () { checkPushDevice(true); showToast('Ya estás disponible.'); pollSoon(); }); return; } // 3.14.83
 		if (a === 'disp-off') { dispSave({ on: false }, function () { showToast('Desconectado: no te llegan carreras.'); }); return; }
 		if (a === 'ajustes-guardar') {
-			var zs = Array.prototype.map.call(app.querySelectorAll('[data-zona]:checked'), function (x) { return x.value; });
-			dispSave({ zonas: zs, solo: !!(document.getElementById('pl-solo') || {}).checked, hasta: (document.getElementById('pl-hasta') || {}).value || '' }, function () { showToast('Guardado.'); go('#carreras'); });
+			var zs = state.zonasDraft || Array.prototype.map.call(app.querySelectorAll('[data-zona]:checked'), function (x) { return x.value; });
+			var soloBtn = document.getElementById('pl-solo');
+			var solo = state.soloDraft != null ? !!state.soloDraft : !!(soloBtn && (soloBtn.checked || soloBtn.getAttribute('aria-pressed') === 'true'));
+			dispSave({ zonas: zs, solo: solo, hasta: (document.getElementById('pl-hasta') || {}).value || '' }, function () { state.zonasDraft = null; state.soloDraft = null; showToast('Guardado.'); go('#ayuda'); });
+			return;
+		}
+		if (a === 'en-camino-tienda' && c) { act(c, 'en_camino_tienda'); return; }
+		if (a === 'depositar-preguntar') {
+			var dc = c || findCarrera(el.getAttribute('data-id')) || state.ultimaCarrera;
+			if (dc) {
+				var amt = dc.depositAmountText || (dc.money && dc.money.bring) || '';
+				state.confirmarDeposito = { id: dc.id, number: dc.number, amount: amt || 'el dinero' };
+				render();
+			}
+			return;
+		}
+		if (a === 'depositar-no') { state.confirmarDeposito = null; render(); return; }
+		if (a === 'depositar-si') {
+			var dep = state.confirmarDeposito;
+			var dc2 = dep ? (findCarrera(dep.id) || state.ultimaCarrera) : c;
+			state.confirmarDeposito = null;
+			if (dc2) { act(dc2, 'depositar_dinero'); } else { render(); }
 			return;
 		}
 		if (a === 'recogi' && c) { act(c, 'recogi'); return; }
 		if (a === 'llegue' && c) { act(c, 'llegue'); return; } // 3.14.71.2
+		if (a === 'en-tienda' && c) { act(c, 'en_tienda'); return; } // seguimiento-vivo-1712
+		if (a === 'pv-centrar') { if (vmap.ctrl) { vmap.ctrl.centrar(); } return; }
 		if (a === 'push-on') { store.set(PFX + 'push-no', null); pushOn(); return; }
+			if (a === 'permisos-todos') { if (NATIVE && typeof NATIVE.requestAllPermissions === 'function') { try { NATIVE.requestAllPermissions(); } catch (e) {} } return; }
 		if (a === 'push-no') { store.set(PFX + 'push-no', '1'); render(); return; }
 		if (a === 'push-off') { pushOff(); return; }
 		if (a === 'snd-on') { audioCtx(); setTimeout(function () { honk(); render(); }, 150); showToast('🔊 Sonido activado: suena cuando salga una carrera libre (con la app abierta).'); return; }
 		if (a === 'wait-on') { waitOn(); return; }
 		if (a === 'wait-off') { waitOff(); return; }
-		if (a === 'alarm-ver') { state.alarm = null; alarmStop(); if (location.hash === '#carreras') { e.preventDefault(); render(); } return; } // si no, el enlace lleva a #carreras
+		if (a === 'alarm-ver') { e.preventDefault(); state.alarm = null; alarmStop(); go('#carreras'); return; }
 		if (a === 'push-local') { pushLocal(); return; }
 		if (a === 'push-test') { pushTest(); return; }
 		if (a === 'suelto' && c) { act(c, 'suelto'); return; }
@@ -1361,6 +2412,8 @@
 				if (d.result === 'pass_accepted') { go('#carrera/' + pid); }
 			}); return;
 		}
+		if (a === 'franja-abrir' && c) { go('#franja/' + c.id); return; } // franja-defecto-1512
+		if (a === 'franja' && c) { var fv = el.getAttribute('data-v') || ''; if (fv) { act(c, 'hora', { texto: fv }, 'hora'); } return; }
 		if (a === 'hora' && c) {
 			var t = horaElegida();
 			if (!t) { state.form.err = state.form.hora === 'otra' ? 'Pon la hora.' : 'Elige a qué hora lo entregas.'; render(); return; }
@@ -1417,7 +2470,8 @@
 	var drag = null;
 	app.addEventListener('pointerdown', function (e) {
 		var s = e.target.closest('[data-swipe]'); if (!s) { return; }
-		var k = s.querySelector('.pl-swipe-knob'); drag = { s: s, k: k, x0: e.clientX, max: s.offsetWidth - k.offsetWidth - 8 };
+		var k = s.querySelector('.cvx-swipe__bola, .pl-swipe-knob'); if (!k) { return; }
+		drag = { s: s, k: k, x0: e.clientX, max: s.offsetWidth - k.offsetWidth - 8 };
 		try { s.setPointerCapture(e.pointerId); } catch (er) {}
 	});
 	app.addEventListener('pointermove', function (e) {
@@ -1428,7 +2482,7 @@
 	function dragEnd(e) {
 		if (!drag) { return; }
 		var d = drag, dx = Math.max(0, Math.min(d.max, e.clientX - d.x0)); drag = null;
-		if (dx >= d.max * 0.85) { var c = findCarrera(d.s.getAttribute('data-id')); if (c) { entregarYa(c); return; } }
+		if (dx >= d.max * 0.85) { var c = findCarrera(d.s.getAttribute('data-id')); if (c) { go('#cobrar/' + c.id); return; } }
 		d.k.style.transform = ''; d.s.style.setProperty('--p', '0');
 	}
 	app.addEventListener('pointerup', dragEnd);
@@ -1447,6 +2501,23 @@
 	}, { passive: true });
 	app.addEventListener('change', function (e) {
 		var el = e.target, a = el.getAttribute('data-act');
+		if (el.id === 'pl-perfil-foto') { subirFoto(el.files && el.files[0]); return; } // palla-perfil-1712
+		if (el.id === 'pl-tr-foto') {
+			var tf = el.files && el.files[0];
+			if (!tf) { return; }
+			if (tf.type && !/image\/(jpeg|png|webp)/.test(tf.type)) { state.transfErr = 'Solo capturas JPG, PNG o WebP.'; render(); return; }
+			state.transfFile = tf; state.transfErr = ''; state.transfOk = '';
+			try { state.transfPreview = URL.createObjectURL(tf); } catch (eTr) {}
+			render(); return;
+		}
+		if (el.id === 'pl-veh-foto') {
+			var vf = el.files && el.files[0];
+			if (!vf) { return; }
+			if (vf.type && !/image\/(jpeg|png|webp)/.test(vf.type)) { state.vehErr = 'Solo fotos JPG, PNG o WebP.'; render(); return; }
+			state.vehFile = vf; state.vehErr = '';
+			try { state.vehPreview = URL.createObjectURL(vf); } catch (eV) {}
+			render(); return;
+		}
 		if (a === 'pay') { state.form = { pay: el.value }; render(); }
 		if (a === 'como') { state.form.como = el.value; updateBring(); }
 		if (a === 'p-evento' && P && el.value) { showToast(P.event(el.value)); el.value = ''; load(); return; }
@@ -1454,8 +2525,42 @@
 		if (a === 'hora-op') { state.form = { hora: el.value, dia: state.form.dia, hhmm: state.form.hhmm }; render(); return; }
 		if (el.getAttribute('data-f') === 'dia') { state.form.dia = el.value; return; }
 		if (a === 'motivo') { state.form.motivo = el.value; state.form.err = ''; draftSave(); render(); }
+		if (a === 'busca-tarifa') { clearTimeout(state.tarifaRecT); tarifaReciente(); } // qa-1712 (sin repintar: el change llega en el blur del repintado)
 	});
+	function tarifaReciente() {
+		var rows = state.tarifas || (C && C.tarifas) || [];
+		var hit = window.PallaUI && window.PallaUI.tarifaHit ? window.PallaUI.tarifaHit(rows, state.tarifaQ || '') : null;
+		if (!hit || String(state.tarifaQ || '').trim().length < 3) { return false; }
+		var top = state.tarifaRecientes && state.tarifaRecientes[0];
+		if (top && top.z === hit.z && top.m === hit.m) { return false; }
+		state.tarifaRecientes = [hit].concat((state.tarifaRecientes || []).filter(function (r) { return !(r.z === hit.z && r.m === hit.m); })).slice(0, 6);
+		try { store.set('palla.tarifas.rec', JSON.stringify(state.tarifaRecientes)); } catch (eT) {}
+		return true;
+	}
 	app.addEventListener('input', function (e) {
+		var mk = e.target.getAttribute('data-mt'); if (mk) { state.mtForm = Object.assign({}, state.mtForm || {}, { _dirty: true }); state.mtForm[mk] = e.target.value; return; }
+		var tk = e.target.getAttribute('data-tr'); if (tk) { state.transfForm = Object.assign({}, state.transfForm || {}, { _dirty: true }); state.transfForm[tk] = e.target.value; return; }
+		var dk = e.target.getAttribute('data-veh'); if (dk) { state.vehForm = Object.assign({}, state.vehForm || {}, { _dirty: true }); state.vehForm[dk] = e.target.value; return; }
+		var sk = e.target.getAttribute('data-seg'); if (sk) { state.segForm = Object.assign({}, state.segForm || {}); state.segForm[sk] = e.target.value; return; }
+		var act = e.target.getAttribute('data-act');
+		if (act === 'busca-tarifa' || act === 'busca-compa') {
+			if (act === 'busca-tarifa') {
+				state.tarifaQ = e.target.value;
+				clearTimeout(state.tarifaRecT); // qa-1712: a «Recientes» va lo buscado al parar de escribir (no «C», «Co», «Cot»…)
+				state.tarifaRecT = setTimeout(function () {
+					if (!tarifaReciente() || route().view !== 'tarifas') { return; }
+					var inp = document.getElementById('pl-tarifa'), foco = document.activeElement === inp, at = inp ? inp.selectionStart : 0;
+					render();
+					var again = foco && document.getElementById('pl-tarifa');
+					if (again) { again.focus(); try { again.setSelectionRange(at, at); } catch (eF2) {} }
+				}, 1500);
+			} else { state.buscaCompa = e.target.value; }
+			var pos = e.target.selectionStart, id = e.target.id;
+			render();
+			var again = id && document.getElementById(id);
+			if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (eF) {} }
+			return;
+		}
 		var k = e.target.getAttribute('data-f');
 		if (!k) { return; }
 		state.form[k] = e.target.value; state.form.err = '';
@@ -1475,19 +2580,62 @@
 		var r = route(), c = findCarrera(r.id), box = document.getElementById('pl-bring');
 		if (c && box && r.view === 'entregado') { box.innerHTML = bringNote(c); }
 	}
-	window.addEventListener('hashchange', function () { var km = /(?:^#|&)k=([0-9a-f.]+)/i.exec(location.hash || ''); if (km) { store.set(PFX + 'k', km[1]); location.replace(location.pathname + location.search); return; } var v = route().view; if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(v) === -1) { state.form = {}; } else { draftLoad(); } render(); });
+	// qa-1712: Atrás con «¿Cerrar sesión?» abierto lo cierra (sin cambiar de pantalla ni cerrar la sesión).
+	window.addEventListener('popstate', function () { if (state.confirmarSalir && !(history.state && history.state.plDlg)) { state.confirmarSalir = false; render(); } });
+	function routeChanged() {
+		backPending = false;
+		state.confirmarSalir = false;
+		var km = /(?:^#|&)k=([0-9a-f.]+)/i.exec(location.hash || '');
+		if (km) { store.set(PFX + 'k', km[1]); location.replace(location.pathname + location.search); return; }
+		var view = route().view;
+		if (state.blocked && (!location.hash || ['entrar', 'entrar-email', 'crear-cuenta'].indexOf(view) !== -1)) {
+			var keepErr = Date.now() - (state.entErrAt || 0) < 1500 ? state.entErr : '';
+			entReset(); state.entErr = keepErr;
+		}
+		if (['entregado', 'problema', 'suelto', 'hora', 'pasar'].indexOf(view) === -1) { state.form = {}; } else { draftLoad(); }
+		render();
+	}
+	window.addEventListener('hashchange', routeChanged);
 	window.addEventListener('online', function () { flush().then(load); });
+	// 3.14.201: al salir de la app, Chrome guarda una «foto» de la última pantalla (p. ej. «Mis zonas») y la enseña un instante
+	// al volver a abrirla, antes de cargar. Al ocultarse se tapa con la pantalla de carga nueva; al volver (o al restaurarse) se quita.
+	(function () {
+		var tapa = null;
+		function tapar() { if (tapa || !document.body) { return; } tapa = document.createElement('div'); tapa.id = 'pl-tapa-carga'; tapa.setAttribute('aria-hidden', 'true'); tapa.innerHTML = CARGA_HTML; document.body.appendChild(tapa); }
+		function destapar() { if (tapa) { tapa.remove(); tapa = null; } }
+		document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { tapar(); } else { destapar(); } });
+		window.addEventListener('pagehide', tapar);
+		window.addEventListener('pageshow', destapar);
+	})();
 	document.addEventListener('visibilitychange', function () {
 		clearTimeout(poll.timer);
 		if (document.visibilityState === 'visible' && state.token) { poll.lastTouch = Date.now(); lockScreen(); flush().then(load).then(pollSoon, pollSoon); } // al volver, se mira enseguida
 	});
+	// palla-refresco-sonido-1812: refresco inmediato (push, foco, volver a la app). Como mucho uno cada 1,5 s.
+	var refrescoUlt = 0;
+	function refrescarYa() {
+		if (P || !state.token || document.visibilityState === 'hidden') { return; }
+		var ahora = Date.now();
+		if (ahora - refrescoUlt < 1500) { return; }
+		refrescoUlt = ahora;
+		poll.lastTouch = ahora;
+		clearTimeout(poll.timer);
+		flush().then(load).then(pollSoon, pollSoon);
+	}
+	window.addEventListener('focus', refrescarYa);
+	window.addEventListener('pageshow', refrescarYa);
 	// 11-dic (datos y batería): solo con la página a la vista. Cada 30 s mientras hay carreras libres, está Disponible o
 	// tocó algo hace poco; si lleva 5 min sin tocar nada y no hay nada libre, cada 60 s. Sin señal: 60 s, luego 120 s.
 	var poll = { timer: 0, lastTouch: Date.now(), fails: 0 };
 	function pollDelay() {
 		if (state.offline || poll.fails) { return poll.fails >= 2 ? 120000 : 60000; }
+		if (!P && route().view === 'cuenta') { return 6000; }
 		var h = state.hoy || {}, libre = (h.ofertas || []).length > 0, disp = !!(h.disp && h.disp.on);
 		var idle = Date.now() - poll.lastTouch > 5 * 60000;
+		// palla-oferta-vivo-1812 (Pedri 18-dic): con la app a la vista y disponible, sin carrera en curso, se mira cada 6 s
+		// (las carreras libres duran a veces menos de 30 s). En segundo plano no se consulta; sin señal, como antes.
+		if (!P && document.visibilityState === 'visible' && (libre || state.pending || state.notYet)) { return 3000; }
+		if (!P && document.visibilityState === 'visible' && (disp || route().view === 'carreras')) { return 6000; }
 		return idle && !libre && !disp && !waiting() ? 60000 : 30000;
 	}
 	function pollOk() { poll.fails = 0; }
@@ -1541,7 +2689,21 @@
 
 	if ('serviceWorker' in navigator && C.sw && location.protocol === 'https:') {
 		navigator.serviceWorker.register(C.sw, { scope: C.scope || './' }).catch(function () {});
+		// palla-refresco-sonido-1812: el SW avisa a la app abierta cuando llega un push (o se toca el aviso) → se mira enseguida.
+		navigator.serviceWorker.addEventListener('message', function (e) {
+			if (e.data && e.data.type === 'palla-push') {
+				if (e.data.click && e.data.url) { try { var h = new URL(e.data.url, location.href).hash; if (h && h !== location.hash) { location.hash = h; } } catch (x) {} }
+				refrescarYa();
+			}
+		});
 	}
-	render();
-	Q.open().then(start);
+	try { state.tarifaRecientes = JSON.parse(store.get('palla.tarifas.rec') || '[]'); } catch (eRec) { state.tarifaRecientes = []; }
+	try { state.tarifas = JSON.parse(store.get('palla.tarifas') || 'null') || (C.tarifas || null); } catch (eTa) { state.tarifas = C.tarifas || null; }
+	var capM = /[?&]captura=([\w-]+)/.exec(location.search || '');
+	if (capM && window.PallaUI) {
+		app.innerHTML = window.PallaUI.captura(capM[1]);
+	} else {
+		render();
+		Q.open().then(start);
+	}
 })();

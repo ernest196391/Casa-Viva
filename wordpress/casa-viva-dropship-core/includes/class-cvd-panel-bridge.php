@@ -31,10 +31,13 @@ final class CVD_Panel_Bridge {
 		$auth = array( __CLASS__, 'authorized' );
 		register_rest_route( self::NS, '/panel/gestoras', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'gestoras' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/panel/gestoras/(?P<id>\d+)/status', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'gestora_status' ), 'permission_callback' => $auth ) );
+		register_rest_route( self::NS, '/panel/gestoras/(?P<id>\d+)/balance', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'gestora_balance' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/panel/payouts', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'payouts' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/panel/payouts/(?P<id>\d+)', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'payout_action' ), 'permission_callback' => $auth ) );
 		// Pedidos: las mismas rutas del Centro de ventas (/sales), ejecutadas como la dueña.
 		register_rest_route( self::NS, '/panel/sales', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'sales' ), 'permission_callback' => $auth ) );
+		// vale-publico-2712: pedidos con foto real por línea, primary_image, vale_code y vale_url (casaviva.company/vale/<codigo>).
+		register_rest_route( self::NS, '/panel/orders', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'orders' ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/panel/sales/(?P<id>\d+)/(?P<what>status|return)', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'sales_action' ), 'permission_callback' => $auth ) );
 		// Puente de existencias NEXO ↔ web (D37 fase 2: un solo stock). Solo movimientos, nunca totales a ciegas.
 		register_rest_route( self::NS, '/panel/stock/adjust', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'stock_adjust' ), 'permission_callback' => $auth ) );
@@ -83,6 +86,13 @@ final class CVD_Panel_Bridge {
 		// 3.13.55: «Dinero por entregar a la tienda»: qué dinero tiene cada mensajero (solo lo registrado) y «Recibido».
 		register_rest_route( self::NS, '/panel/messenger-cash', array( 'methods' => 'GET', 'callback' => static fn() => self::no_cache( CVD_Messenger_Cash::report() ), 'permission_callback' => $auth ) );
 		register_rest_route( self::NS, '/panel/messenger-cash/(?P<id>\d+)/received', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'messenger_cash_received' ), 'permission_callback' => $auth ) );
+		// panel-bridge-20261228 (CORE 2.0): catálogo con la verificación de inventario de Zayri (_cvd_inventory_verified_at/_by).
+		register_rest_route( self::NS, '/panel/products', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'products' ), 'permission_callback' => $auth ) );
+		// «Marcar revisado» desde CORE 2.0: guarda _cvd_inventory_verified_at / _cvd_inventory_verified_by.
+		register_rest_route( self::NS, '/panel/product-sync', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'product_sync' ), 'permission_callback' => $auth ) );
+		// Saldos reales de la parte de Pa'llá por mensajero (libro wp_cvd_palla_parte_ledger) + carreras abiertas / sin asignar.
+		register_rest_route( self::NS, '/panel/palla', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'palla_snapshot' ), 'permission_callback' => $auth ) );
+		register_rest_route( self::NS, '/panel/palla/snapshot', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'palla_snapshot' ), 'permission_callback' => $auth ) );
 	}
 
 	/** «Recibido» desde el panel: firma el usuario del panel y se guarda el nombre de quien lo pulsó ({by}). */
@@ -361,7 +371,7 @@ final class CVD_Panel_Bridge {
 			foreach ( $items as $p ) {
 				// status = el del producto (padre); itemStatus = el de la variante (private = diseño retirado).
 				$own = $p === $product ? $main : self::thumb( (int) $p->get_image_id() );
-				$rows[] = array( 'wooId' => $p->get_id(), 'stock' => $p->managing_stock() ? (int) $p->get_stock_quantity() : null, 'price' => (float) $p->get_regular_price(), 'status' => $product->get_status(), 'itemStatus' => $p->get_status(), 'ficha' => $ficha, 'mainImage' => $main, 'image' => $own ?? $main );
+				$rows[] = array( 'wooId' => $p->get_id(), 'stock' => $p->managing_stock() ? (int) $p->get_stock_quantity() : null, 'price' => (float) $p->get_regular_price(), 'status' => $product->get_status(), 'itemStatus' => $p->get_status(), 'ficha' => $ficha, 'mainImage' => $main, 'image' => $own ?? $main ) + self::inventory_verification( $p, $product );
 			}
 		}
 		// Lennys 29-oct: lo que está en la papelera (eliminado desde el panel o desde wp-admin) no sale en las listas del panel.
@@ -1311,16 +1321,27 @@ final class CVD_Panel_Bridge {
 		return self::no_cache( (array) $response->get_data() );
 	}
 
+	/** GET /panel/orders: la misma lista de /panel/sales, con fotos reales, primary_image, vale_code y vale_url. */
+	public static function orders( WP_REST_Request $request ) {
+		return self::with_delivery_stage( class_exists( 'CVD_Public_Vale' ) ? CVD_Public_Vale::enrich_panel_response( self::sales( $request ) ) : self::sales( $request ) );
+	}
+
 	public static function sales( WP_REST_Request $request ) {
-		return self::as_owner( 'GET', '/sales', array(
+		$response = self::as_owner( 'GET', '/sales', array(
 			'status' => sanitize_key( (string) $request->get_param( 'status' ) ),
 			'search' => sanitize_text_field( (string) $request->get_param( 'search' ) ),
 		) );
+		// vale-publico-2712: añade fotos reales, primary_image, vale_code y vale_url sin quitar campos.
+		return self::with_delivery_stage( class_exists( 'CVD_Public_Vale' ) ? CVD_Public_Vale::enrich_panel_response( $response ) : $response );
 	}
 
 	/** Cambiar el estado (Listo para salir, entregado al mensajero, dinero recibido, cancelar…) o registrar devolución. */
 	public static function sales_action( WP_REST_Request $request ) {
 		$params = (array) $request->get_json_params();
+		// panel-bridge-20261228: «En camino a tienda» (el mensajero va a recoger). No es un estado de operación.
+		if ( 'status' === $request['what'] && self::wants_to_store( $params ) ) {
+			return self::mark_to_store( absint( $request['id'] ), $params );
+		}
 		$allowed = array( 'status', 'collectionMethod', 'collectionAccount', 'collectionReference', 'collectionCardLabel', 'collectionCardLast4', 'collectionSaveCard', 'collectedUsd', 'collectedCup', 'collectionNote', 'moneyConfirmed', 'handoverConfirmed', 'idempotencyKey', 'reason', 'refundUsd', 'refundCup', 'voidMessenger', 'confirmReserva' );
 		$params = array_intersect_key( $params, array_flip( $allowed ) );
 		self::enter( (array) $request->get_json_params() ); // 3.13.97: la nota de cancelación dice quién lo pulsó en el panel
@@ -1359,8 +1380,10 @@ final class CVD_Panel_Bridge {
 		foreach ( (array) $wpdb->get_results( "SELECT owner_user_id, MAX(paid_at) AS paid_at FROM {$wpdb->prefix}cvd_payouts WHERE status='paid' GROUP BY owner_user_id", ARRAY_A ) as $r ) {
 			$last[ absint( $r['owner_user_id'] ) ] = $r['paid_at'];
 		}
+		$users = get_users( array( 'role' => 'cvd_gestora', 'orderby' => 'registered', 'order' => 'DESC', 'number' => 500 ) );
+		$real  = self::real_balances( wp_list_pluck( $users, 'ID' ) );
 		$rows = array();
-		foreach ( get_users( array( 'role' => 'cvd_gestora', 'orderby' => 'registered', 'order' => 'DESC', 'number' => 500 ) ) as $user ) {
+		foreach ( $users as $user ) {
 			$s = $stats[ $user->ID ] ?? array( 'orders' => 0, 'sales' => 0.0, 'pending' => 0.0, 'available' => 0.0, 'paid' => 0.0 );
 			$inviter = absint( get_user_meta( $user->ID, '_cvd_invited_by', true ) );
 			$inviter_user = $inviter ? get_userdata( $inviter ) : null;
@@ -1375,13 +1398,146 @@ final class CVD_Panel_Bridge {
 				'invitedBy'  => $inviter_user ? $inviter_user->display_name : null,
 				'orders'     => $s['orders'],
 				'sales'      => round( $s['sales'], 2 ),
-				'commission' => array( 'pending' => round( $s['pending'], 2 ), 'available' => round( $s['available'], 2 ), 'paid' => round( $s['paid'], 2 ) ),
+				'commission' => self::commission_with_real_balance( array( 'pending' => round( $s['pending'], 2 ), 'available' => round( $s['available'], 2 ), 'paid' => round( $s['paid'], 2 ) ), $real[ $user->ID ] ?? null ),
 				'lastPaidAt' => $last[ $user->ID ] ?? null,
 				// Cuenta de prueba o del equipo (dueña, administración, piloto, sin WhatsApp): no se muestra ni va a la caja.
-				'test'       => '1' === get_user_meta( $user->ID, '_cvd_test_account', true ) || user_can( $user, 'manage_woocommerce' ) || str_contains( $user->user_login, 'piloto' ) || '' === preg_replace( '/\D+/', '', (string) ( get_user_meta( $user->ID, '_cvd_whatsapp', true ) ?: get_user_meta( $user->ID, 'billing_phone', true ) ) ),
+				'test'       => ( 'ernesto.gestor' !== $user->user_login && 137 !== (int) $user->ID ) && ( '1' === get_user_meta( $user->ID, '_cvd_test_account', true ) || user_can( $user, 'manage_woocommerce' ) || str_contains( $user->user_login, 'piloto' ) || '' === preg_replace( '/\D+/', '', (string) ( get_user_meta( $user->ID, '_cvd_whatsapp', true ) ?: get_user_meta( $user->ID, 'billing_phone', true ) ) ) ),
 			);
 		}
 		return self::no_cache( array( 'gestoras' => $rows ) );
+	}
+
+
+	/**
+	 * 27-dic-2026: saldo disponible real de cada gestora, el mismo que ve ella en «Cobrar mi comisión»:
+	 * CVD_Payouts::available_lines() (comisiones aprobadas sin pedir + red y bono del programa) menos CVD_Payouts::open_debts().
+	 * Los pedidos ya metidos en un retiro pedido o aprobado no cuentan (ya no están disponibles).
+	 * Primero se mira con una sola consulta SQL qué gestoras pueden tener saldo; available_lines() solo se llama para esas,
+	 * así la lista completa no se vuelve lenta. Si algo falla, devuelve null y la lista sale como antes.
+	 * @return array<int, array>|null
+	 */
+	private static function real_balances( array $ids ): ?array {
+		if ( ! class_exists( 'CVD_Payouts' ) ) { return null; }
+		try {
+			$ids = array_values( array_unique( array_map( 'absint', $ids ) ) );
+			$candidates = self::balance_candidates( $ids );
+			$out = array();
+			foreach ( $ids as $id ) {
+				$out[ $id ] = isset( $candidates[ $id ] ) ? self::real_balance( $id ) : self::balance_from_lines( array(), CVD_Payouts::open_debts( $id ) );
+			}
+			return $out;
+		} catch ( Throwable $e ) {
+			return null;
+		}
+	}
+
+	/** Gestoras que pueden tener renglones disponibles o deudas abiertas (consulta agrupada, sin cargar pedidos). */
+	private static function balance_candidates( array $ids ): array {
+		global $wpdb;
+		$found = array();
+		$hpos  = class_exists( '\\Automattic\\WooCommerce\\Utilities\\OrderUtil' ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+		if ( $hpos ) {
+			$sql = "SELECT DISTINCT CAST(o.meta_value AS UNSIGNED) FROM {$wpdb->prefix}wc_orders_meta o
+				INNER JOIN {$wpdb->prefix}wc_orders_meta c ON c.order_id = o.order_id AND c.meta_key = '_cvd_commission_status' AND c.meta_value = 'approved'
+				WHERE o.meta_key = '_cvd_owner_user_id'";
+		} else {
+			$sql = "SELECT DISTINCT CAST(o.meta_value AS UNSIGNED) FROM {$wpdb->postmeta} o
+				INNER JOIN {$wpdb->postmeta} c ON c.post_id = o.post_id AND c.meta_key = '_cvd_commission_status' AND c.meta_value = 'approved'
+				WHERE o.meta_key = '_cvd_owner_user_id'";
+		}
+		foreach ( (array) $wpdb->get_col( $sql ) as $id ) { $found[ absint( $id ) ] = true; } // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- sin datos externos.
+		foreach ( (array) $wpdb->get_col( "SELECT DISTINCT owner_user_id FROM {$wpdb->prefix}cvd_owner_financial_ledger WHERE entry_type = 'commission_deduction' AND status = 'open'" ) as $id ) { $found[ absint( $id ) ] = true; }
+		// Red y bono del programa: se revisa cada gestora solo si el programa está activo (consulta propia, barata).
+		if ( class_exists( 'CVD_Programa' ) ) {
+			foreach ( $ids as $id ) {
+				if ( ! isset( $found[ $id ] ) && CVD_Programa::payout_lines( (int) $id ) ) { $found[ $id ] = true; }
+			}
+		}
+		return $found;
+	}
+
+	/** Saldo real de una gestora con sus renglones exactos. */
+	private static function real_balance( int $id ): array {
+		$lines = CVD_Payouts::available_lines( $id );
+		$debts = CVD_Payouts::open_debts( $id );
+		return self::balance_from_lines( $lines, $debts );
+	}
+
+	private static function balance_from_lines( array $lines, array $debts ): array {
+		$usd = round( array_sum( array_map( 'floatval', array_column( $lines, 'usd' ) ) ), 2 );
+		$cup = round( array_sum( array_map( 'floatval', array_column( $lines, 'cup' ) ) ), 2 );
+		$debt_usd = 0.0; $debt_cup = 0.0;
+		foreach ( $debts as $d ) {
+			if ( (float) $d['amount'] <= 0 ) { continue; }
+			if ( 'USD' === strtoupper( (string) $d['currency'] ) ) { $debt_usd += (float) $d['amount']; } else { $debt_cup += (float) $d['amount']; }
+		}
+		$today = CVD_Payouts::today_rate();
+		// Misma conversión que CVD_Payout_Math::quote(): deuda CUP → USD a la tasa de hoy, redondeada hacia arriba al centavo.
+		$debts_usd_total = round( $debt_usd + ( $debt_cup > 0 && $today > 0 ? ceil( round( $debt_cup / $today * 100, 6 ) ) / 100 : 0.0 ), 2 );
+		$debts_cup_total = round( $debt_cup + $debt_usd * $today, 2 );
+		$net_usd = round( $usd - $debts_usd_total, 2 );
+		$net_cup = round( $cup - $debts_cup_total, 2 );
+		return array(
+			'gross_usd'     => $usd,
+			'gross_cup'     => $cup,
+			'available_usd' => $net_usd,
+			'available_cup' => $net_cup,
+			'weighted_rate' => $net_usd > 0 ? round( $net_cup / $net_usd, 2 ) : 0.0,
+			'debts_usd'     => $debts_usd_total,
+			'debts_cup'     => $debts_cup_total,
+			'lines_count'   => count( $lines ),
+			'lines'         => $lines,
+			'debts'         => $debts,
+		);
+	}
+
+	/** Añade el saldo real a commission sin quitar pending/paid. Si no se pudo calcular, deja available como estaba. */
+	private static function commission_with_real_balance( array $commission, ?array $real ): array {
+		if ( null === $real ) { return $commission; }
+		$commission['available']     = $real['available_usd'];
+		$commission['available_cup'] = $real['available_cup'];
+		$commission['weighted_rate'] = $real['weighted_rate'];
+		$commission['debts']         = $real['debts_usd'];
+		$commission['lines_count']   = $real['lines_count'];
+		return $commission;
+	}
+
+	/** GET /panel/gestoras/{id}/balance: desglose del saldo disponible real de una gestora. */
+	public static function gestora_balance( WP_REST_Request $request ) {
+		$id   = absint( $request['id'] );
+		$user = $id ? get_userdata( $id ) : false;
+		if ( ! $user ) { return new WP_Error( 'cvd_gestora_not_found', 'Gestora no encontrada.', array( 'status' => 404 ) ); }
+		if ( ! class_exists( 'CVD_Payouts' ) ) { return new WP_Error( 'cvd_payouts_missing', 'Pagos no disponibles.', array( 'status' => 503 ) ); }
+		global $wpdb;
+		$b = self::real_balance( $id );
+		$pending = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, status, amount, currency, commission_usd, commission_cup, pay_method, requested_at, approved_at FROM {$wpdb->prefix}cvd_payouts WHERE owner_user_id = %d AND status IN ('requested','approved') ORDER BY id ASC", $id ), ARRAY_A ) as $p ) {
+			$pending[] = array(
+				'id'             => (int) $p['id'],
+				'status'         => (string) $p['status'],
+				'amount'         => round( (float) $p['amount'], 2 ),
+				'currency'       => strtoupper( (string) $p['currency'] ),
+				'commission_usd' => round( (float) $p['commission_usd'], 2 ),
+				'commission_cup' => round( (float) $p['commission_cup'], 2 ),
+				'pay_method'     => (string) $p['pay_method'],
+				'requested_at'   => $p['requested_at'],
+				'approved_at'    => $p['approved_at'],
+			);
+		}
+		return self::no_cache( array(
+			'id'              => $id,
+			'name'            => $user->display_name,
+			'available_usd'   => $b['available_usd'],
+			'available_cup'   => $b['available_cup'],
+			'weighted_rate'   => $b['weighted_rate'],
+			'debts_usd'       => $b['debts_usd'],
+			'gross_usd'       => $b['gross_usd'],
+			'gross_cup'       => $b['gross_cup'],
+			'lines_count'     => $b['lines_count'],
+			'lines'           => $b['lines'],
+			'debts'           => $b['debts'],
+			'pending_payouts' => $pending,
+		) );
 	}
 
 	/** Aprobar o rechazar: la misma lógica que usa el bot (estado y código de referido). */
@@ -1444,4 +1600,248 @@ final class CVD_Panel_Bridge {
 		if ( is_wp_error( $result ) ) { return $result; }
 		return self::no_cache( array( 'ok' => true ) );
 	}
+
+	/* ===================== panel-bridge-20261228: datos para Casa Viva CORE 2.0 ===================== */
+
+	/**
+	 * Verificación de inventario (Zayri la guarda en el producto padre: CVD_Gestora_Inventario::mark_verified).
+	 * Si la variación no tiene la suya, hereda la del padre; si el padre no tiene, toma la más reciente de sus diseños.
+	 */
+	private static function inventory_verification( WC_Product $item, WC_Product $parent ): array {
+		$at = trim( (string) get_post_meta( $item->get_id(), '_cvd_inventory_verified_at', true ) );
+		$by = trim( (string) get_post_meta( $item->get_id(), '_cvd_inventory_verified_by', true ) );
+		if ( '' === $at && $item->get_id() !== $parent->get_id() ) {
+			$at = trim( (string) get_post_meta( $parent->get_id(), '_cvd_inventory_verified_at', true ) );
+			$by = trim( (string) get_post_meta( $parent->get_id(), '_cvd_inventory_verified_by', true ) );
+		}
+		if ( '' === $at && $parent->is_type( 'variable' ) ) {
+			foreach ( $parent->get_children() as $child_id ) {
+				$child_at = trim( (string) get_post_meta( (int) $child_id, '_cvd_inventory_verified_at', true ) );
+				if ( '' !== $child_at && $child_at > $at ) {
+					$at = $child_at;
+					$by = trim( (string) get_post_meta( (int) $child_id, '_cvd_inventory_verified_by', true ) );
+				}
+			}
+		}
+		$by_id   = absint( $by );
+		$by_user = $by_id ? get_userdata( $by_id ) : null;
+		return array(
+			'inventoryVerifiedAt'     => '' !== $at ? $at : null,
+			'inventoryVerifiedBy'     => $by_id ?: null,
+			'inventoryVerifiedByName' => $by_user ? $by_user->display_name : ( '' !== $by && ! $by_id ? $by : null ),
+			'inventoryVerified'       => '' !== $at,
+		);
+	}
+
+	/** GET /panel/products: la misma lista de /panel/stock/levels (con inventoryVerifiedAt / inventoryVerifiedBy) + nombre, SKU y padre. */
+	public static function products(): WP_REST_Response {
+		$data = self::stock_levels()->get_data();
+		foreach ( $data['products'] as &$row ) {
+			$p = wc_get_product( (int) $row['wooId'] );
+			$row['parentId'] = $p ? (int) $p->get_parent_id() : 0;
+			$row['name']     = $p ? $p->get_name() : '';
+			$row['sku']      = $p ? (string) $p->get_sku() : '';
+		}
+		unset( $row );
+		$verified = 0;
+		$parents  = array();
+		foreach ( $data['products'] as $row ) {
+			if ( ! empty( $row['inventoryVerifiedAt'] ) ) {
+				$verified++;
+				$parents[ $row['parentId'] ?: (int) $row['wooId'] ] = true;
+			}
+		}
+		$data['verifiedItems']    = $verified;
+		$data['verifiedProducts'] = count( $parents );
+		return self::no_cache( $data );
+	}
+
+	/**
+	 * POST /panel/product-sync { wooId | id | woocommerce_product_id, inventoryVerifiedAt? | _cvd_inventory_verified_at?,
+	 * inventoryVerifiedBy? | by?, verified?: false para desmarcar }. Sin fecha = ahora (hora de Cuba), igual que Zayri.
+	 * Si llega un diseño, se guarda en el producto padre (donde lo lee el inventario de Zayri).
+	 */
+	public static function product_sync( WP_REST_Request $request ) {
+		$p  = (array) $request->get_json_params();
+		$id = absint( $p['wooId'] ?? ( $p['woocommerce_product_id'] ?? ( $p['id'] ?? ( $p['productId'] ?? 0 ) ) ) );
+		$product = $id ? wc_get_product( $id ) : null;
+		if ( ! $product ) { return new WP_Error( 'cvd_panel_product', 'Producto no encontrado.', array( 'status' => 404 ) );
+		}
+		$target_id = $product->get_parent_id() ? (int) $product->get_parent_id() : $id;
+		$has_mark  = array_key_exists( 'inventoryVerifiedAt', $p ) || array_key_exists( '_cvd_inventory_verified_at', $p ) || array_key_exists( 'verified', $p ) || ! empty( $p['markVerified'] );
+		if ( ! $has_mark ) {
+			return new WP_Error( 'cvd_panel_sync', 'Nada que sincronizar: falta inventoryVerifiedAt o verified.', array( 'status' => 422 ) );
+		}
+		$unmark = array_key_exists( 'verified', $p ) && ! rest_sanitize_boolean( $p['verified'] );
+		if ( $unmark ) {
+			delete_post_meta( $target_id, '_cvd_inventory_verified_at' );
+			delete_post_meta( $target_id, '_cvd_inventory_verified_by' );
+		} else {
+			$at = sanitize_text_field( (string) ( $p['inventoryVerifiedAt'] ?? ( $p['_cvd_inventory_verified_at'] ?? '' ) ) );
+			if ( '' === $at || ! preg_match( '/\d/', $at ) ) {
+				$at = ( new DateTimeImmutable( 'now', new DateTimeZone( 'America/Havana' ) ) )->format( 'Y-m-d H:i:s' );
+			} elseif ( preg_match( '/^\d{4}-\d{2}-\d{2}T/', $at ) ) {
+				try { $at = ( new DateTimeImmutable( $at ) )->setTimezone( new DateTimeZone( 'America/Havana' ) )->format( 'Y-m-d H:i:s' ); } catch ( Exception $e ) { $at = ( new DateTimeImmutable( 'now', new DateTimeZone( 'America/Havana' ) ) )->format( 'Y-m-d H:i:s' ); }
+			}
+			$by = $p['inventoryVerifiedBy'] ?? ( $p['_cvd_inventory_verified_by'] ?? '' );
+			if ( '' === (string) $by || null === $by ) {
+				$by = sanitize_text_field( (string) ( $p['by'] ?? '' ) );
+				if ( '' === $by ) { $by = (string) absint( get_option( self::ACTOR_OPTION, 0 ) ); }
+			}
+			update_post_meta( $target_id, '_cvd_inventory_verified_at', $at );
+			update_post_meta( $target_id, '_cvd_inventory_verified_by', is_numeric( $by ) ? (string) absint( $by ) : sanitize_text_field( (string) $by ) );
+		}
+		wc_delete_product_transients( $target_id );
+		$fresh  = wc_get_product( $target_id );
+		$parent = $fresh instanceof WC_Product ? $fresh : $product;
+		return self::no_cache( array( 'ok' => true, 'wooId' => $id, 'savedOn' => $target_id ) + self::inventory_verification( $parent, $parent ) );
+	}
+
+	/** Etapa del mensajero en palabras de CORE 2.0. */
+	private static function messenger_stage( string $delivery_status ): string {
+		$map = array(
+			'unassigned' => 'sin_asignar', 'offered' => 'sin_asignar', 'assigned' => 'asignado', 'accepted' => 'aceptado',
+			'to_store' => 'en_camino_tienda', 'picked_up' => 'con_mensajero', 'handed_over' => 'en_camino_cliente',
+			'delivered' => 'entregado', 'cash_returned' => 'cobrado', 'closed' => 'cerrado',
+		);
+		return $map[ $delivery_status ] ?? $delivery_status;
+	}
+
+	private static function delivery_stage_fields( int $order_id ): array {
+		$order = $order_id ? wc_get_order( $order_id ) : null;
+		if ( ! $order instanceof WC_Order || ! class_exists( 'CVD_Delivery' ) ) { return array(); }
+		$pickup = 'pickup' === sanitize_key( (string) $order->get_meta( '_cvd_fulfillment_type', true ) );
+		$code   = $pickup ? '' : CVD_Delivery::status( $order );
+		$mid    = $pickup ? 0 : absint( $order->get_meta( '_cvd_messenger_user_id', true ) );
+		return array(
+			'deliveryStatusCode' => $code,
+			'messengerStage'     => '' === $code ? '' : self::messenger_stage( $code ),
+			'messengerId'        => $mid ?: null,
+			'toStoreAt'          => (string) ( $order->get_meta( '_cvd_en_camino_tienda_at', true ) ?: $order->get_meta( '_cvd_to_store_at', true ) ),
+		);
+	}
+
+	/** Añade deliveryStatusCode / messengerStage a /panel/sales y /panel/orders (deliveryStatus sigue siendo la etiqueta). */
+	private static function with_delivery_stage( $response ) {
+		if ( is_wp_error( $response ) || ! $response instanceof WP_REST_Response ) { return $response; }
+		$data = $response->get_data();
+		if ( ! is_array( $data ) ) { return $response; }
+		if ( isset( $data['orders'] ) && is_array( $data['orders'] ) ) {
+			foreach ( $data['orders'] as $k => $row ) {
+				if ( is_array( $row ) && isset( $row['id'] ) ) { $data['orders'][ $k ] = $row + self::delivery_stage_fields( absint( $row['id'] ) ); }
+			}
+		} elseif ( isset( $data['order'] ) && is_array( $data['order'] ) && isset( $data['order']['id'] ) ) {
+			$data['order'] = $data['order'] + self::delivery_stage_fields( absint( $data['order']['id'] ) );
+		} elseif ( isset( $data['id'] ) ) {
+			$data = $data + self::delivery_stage_fields( absint( $data['id'] ) );
+		}
+		$response->set_data( $data );
+		return $response;
+	}
+
+	private static function wants_to_store( array $params ): bool {
+		foreach ( array( 'deliveryStatus', 'messengerStage', 'status', 'deliveryStatusCode' ) as $key ) {
+			$v = isset( $params[ $key ] ) && is_scalar( $params[ $key ] ) ? sanitize_key( (string) $params[ $key ] ) : '';
+			if ( in_array( $v, array( 'en_camino_tienda', 'to_store', 'en_camino_a_tienda' ), true ) ) { return true; }
+		}
+		return false;
+	}
+
+	/** Marca «En camino a tienda» con la misma función que usa Pa'llá (estado canónico to_store). */
+	private static function mark_to_store( int $order_id, array $params ) {
+		$order = wc_get_order( $order_id );
+		if ( ! $order instanceof WC_Order || ! class_exists( 'CVD_Delivery' ) ) { return new WP_Error( 'cvd_panel_order', 'Pedido no encontrado.', array( 'status' => 404 ) ); }
+		self::enter( $params );
+		$actor = absint( get_option( self::ACTOR_OPTION, 0 ) );
+		if ( $actor ) { wp_set_current_user( $actor ); }
+		$mid       = absint( $order->get_meta( '_cvd_messenger_user_id', true ) );
+		$messenger = $mid ? get_userdata( $mid ) : null;
+		if ( ! $messenger ) { return new WP_Error( 'cvd_panel_to_store', 'Este pedido todavía no tiene mensajero asignado.', array( 'status' => 409 ) ); }
+		$result = CVD_Delivery::messenger_marks_to_store( $order, $messenger, 'panel_core' );
+		if ( ! in_array( $result, array( 'to_store', 'already_to_store' ), true ) ) {
+			$fresh = wc_get_order( $order_id );
+			if ( ! $fresh instanceof WC_Order || 'to_store' !== CVD_Delivery::status( $fresh ) ) {
+				return new WP_Error( 'cvd_panel_to_store', 'No se pudo marcar «En camino a tienda» (' . $result . ').', array( 'status' => 409, 'result' => $result ) );
+			}
+		}
+		$fresh = wc_get_order( $order_id );
+		$stage = sanitize_key( (string) $fresh->get_meta( '_casa_viva_messenger_stage', true ) );
+		if ( 'en_camino_tienda' !== $stage ) { $fresh->update_meta_data( '_casa_viva_messenger_stage', 'en_camino_tienda' ); $fresh->save(); }
+		$row = class_exists( 'CVD_Sales' ) && method_exists( 'CVD_Sales', 'payload' ) ? CVD_Sales::payload( wc_get_order( $order_id ) ) : array( 'id' => $order_id );
+		if ( class_exists( 'CVD_Public_Vale' ) ) { $row = CVD_Public_Vale::enrich_panel_order( $row ); }
+		$row = $row + self::delivery_stage_fields( $order_id );
+		return self::no_cache( array( 'message' => 'already_to_store' === $result ? 'El mensajero ya iba camino a la tienda.' : 'Mensajero en camino a la tienda.', 'result' => $result, 'order' => $row ) + self::delivery_stage_fields( $order_id ) );
+	}
+
+	/**
+	 * GET /panel/palla (y /panel/palla/snapshot): saldo real de la parte de Pa'llá por mensajero
+	 * (libro wp_cvd_palla_parte_ledger: carreras no anuladas − pagos), dinero de pedidos pendiente (USD),
+	 * carreras abiertas y pedidos de entrega sin mensajero.
+	 */
+	public static function palla_snapshot(): WP_REST_Response {
+		global $wpdb;
+		$ledger = class_exists( 'CVD_Palla_Parte_Ledger' );
+		$ids    = array();
+		if ( $ledger ) { $ids = array_map( 'absint', $wpdb->get_col( 'SELECT DISTINCT messenger_user_id FROM ' . CVD_Palla_Parte_Ledger::table() ) ); }
+		foreach ( get_users( array( 'role' => 'cvd_messenger', 'fields' => 'ID' ) ) as $id ) { $ids[] = (int) $id; }
+		$cash = class_exists( 'CVD_Messenger_Cash' ) ? CVD_Messenger_Cash::report() : array();
+		$cash_by = array();
+		foreach ( (array) ( $cash['byMessenger'] ?? array() ) as $m ) { $cash_by[ absint( $m['messengerId'] ?? 0 ) ] = $m; }
+		$ids = array_unique( array_merge( $ids, array_keys( $cash_by ) ) );
+		$messengers = array();
+		foreach ( $ids as $id ) {
+			if ( ! $id ) { continue; }
+			$u = get_userdata( $id );
+			if ( ! $u ) { continue; }
+			$s = $ledger ? CVD_Palla_Parte_Ledger::saldo( $id ) : ( class_exists( 'CVD_Palla_Parte' ) ? CVD_Palla_Parte::saldo( $id ) : array( 'acumulado' => 0, 'pagado' => 0, 'pendiente' => 0 ) );
+			$pending_cup = (int) $s['pendiente'];
+			$orders_usd  = 0.0;
+			$orders_n    = 0;
+			if ( isset( $cash_by[ $id ] ) ) {
+				$orders_usd = (float) ( $cash_by[ $id ]['totals']['USD'] ?? 0 );
+				$orders_n   = count( (array) ( $cash_by[ $id ]['orders'] ?? array() ) );
+			}
+			$messengers[] = array(
+				'messengerId'        => $id,
+				'name'               => $u->display_name,
+				'pallaPendingCup'    => $pending_cup,
+				'pallaAccumulatedCup'=> (int) $s['acumulado'],
+				'pallaPaidCup'       => (int) $s['pagado'],
+				'ordersPendingUsd'   => round( $orders_usd, 2 ),
+				'ordersPendingCount' => $orders_n,
+				'settled'            => 0 === $pending_cup && $orders_usd <= 0,
+				'canSettle'          => $pending_cup > 0 || $orders_usd > 0,
+			);
+		}
+		usort( $messengers, static fn( $a, $b ) => ( $b['pallaPendingCup'] <=> $a['pallaPendingCup'] ) ?: strcasecmp( $a['name'], $b['name'] ) );
+
+		$open = array();
+		$unassigned = array();
+		foreach ( wc_get_orders( array( 'limit' => 300, 'status' => array( 'wc-processing', 'wc-on-hold', 'wc-pending' ), 'orderby' => 'date', 'order' => 'DESC' ) ) as $o ) {
+			if ( ! class_exists( 'CVD_Delivery' ) ) { break; }
+			if ( 'pickup' === sanitize_key( (string) $o->get_meta( '_cvd_fulfillment_type', true ) ) ) { continue; }
+			$ds  = CVD_Delivery::status( $o );
+			$mid = absint( $o->get_meta( '_cvd_messenger_user_id', true ) );
+			$row = array(
+				'id' => $o->get_id(), 'number' => $o->get_order_number(), 'customer' => $o->get_formatted_billing_full_name(),
+				'deliveryStatusCode' => $ds, 'messengerStage' => self::messenger_stage( $ds ),
+				'messengerId' => $mid ?: null, 'messengerName' => $mid && get_userdata( $mid ) ? get_userdata( $mid )->display_name : '',
+				'feeCup' => class_exists( 'CVD_Shipping_Rates' ) ? (int) CVD_Shipping_Rates::order_fee( $o ) : absint( $o->get_meta( '_cvd_shipping_fee_cup', true ) ),
+			);
+			if ( $mid && in_array( $ds, array( 'assigned', 'accepted', 'to_store', 'picked_up', 'handed_over' ), true ) ) { $open[] = $row; }
+			if ( ! $mid && in_array( $ds, array( 'unassigned', 'offered' ), true ) ) { $unassigned[] = $row; }
+		}
+		return self::no_cache( array(
+			'messengers'       => $messengers,
+			'openRides'        => $open,
+			'unassignedRides'  => $unassigned,
+			'totals'           => array(
+				'pallaPendingCup'  => array_sum( array_column( $messengers, 'pallaPendingCup' ) ),
+				'ordersPendingUsd' => round( array_sum( array_column( $messengers, 'ordersPendingUsd' ) ), 2 ),
+			),
+			'source'           => $ledger ? 'wp_cvd_palla_parte_ledger' : 'CVD_Palla_Parte',
+			'serverTime'       => current_time( 'mysql' ),
+		) );
+	}
+
 }

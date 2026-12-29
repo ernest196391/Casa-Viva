@@ -36,6 +36,7 @@ final class CVD_Palla_Push {
 	public static function routes(): void {
 		$auth = array( 'CVD_Palla_Api', 'permission' );
 		register_rest_route( self::NS, '/palla/push', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'device_status' ), 'permission_callback' => $auth ),
 			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'subscribe' ), 'permission_callback' => $auth ),
 			array( 'methods' => 'DELETE', 'callback' => array( __CLASS__, 'unsubscribe' ), 'permission_callback' => $auth ),
 		) );
@@ -52,7 +53,7 @@ final class CVD_Palla_Push {
 	 */
 	public static function app_config( WP_REST_Request $request ): WP_REST_Response {
 		$me = CVD_Palla::request_user( $request );
-		if ( ! self::allowed( $me ) ) { return self::out( array( 'ok' => false, 'result' => 'not_allowed' ) ); }
+		if ( ! $me instanceof WP_User || ! self::allowed_channel( $me ) ) { return self::out( array( 'ok' => false, 'result' => 'not_allowed' ) ); }
 		$url = (string) get_option( 'cvd_palla_ntfy_url', '' );
 		if ( 0 !== strpos( $url, 'https://' ) ) { return self::out( array( 'ok' => false, 'result' => 'no_server' ) ); }
 		$topic = (string) get_user_meta( $me->ID, self::NTFY_TOPIC, true );
@@ -90,8 +91,12 @@ final class CVD_Palla_Push {
 	}
 
 	public static function allowed( WP_User $user ): bool {
+		return self::allowed_channel( $user ) && '' !== CVD_Web_Push::public_key();
+	}
+
+	private static function allowed_channel( WP_User $user ): bool {
 		$mode = self::mode();
-		if ( 'no' === $mode || '' !== CVD_Palla::blocked_reason( $user ) || '' === CVD_Web_Push::public_key() ) { return false; }
+		if ( 'no' === $mode || '' !== CVD_Palla::blocked_reason( $user ) ) { return false; }
 		return 'si' === $mode || in_array( $user->ID, self::testers(), true );
 	}
 
@@ -101,6 +106,11 @@ final class CVD_Palla_Push {
 	}
 
 	// ------------------------------------------------------------------ Alta del teléfono
+
+	public static function device_status( WP_REST_Request $request ): WP_REST_Response {
+		$me = CVD_Palla::request_user( $request );
+		return self::out( array( 'web' => CVD_Web_Push::is_palla_device( (int) $me->ID ), 'ntfy' => '' !== (string) get_user_meta( $me->ID, self::NTFY_TOPIC, true ) ) );
+	}
 
 	/** POST palla/push {endpoint}: guarda el teléfono como «de Pa'llá» y deja la cookie con la que pide el último aviso. */
 	public static function subscribe( WP_REST_Request $request ) {
@@ -140,23 +150,23 @@ final class CVD_Palla_Push {
 	// ------------------------------------------------------------------ Los avisos
 
 	/** Mensajeros con un teléfono de Pa'llá dado de alta y con permiso de avisos. */
-	private static function subscribers(): array {
+	private static function subscribers( bool $independent_channels = false ): array {
 		global $wpdb;
 		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT user_id FROM ' . CVD_Web_Push::subscriptions_table() . ' WHERE failure_count<5 AND user_agent LIKE %s', $wpdb->esc_like( CVD_Web_Push::PALLA_DEVICE ) . '%' ) );
 		$ids = array_merge( (array) $ids, (array) $wpdb->get_col( $wpdb->prepare( "SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key=%s AND meta_value<>''", self::NTFY_TOPIC ) ) );
 		$out = array();
 		foreach ( array_unique( array_map( 'absint', $ids ) ) as $id ) {
 			$user = get_userdata( $id );
-			if ( $user && self::allowed( $user ) ) { $out[] = $user; }
+			if ( $user && ( $independent_channels ? self::allowed_channel( $user ) : self::allowed( $user ) ) ) { $out[] = $user; }
 		}
 		return $out;
 	}
 
-	private static function send( int $user_id, WC_Order $order, string $type, string $title, string $message, string $hash ): void {
+	private static function send( int $user_id, WC_Order $order, string $type, string $title, string $message, string $hash, bool $blocking = true ): void {
 		if ( ! in_array( $type, self::types(), true ) ) { return; }
 		$user = get_userdata( $user_id );
 		if ( ! $user || ! self::allowed( $user ) ) { return; }
-		CVD_Web_Push::notify_palla( $user_id, $order->get_id(), $type, $title, $message, home_url( '/palla/' ) . $hash );
+		CVD_Web_Push::notify_palla( $user_id, $order->get_id(), $type, $title, $message, home_url( '/palla/' ) . $hash, $blocking );
 		self::ntfy( $user_id, $title, $message, home_url( '/palla/' ) . $hash, array( $type, 'o' . $order->get_id() ) );
 	}
 
@@ -184,13 +194,13 @@ final class CVD_Palla_Push {
 		$url = (string) get_option( 'cvd_palla_ntfy_url', '' );
 		$token = (string) get_option( 'cvd_palla_ntfy_token', '' );
 		if ( '' === $topic || 0 !== strpos( $url, 'https://' ) || '' === $token ) { return false; }
-		wp_remote_post( $url, array(
+		$response = wp_remote_post( $url, array(
 			'timeout'  => 5,
 			'blocking' => false,
 			'headers'  => array( 'Authorization' => 'Bearer ' . $token, 'Content-Type' => 'application/json' ),
 			'body'     => wp_json_encode( array( 'topic' => $topic, 'title' => $title, 'message' => $message, 'click' => $click, 'priority' => 5, 'tags' => array_merge( array( 'motor_scooter' ), $tags ) ) ), // 3.14.82: la app 1.2 lee el tipo y la carrera («o<id>»)
 		) );
-		return true;
+		return ! is_wp_error( $response );
 	}
 
 	/** Dirección, productos, total y día: si cambian con la carrera en curso, se avisa al mensajero. */
@@ -204,11 +214,19 @@ final class CVD_Palla_Push {
 		if ( self::$busy || 'no' === self::mode() || ! $order instanceof WC_Order || $order instanceof WC_Order_Refund || 'shop_order' !== $order->get_type() ) { return; }
 		if ( 'pickup' === $order->get_meta( '_cvd_fulfillment_type', true ) || CVD_Tarjeta_Carrera::is_test( $order ) ) { return; }
 		if ( '' !== (string) $order->get_meta( '_cvd_ensayo', true ) ) { return; } // 3.14.82: la carrera de ensayo nunca avisa a nadie (29-oct salió como libre)
+		if ( CVD_Delivery::publishing_offer( $order->get_id() ) ) { return; } // La publicación normal avisa después del COMMIT.
 		self::$busy = true;
 		try { self::check( $order ); } catch ( Throwable $e ) { error_log( 'Pa\'llá avisos: ' . $e->getMessage() ); } finally { self::$busy = false; } // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 	}
 
-	private static function check( WC_Order $order ): void {
+	/** La alerta sale al publicar; la visibilidad y la toma conservan la sincronización con el grupo. */
+	public static function offer_published( WC_Order $order, array $messengers ): void {
+		if ( 'no' === self::mode() || CVD_Tarjeta_Carrera::is_test( $order )
+			|| '' !== (string) $order->get_meta( '_cvd_ensayo', true ) ) { return; }
+		self::check( $order, array_map( 'intval', wp_list_pluck( $messengers, 'ID' ) ) );
+	}
+
+	private static function check( WC_Order $order, ?array $first_wave = null ): void {
 		$id = $order->get_id();
 		$n = (string) $order->get_order_number();
 		$status = CVD_Delivery::status( $order );
@@ -224,20 +242,40 @@ final class CVD_Palla_Push {
 			$had = absint( $prev );
 			$skip = array_map( 'absint', (array) $order->get_meta( '_cvd_delivery_rejected_by', true ) );
 			if ( $had && $actor !== $had && ! in_array( $had, $skip, true ) ) {
-				self::send( $had, $order, 'lost', '#' . $n . ' ya no está a tu nombre', 'La tienda la volvió a dejar libre. Si tienes el paquete, llama a la tienda.', '#carreras' );
+				self::send( $had, $order, 'lost', '#' . $n . ' ya no está a tu nombre', 'La tienda la volvió a dejar libre. Si tienes el paquete, llama a la tienda.', '#carreras', null === $first_wave );
 			}
 			set_transient( 'cvd_palla_owner_' . $id, 0, self::TTL );
 			$at = (string) $order->get_meta( '_cvd_delivery_offered_at', true );
-			// 3.14.191: suena cuando ya está en el grupo (se vuelve a mirar al guardar «publicada en el grupo»).
-			if ( class_exists( 'CVD_Palla_Api' ) && ! CVD_Palla_Api::group_ready( $order ) ) { return; }
+			// Se conserva el disparador histórico para ofertas que llegan por otros guardados.
+			if ( null === $first_wave && class_exists( 'CVD_Palla_Api' ) && ! CVD_Palla_Api::group_ready( $order ) ) { return; }
+			if ( ! in_array( 'offer', self::types(), true ) ) { return; }
 			if ( '' !== $at && get_transient( 'cvd_palla_offer_' . $id ) !== $at ) {
 				set_transient( 'cvd_palla_offer_' . $id, $at, self::TTL );
 				$fee = absint( $order->get_meta( '_cvd_shipping_fee_cup', true ) ) ?: (int) round( CVD_Delivery::courier_amount( $order ) );
-				foreach ( self::subscribers() as $user ) {
+				$title = '🛵 Carrera libre #' . $n;
+				$message = $zone . ( $fee > 0 ? ' · ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : '' ) . ' · abre Pa\'llá para verla';
+				$click = home_url( '/palla/#carreras' );
+				$recipients = array();
+				foreach ( self::subscribers( true ) as $user ) {
 					if ( in_array( $user->ID, $skip, true ) ) { continue; }
+					if ( null !== $first_wave && ! in_array( (int) $user->ID, $first_wave, true ) ) { continue; }
 					if ( class_exists( 'CVD_Palla_Disponible' ) && ! CVD_Palla_Disponible::wants_offer( $user->ID, $order ) ) { continue; } // 3.14.83: solo a los disponibles
-					self::send( $user->ID, $order, 'offer', '🛵 Carrera libre #' . $n, $zone . ( $fee > 0 ? ' · ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : '' ) . ' · toca para verla y cogerla', '#carreras' );
+					$recipients[] = $user->ID;
 				}
+				$topics = array();
+				$queued = array();
+				$web = array();
+				foreach ( $recipients as $uid ) {
+					if ( '' !== (string) get_user_meta( $uid, self::NTFY_TOPIC, true ) ) { $topics[] = $uid; }
+					if ( self::ntfy( $uid, $title, $message, $click, array( 'offer', 'o' . $id ) ) ) { $queued[] = $uid; }
+				}
+				if ( class_exists( 'CVD_Web_Push' ) && '' !== CVD_Web_Push::public_key() ) {
+					foreach ( $recipients as $uid ) {
+						$count = CVD_Web_Push::notify_palla( $uid, $id, 'offer', $title, $message, $click, false );
+						if ( $count ) { $web[ $uid ] = $count; }
+					}
+				}
+				error_log( 'Pa\'llá offer ' . $id . ' ' . wp_json_encode( array( 'recipients' => $recipients, 'web_enviados' => (object) $web, 'ntfy_con_tema' => $topics, 'ntfy_enviados' => $queued ) ) );
 			}
 			return;
 		}

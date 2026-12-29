@@ -639,6 +639,11 @@ final class CVD_Bot_Bridge {
 	 */
 	public static function claim_by_messenger( WC_Order $order, WP_User $messenger, string $source, array $ctx = array() ): array {
 		$palla = 'palla' === $source;
+		// parte-app-1612: mensajero que pasó del tope de la parte de la app → no se le dan carreras nuevas (grupo, relevo, ventana).
+		// Devuelve «taken»: en el grupo el bot no le escribe nada. Las carreras que ya tiene siguen.
+		if ( class_exists( 'CVD_Palla_Parte' ) && absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) !== (int) $messenger->ID && CVD_Palla_Parte::paused( (int) $messenger->ID ) ) {
+			return array( 'result' => 'taken', 'parte' => 'tope' );
+		}
 		// 3.14.192 (Ernesto t95u): ventana de 10 s. Solo grupo y Pa'llá (ctx window); al resolver, skip_window.
 		if ( ! empty( $ctx['window'] ) && empty( $ctx['skip_window'] ) && class_exists( 'CVD_Ventana_Yo' ) && CVD_Ventana_Yo::enabled()
 			&& ! absint( $order->get_meta( '_cvd_messenger_user_id', true ) ) && 'offered' === CVD_Delivery::status( $order ) && '' === CVD_Delivery::blocks_dispatch( $order ) ) {
@@ -651,7 +656,7 @@ final class CVD_Bot_Bridge {
 		if ( class_exists( 'CVD_Cadena_Mensajeros' ) ) {
 			$chain = CVD_Cadena_Mensajeros::claim_assigned( $order, $messenger );
 			if ( false === $chain ) { return array( 'result' => 'taken' ); }
-			if ( true === $chain ) { $fresh = wc_get_order( $order->get_id() ); return array( 'result' => 'won', 'messenger' => $messenger->display_name, 'voucher' => self::voucher( $fresh ), 'chain' => 'backup' ); }
+			if ( true === $chain ) { $fresh = wc_get_order( $order->get_id() ); if ( $palla && $fresh instanceof WC_Order ) { $fresh->update_meta_data( '_cvd_palla_claimed_at', current_time( 'mysql', true ) ); $fresh->update_meta_data( '_cvd_palla_bot', '1' ); $fresh->save(); } return array( 'result' => 'won', 'messenger' => $messenger->display_name, 'voucher' => self::voucher( $fresh ), 'chain' => 'backup' ); }
 			$order = wc_get_order( $order->get_id() ) ?: $order;
 		}
 		$current_owner = absint( $order->get_meta( '_cvd_messenger_user_id', true ) );
@@ -722,10 +727,7 @@ final class CVD_Bot_Bridge {
 			'atomic_mutation'   => static function ( WC_Order $locked, $from, $to, $actor, string $at ) use ( $messenger, $how ): void {
 				// 3.14.160: se apunta la suelta y, si hay 2.º, queda marcada para pasarle a él (antes de borrar nada).
 				if ( class_exists( 'CVD_Cadena_Mensajeros' ) ) { CVD_Cadena_Mensajeros::on_release( $locked, $messenger, $at ); }
-				$locked->delete_meta_data( '_cvd_messenger_user_id' );
-				$locked->delete_meta_data( '_cvd_direct_assignment' ); // ya no es directa: sale al grupo como cualquier oferta
-				$locked->delete_meta_data( '_cvd_delivery_accepted_at' );
-				$locked->delete_meta_data( '_cvd_to_store_at' );
+				CVD_Delivery::clear_messenger_metas( $locked ); // limpia todas las metas de mensajero (sin restos fantasma)
 				$locked->delete_meta_data( '_cvd_bot_eta' );
 				$locked->delete_meta_data( '_cvd_bot_eta_at' );
 				// Oferta nueva: el bot la ve como no anunciada y el reloj de «oferta vieja» empieza otra vez.
@@ -1125,6 +1127,40 @@ final class CVD_Bot_Bridge {
 		return array( 'name' => trim( $order->get_shipping_first_name() . ' ' . $order->get_shipping_last_name() ) ?: $order->get_formatted_billing_full_name(), 'phone' => preg_replace( '/\D+/', '', (string) $phone ) );
 	}
 
+	/** NB-262: cada línea del pedido con su variación exacta y la foto propia de esa variación. */
+	private static function structured_items( WC_Order $order ): array {
+		$out = array();
+		foreach ( $order->get_items( 'line_item' ) as $item_id => $item ) {
+			if ( ! $item instanceof WC_Order_Item_Product ) { continue; }
+			$line         = CVD_Order_Lines::line( $order, $item );
+			$product      = $item->get_product();
+			$variation_id = (int) $item->get_variation_id();
+			$parent       = $variation_id ? wc_get_product( (int) $item->get_product_id() ) : null;
+			$name         = $parent ? wp_strip_all_tags( $parent->get_name() ) : wp_strip_all_tags( $item->get_name() );
+			$variation    = '';
+			if ( $variation_id && class_exists( 'CVD_Receipt_Links' ) && method_exists( 'CVD_Receipt_Links', 'variation_label' ) ) {
+				$variation = CVD_Receipt_Links::variation_label( $item );
+			}
+			if ( $variation_id && '' === $variation ) {
+				$full = wp_strip_all_tags( $item->get_name() );
+				$variation = ( $parent && str_starts_with( $full, $name . ' - ' ) ) ? trim( substr( $full, strlen( $name ) + 3 ) ) : '';
+			}
+			$out[] = array(
+				'item_id'      => (int) $item_id,
+				'product_id'   => (int) $item->get_product_id(),
+				'variation_id' => $variation_id,
+				'name'         => $name,
+				'variation'    => $variation,
+				'quantity'     => (int) $line['quantity'],
+				'unit_price'   => (float) $line['unit'],
+				'line_total'   => (float) $line['total'],
+				'image_url'    => (string) CVD_Order_Lines::photo_url( $item, 'full' ),
+			);
+			unset( $product );
+		}
+		return $out;
+	}
+
 	/** Vale completo: solo se entrega al mensajero que ganó la carrera. */
 	private static function voucher( WC_Order $order ): array {
 		$address = trim( implode( ', ', array_filter( array( $order->get_shipping_address_1() ?: $order->get_billing_address_1(), $order->get_shipping_address_2() ?: $order->get_billing_address_2() ) ) ) );
@@ -1170,6 +1206,9 @@ final class CVD_Bot_Bridge {
 			// 3.14.54 (D103, mejora 6 del diagnóstico del 23-oct): tarjeta de carrera firmada (48 h) con Recogí · Entregado · Problema · Ya no puedo.
 			'cardUrl'     => class_exists( 'CVD_Tarjeta_Carrera' ) ? CVD_Tarjeta_Carrera::url( $order ) : '',
 			'images'      => self::images( $order ),
+			// NB-262 (25-dic-2026, #12773): líneas estructuradas con color/variación y foto exacta, para que CORE no
+			// tenga que adivinar el color desde el texto (el nombre lleva «—» y el lector lo cortaba). Solo se añade.
+			'structured_items' => self::structured_items( $order ),
 			'gestora'     => 'gestora' === sanitize_key( (string) $order->get_meta( '_cvd_owner_type', true ) ) ? (string) $order->get_meta( '_cvd_owner_display_name', true ) : '',
 			'gestoraPhone'=> self::gestora_phone( $order ),
 		);

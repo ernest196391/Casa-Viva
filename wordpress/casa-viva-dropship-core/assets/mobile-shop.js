@@ -80,29 +80,97 @@
       return parts.join(" · ");
     };
     var saved = null;
-    var restore = function () {
-      var img = mainImg();
-      if (!saved || !img) return;
-      Object.keys(saved).forEach(function (attr) { if (saved[attr] === null) img.removeAttribute(attr); else img.setAttribute(attr, saved[attr]); });
-      saved = null;
+    var savedThumb = null;
+    var currentVariation = null;
+    var mainImg = function () {
+      // Siempre la foto de la PRIMERA diapositiva (la grande al inicio), no la que esté visible tras deslizar.
+      return gallery && (gallery.querySelector(".woocommerce-product-gallery__wrapper > .woocommerce-product-gallery__image img") || gallery.querySelector("img"));
     };
-    // WooCommerce ya cambia la foto si el tema usa su galería; esto es por si no lo hizo (galería propia, foto perezosa).
-    var ensureMain = function (image) {
+    var firstThumb = function () { return gallery && gallery.querySelector(".flex-control-nav li:first-child img, .flex-control-thumbs li:first-child img"); };
+    var wrapperShift = function () {
+      var w = gallery && gallery.querySelector(".woocommerce-product-gallery__wrapper");
+      if (!w) return 0;
+      var t = window.getComputedStyle(w).transform;
+      if (!t || t === "none") return 0;
+      var nums = t.slice(t.indexOf("(") + 1, -1).split(",");
+      return Math.abs(parseFloat(nums.length === 16 ? nums[12] : nums[4]) || 0);
+    };
+    var sliderToStart = function () {
+      if (!$ || !gallery || !$.fn || typeof $.fn.flexslider !== "function") return;
+      var $g = $(gallery);
+      var slider = $g.data("flexslider");
+      if (!slider || !slider.vars) return;
+      if (slider.currentSlide === 0 && wrapperShift() < 2) return;
+      var speed = slider.vars.animationSpeed;
+      slider.vars.animationSpeed = 0;
+      try { $g.flexslider(0); } catch (e) {}
+      slider.vars.animationSpeed = speed;
+    };
+    var restoreAttrs = function (el, bag) {
+      if (!el || !bag) return;
+      Object.keys(bag).forEach(function (attr) { if (bag[attr] === null) el.removeAttribute(attr); else el.setAttribute(attr, bag[attr]); });
+    };
+    var restore = function () {
+      restoreAttrs(mainImg(), saved);
+      saved = null;
+      restoreAttrs(firstThumb(), savedThumb);
+      savedThumb = null;
+      sliderToStart();
+    };
+    // 25-dic: si la foto de la variación ya está en la galería (p. ej. Blanco en #118), WooCommerce NO cambia la
+    // foto grande: desliza el carrusel hasta esa foto (1–3 s pasando por otras fotos, y en blanco si es perezosa).
+    // Aquí la foto de la variación se pone directamente en la primera diapositiva y el carrusel vuelve al inicio
+    // sin animación, así el cambio es inmediato. Solo presentación: no toca precio, stock ni pedido.
+    var putMain = function (image) {
       var img = mainImg();
-      if (!img || !image || !image.src || gallery.querySelector(".flex-control-nav")) return; // con miniaturas, Woo pasa a la del diseño
-      var want = file(image.full_src || image.src), have = [img.currentSrc, img.getAttribute("src"), img.getAttribute("data-src"), img.getAttribute("data-large_image")].map(file);
-      if (have.indexOf(want) > -1 || have.indexOf(file(image.src)) > -1) return;
+      if (!img || !image || !image.src) return;
       if (!saved) {
         saved = {};
-        ["src", "srcset", "sizes", "data-src", "data-srcset", "data-large_image", "alt"].forEach(function (attr) { saved[attr] = img.getAttribute(attr); });
+        ["src", "srcset", "sizes", "data-src", "data-srcset", "data-large_image", "data-large_image_width", "data-large_image_height", "alt", "title", "width", "height", "loading"].forEach(function (attr) { saved[attr] = img.getAttribute(attr); });
       }
-      img.setAttribute("src", image.src);
-      if (image.srcset) img.setAttribute("srcset", image.srcset); else img.removeAttribute("srcset");
-      if (image.sizes) img.setAttribute("sizes", image.sizes);
-      img.removeAttribute("data-src");
-      img.removeAttribute("data-srcset");
-      if (image.full_src) img.setAttribute("data-large_image", image.full_src);
-      if (image.alt) img.setAttribute("alt", image.alt);
+      var want = file(image.full_src || image.src);
+      var have = [img.currentSrc, img.getAttribute("src"), img.getAttribute("data-large_image")].map(file);
+      if (have.indexOf(want) === -1 && have.indexOf(file(image.src)) === -1) {
+        img.setAttribute("src", image.src);
+        if (image.srcset) img.setAttribute("srcset", image.srcset); else img.removeAttribute("srcset");
+        if (image.sizes) img.setAttribute("sizes", image.sizes);
+        img.removeAttribute("data-src");
+        img.removeAttribute("data-srcset");
+        if (image.full_src) img.setAttribute("data-large_image", image.full_src);
+        if (image.full_src_w) img.setAttribute("data-large_image_width", image.full_src_w);
+        if (image.full_src_h) img.setAttribute("data-large_image_height", image.full_src_h);
+        if (image.alt) img.setAttribute("alt", image.alt);
+        img.setAttribute("loading", "eager");
+        var link = img.closest("a");
+        if (link && image.full_src) link.setAttribute("href", image.full_src);
+        var slide = img.closest(".woocommerce-product-gallery__image");
+        var zoom = slide && slide.querySelector("img.zoomImg");
+        if (zoom && image.full_src) zoom.setAttribute("src", image.full_src);
+      }
+      var th = firstThumb();
+      var thumbSrc = image.gallery_thumbnail_src || image.thumb_src;
+      if (th && thumbSrc && file(th.getAttribute("src")) !== file(thumbSrc)) {
+        if (!savedThumb) {
+          savedThumb = {};
+          ["src", "srcset", "sizes", "alt"].forEach(function (attr) { savedThumb[attr] = th.getAttribute(attr); });
+        }
+        th.setAttribute("src", thumbSrc);
+        th.removeAttribute("srcset");
+        th.removeAttribute("sizes");
+      }
+    };
+    var ensureMain = function (image) {
+      if (!gallery || !image || !image.src) return;
+      sliderToStart();
+      putMain(image);
+    };
+    var settle = function (image) {
+      [0, 40, 120, 260, 450, 700, 1000].forEach(function (ms) {
+        window.setTimeout(function () {
+          if (!currentVariation || currentVariation.image !== image) return;
+          ensureMain(image);
+        }, ms);
+      });
     };
     $(form).on("found_variation", function (event, variation) {
       var name = chosenName();
@@ -113,9 +181,10 @@
       var pic = box.querySelector("img");
       if (thumb) { pic.src = thumb; pic.alt = name; pic.hidden = false; } else { pic.hidden = true; }
       box.hidden = false;
-      window.setTimeout(function () { ensureMain(image); }, 150);
+      currentVariation = variation;
+      if (image && image.src) settle(image);
     });
-    $(form).on("reset_data hide_variation", function () { box.hidden = true; restore(); });
+    $(form).on("reset_data hide_variation", function () { box.hidden = true; currentVariation = null; restore(); window.setTimeout(function () { if (!currentVariation) restore(); }, 80); });
     box.addEventListener("click", function () {
       if (gallery) gallery.scrollIntoView({ behavior: "smooth", block: "start" });
     });

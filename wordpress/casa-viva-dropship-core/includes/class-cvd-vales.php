@@ -389,7 +389,7 @@ final class CVD_Vales {
 			$loc = sanitize_text_field( (string) $in['locality'] );
 			$old = (string) $order->get_meta( '_cvd_locality', true );
 			if ( '' !== $loc && $loc !== $old ) {
-				$quote = class_exists( 'CVD_Shipping_Rates' ) ? CVD_Shipping_Rates::quote( $order->get_billing_city(), $loc ) : array();
+				$quote = class_exists( 'CVD_Shipping_Rates' ) ? CVD_Shipping_Rates::quote( $order->get_billing_city(), $loc, CVD_Shipping_Rates::order_size_counts( $order ) ) : array(); // nb305: con tamaños
 				$official = 'zone' === ( $quote['status'] ?? '' ) ? (string) $quote['label'] : $loc;
 				$set( 'reparto', $old, $official, static function ( $v ) use ( $order, $quote ): void {
 					$order->update_meta_data( '_cvd_locality', $v );
@@ -400,7 +400,7 @@ final class CVD_Vales {
 				// La tarifa sale sola de la tabla del reparto corregido (si la administración no puso una a mano).
 				if ( ! $fee_given && 'zone' === ( $quote['status'] ?? '' ) && absint( $quote['fee'] ?? 0 ) && 'delivery' === $order->get_meta( '_cvd_fulfillment_type', true ) ) {
 					$old_fee = absint( $order->get_meta( '_cvd_shipping_fee_cup', true ) );
-					$set( 'mensajería', $old_fee, absint( $quote['fee'] ), static function ( $v ) use ( $order ): void { self::write_fee( $order, (int) $v, 'zone' ); } );
+					$set( 'mensajería', $old_fee, absint( $quote['fee'] ), static function ( $v ) use ( $order, $quote ): void { self::write_fee( $order, (int) $v, 'zone' ); self::write_breakdown( $order, $quote ); } );
 				}
 			}
 		}
@@ -411,9 +411,20 @@ final class CVD_Vales {
 		return $changes;
 	}
 
+	/** nb305: desglose de la tarifa dinámica tras corregir el reparto. */
+	private static function write_breakdown( WC_Order $order, array $quote ): void {
+		$fee = absint( $order->get_meta( '_cvd_shipping_fee_cup', true ) );
+		$order->update_meta_data( '_cvd_shipping_base_fee_cup', absint( $quote['base_fee'] ?? $fee ) );
+		$order->update_meta_data( '_cvd_shipping_surcharge_cup', absint( $quote['surcharge'] ?? 0 ) );
+		$order->update_meta_data( '_cvd_shipping_breakdown', sanitize_text_field( (string) ( $quote['breakdown'] ?? '' ) ) );
+		if ( isset( $quote['counts'] ) ) { $order->update_meta_data( '_cvd_shipping_counts', wp_json_encode( $quote['counts'] ) ); }
+		$order->update_meta_data( '_cvd_shipping_rate_version', CVD_Shipping_Rates::VERSION );
+	}
+
 	private static function write_fee( WC_Order $order, int $fee, string $status ): void {
 		$order->update_meta_data( '_cvd_shipping_fee_cup', $fee );
 		$order->update_meta_data( '_cvd_shipping_courier_amount_cup', number_format( max( 0, $fee - (float) $order->get_meta( '_cvd_shipping_platform_amount_cup', true ) ), 2, '.', '' ) );
+		if ( class_exists( 'CVD_Delivery' ) ) { CVD_Delivery::apply_palla_cut( $order, (float) $fee ); } // tarifas-1612
 		$order->update_meta_data( '_cvd_shipping_rate_status', $fee ? $status : 'pending' );
 	}
 

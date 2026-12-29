@@ -32,7 +32,8 @@ wp_update_user( array( 'ID' => $g->ID, 'display_name' => 'Yudi Prueba' ) );
 update_option( 'cvd_daily_rates', array( 'cup' => 795, 'updated_at' => time(), 'source' => 'test' ) );
 
 $mk = static function ( float $usd, float $rate, string $date, string $name ) use ( $g ): int {
-	$o = wc_create_order();
+	// Core 3.16.1 guarda la tasa de hoy al crear un pedido reciente: estos nacen con su fecha de venta.
+	$o = new WC_Order(); $o->set_date_created( $date ); $o->save();
 	$p = new WC_Product_Simple(); $p->set_name( $name ); $p->set_regular_price( '20' ); $p->save();
 	$o->add_product( $p, 1 );
 	$o->set_currency( 'USD' ); $o->set_date_created( $date ); $o->set_status( 'completed' );

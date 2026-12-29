@@ -99,6 +99,10 @@ final class CVD_Payout_Avisos {
 		$payout = CVD_Payouts::get( $payout_id );
 		if ( ! $payout ) { return; }
 		$view = CVD_Payouts::view( $payout );
+		// Si la gestora tiene Web Push activo y el aviso de pago ya salió por Push, evitar duplicado por WhatsApp.
+		if ( 'paid' === $next && class_exists( 'CVD_Gestora_Push' ) && CVD_Gestora_Push::has_active_push( (int) $view['owner_id'] ) && CVD_Gestora_Push::payout_push_sent( $payout_id ) ) {
+			return;
+		}
 		$phone = CVD_Payout_Math::phone8( $view['whatsapp'] ) ?: $view['phone'];
 		if ( ! $phone ) { return; }
 		$body = 'paid' === $next ? self::text_paid( $view, home_url( '/area-gestoras/#pagos' ) ) : self::text_rejected( $view );

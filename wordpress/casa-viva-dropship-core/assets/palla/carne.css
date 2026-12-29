@@ -1,0 +1,37 @@
+/* carne-1712 + palla-pantallas-perfil-1712: pantalla «Carné de identidad» alineada con Perfil. */
+.pcn { min-height: 100dvh; display: flex; flex-direction: column; background: var(--cv-crema, #F6F1E6); color: #1A1714; font-family: var(--cv-fuente, "Figtree", system-ui, sans-serif); }
+.pcn-top { height: 56px; display: flex; align-items: center; padding: 0 12px; flex: none; }
+.pcn-back { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; color: #1A1714; text-decoration: none; border-radius: 50%; }
+.pcn-back:active { background: rgba(26,23,20,.06); }
+.pcn-back svg { width: 24px; height: 24px; }
+.pcn-main { flex: 1; padding: 4px 20px 20px; display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 480px; margin: 0 auto; box-sizing: border-box; }
+.pcn-h { font: 600 26px/32px var(--cv-fuente, "Figtree", system-ui, sans-serif); margin: 0; color: #1A1714; letter-spacing: -0.02em; }
+.pcn-resumen { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 2px; }
+.pcn-pill { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; font: 600 12px/18px var(--cv-fuente, "Figtree", system-ui, sans-serif); }
+.pcn-pill--pend { background: #EDE7DC; color: #5C554E; }
+.pcn-pill--rev { background: #FFF3D1; color: #8A5A00; }
+.pcn-pill--ok { background: #E3F4E8; color: #1E6F3D; }
+.pcn-pill--mal { background: #FCE6E4; color: #B32D2E; }
+.pcn-sub { margin: 0; font: 400 14px/20px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #6B635B; }
+.pcn-card { background: #FFFFFF; border: 1px solid #E8E2D7; border-radius: 16px; padding: 12px; }
+.pcn-slot { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }
+.pcn-slot[disabled] { cursor: default; }
+.pcn-caja { position: relative; height: 156px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; background: #FAF7F0; }
+.pcn-caja::before { content: ""; position: absolute; inset: 0; border-radius: 12px; pointer-events: none; border: 1.5px dashed #D3CBBD; }
+.pcn-caja--foto::before { border: 1px solid #E8E2D7; }
+.pcn-caja img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pcn-caja svg { width: 44px; height: 34px; color: #5C554E; }
+.pcn-cambiar { position: absolute; right: 10px; bottom: 10px; background: rgba(26,23,20,.78); color: #F6F1E6; font: 500 12px/16px var(--cv-fuente, "Figtree", system-ui, sans-serif); padding: 5px 10px; border-radius: 999px; }
+.pcn-lbl { font: 500 15px/20px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #1A1714; }
+.pcn-estado { display: flex; align-items: center; justify-content: space-between; margin: 10px 2px 0; min-height: 22px; }
+.pcn-est { display: inline-flex; align-items: center; gap: 5px; font: 500 13px/18px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #6B635B; }
+.pcn-est svg { width: 16px; height: 16px; }
+.pcn-est--ok { color: #1E6F3D; }
+.pcn-est--mal { color: #B32D2E; }
+.pcn-motivo { margin: 6px 2px 0; font: 400 13px/18px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #B32D2E; background: #FCE6E4; padding: 8px 10px; border-radius: 10px; }
+.pcn-aviso { margin: 4px 0 0; font: 500 14px/20px var(--cv-fuente, "Figtree", system-ui, sans-serif); color: #B32D2E; }
+.pcn-pie { flex: none; padding: 10px 20px calc(22px + env(safe-area-inset-bottom)); display: flex; justify-content: center; }
+.pcn-btn { width: 100%; max-width: 440px; height: 48px; border: 0; border-radius: 999px; background: #FFC21A; color: #1A1714; font: 600 15px/20px var(--cv-fuente, "Figtree", system-ui, sans-serif); display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 18px; cursor: pointer; }
+.pcn-btn svg { width: 20px; height: 20px; }
+.pcn-btn[disabled] { opacity: .55; }
+.pcn-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }

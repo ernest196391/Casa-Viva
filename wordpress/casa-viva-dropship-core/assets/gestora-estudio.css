@@ -1,95 +1,100 @@
 /* «Mi estudio de fotos» y «Mi contabilidad» (3.14.1; modo Gemini gratis 3.14.3). Usa los colores de .cvga (gestora-app.css). */
-.cvga-chip.is-good{background:#dcefe3;color:#1f5c38}
-.cves .cves-msg{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--ga-soft);font-size:14px}
-.cves .cves-msg.is-bad{background:#f8e1dc;color:#7a2416}
+.cvga-chip.is-good{background:var(--cv-success-bg,#F0FDF4);color:var(--cv-success,#15803D)}
+.cves .cves-msg{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--cv-surface-2,#F4F4F5);font-size:14px}
+.cves .cves-msg.is-bad{background:var(--cv-danger-bg,#FEF2F2);color:var(--cv-danger,#DC2626)}
 .cves-steps{margin:6px 0 12px;padding-left:20px;font-size:14.5px}
 .cves-steps li{margin:4px 0}
-.cves .cvga-field input[type=password],.cves textarea{border:1px solid var(--ga-line);background:var(--ga-bg);border-radius:10px;padding:10px 12px;font:inherit;font-weight:400;font-size:16px;width:100%;color:var(--ga-ink)}
+.cves .cvga-field input[type=password],.cves textarea{border:1px solid #E5E5E7;background:#FFFFFF;border-radius:10px;padding:10px 12px;font:inherit;font-weight:400;font-size:16px;width:100%;color:var(--cv-text,#18181B)}
 .cves textarea{resize:vertical;min-height:64px}
 .cves-make h2{margin:14px 0 8px}
 .cves-make h2:first-child{margin-top:0}
 .cves-hits{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.cves-hit{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--ga-line);background:var(--ga-surface);border-radius:10px;padding:6px 10px;font:inherit;color:var(--ga-ink);cursor:pointer}
-.cves-hit img{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--ga-soft)}
+.cves-hit{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid #E5E5E7;background:#FFFFFF;border-radius:10px;padding:6px 10px;font:inherit;color:var(--cv-text,#18181B);cursor:pointer}
+.cves-hit img{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--cv-surface-2,#F4F4F5)}
 .cves-hit span{display:flex;flex-direction:column;min-width:0}
-.cves-hit small{color:var(--ga-muted)}
-.cves-pick{display:flex;align-items:center;gap:12px;padding:8px;border:1px solid var(--ga-line);border-radius:12px;background:var(--ga-bg)}
-.cves-pick img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--ga-soft)}
+.cves-hit small{color:var(--cv-text-2,#71717A)}
+.cves-pick{display:flex;align-items:center;gap:12px;padding:8px;border:1px solid #E5E5E7;border-radius:12px;background:#FFFFFF}
+.cves-pick img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--cv-surface-2,#F4F4F5)}
 .cves-pick div{flex:1;min-width:0}
 .cves-pick .cvga-note{display:block;margin:2px 0 0}
-.cves-upload{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:14px;font-weight:600}
-.cves-upload small{font-weight:400;color:var(--ga-muted)}
-.cves-upload input{font:inherit;font-weight:400;font-size:14px;color:var(--ga-muted);max-width:100%}
-.cves-upload input::file-selector-button{border:0;border-radius:10px;background:var(--ga-soft);color:var(--ga-ink);padding:9px 14px;font:inherit;font-weight:600;margin-right:10px;cursor:pointer}
+.cves-upload{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:14px;font-weight:500}
+.cves-upload small{font-weight:400;color:var(--cv-text-2,#71717A)}
+.cves-upload input{font:inherit;font-weight:400;font-size:14px;color:var(--cv-text-2,#71717A);max-width:100%}
+.cves-upload input::file-selector-button{border:0;border-radius:10px;background:var(--cv-surface-2,#F4F4F5);color:var(--cv-text,#18181B);padding:9px 14px;font:inherit;font-weight:500;margin-right:10px;cursor:pointer}
 .cves-preview{max-width:160px;border-radius:10px;margin-top:8px}
 .cves-ideas{display:flex;flex-wrap:wrap;gap:8px}
-.cves-idea,.cves-color{border:1px solid var(--ga-line);background:var(--ga-surface);color:var(--ga-ink);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;gap:6px}
-.cves-idea[aria-pressed=true],.cves-color[aria-pressed=true]{background:var(--ga-brand);border-color:var(--ga-brand);color:#fff}
+.cves-idea,.cves-color{border:1px solid #E5E5E7;background:#FFFFFF;color:var(--cv-text,#18181B);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;gap:6px}
+.cves-idea[aria-pressed=true],.cves-color[aria-pressed=true]{background:var(--cv-accent,#0D3B45);border-color:var(--cv-accent,#0D3B45);color:#fff}
 .cves-color img{width:22px;height:22px;border-radius:50%;object-fit:cover}
 .cves-colors{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .cves-colors .cvga-note{margin:0;width:100%}
 .cves-make .cvga-field{margin-top:12px}
-.cves-prompt{margin-top:12px;border:1px dashed var(--ga-line);border-radius:10px;padding:8px 12px}
-.cves-prompt summary{cursor:pointer;font-weight:600;font-size:14px}
-.cves-prompt summary small{font-weight:400;color:var(--ga-muted)}
+.cves-prompt{margin-top:12px;border:1px dashed #E5E5E7;border-radius:10px;padding:8px 12px}
+.cves-prompt summary{cursor:pointer;font-weight:500;font-size:14px}
+.cves-prompt summary small{font-weight:400;color:var(--cv-text-2,#71717A)}
 .cves-prompt textarea{margin-top:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .cves-result:empty{display:none}
 .cves-result{margin-top:14px}
 .cves-gallery-wrap{display:flex;flex-direction:column;gap:6px}
 .cves-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.cves-item{background:var(--ga-surface);border:1px solid var(--ga-line);border-radius:var(--ga-r);overflow:hidden;display:flex;flex-direction:column}
+.cves-item{background:#FFFFFF;border:1px solid #E5E5E7;border-radius:var(--ga-r);overflow:hidden;display:flex;flex-direction:column}
 .cves-item.is-big{max-width:520px}
-.cves-img{display:block;background:var(--ga-soft)}
+.cves-img{display:block;background:var(--cv-surface-2,#F4F4F5)}
 .cves-img img{display:block;width:100%;height:auto}
 .cves-item-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px}
 .cves-item-body .cvga-note{margin:0}
 .cves-item-body .cvga-chip{align-self:flex-start}
 .cves-del{border:0;background:transparent;color:#9a3a2a;font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer;padding:6px}
-.cves-done{color:var(--ga-muted);font-size:13px}
+.cves-done{color:var(--cv-text-2,#71717A);font-size:13px}
 .cves-done:empty{display:none}
 /* 3.14.3 modo Gemini gratis */
 .cves .cves-ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .cves-free h2{margin:0 0 10px}
 .cves-free-steps{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:12px}
-.cves-free-steps li{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--ga-line);border-radius:12px;background:var(--ga-bg)}
+.cves-free-steps li{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid #E5E5E7;border-radius:12px;background:#FFFFFF}
 .cves-free-steps li.is-off{opacity:.55}
 .cves-free-steps li>div{flex:1;min-width:0}
 .cves-free-steps p{margin:2px 0 8px;font-size:15px;line-height:1.35}
-.cves-step-ic{position:relative;display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:var(--ga-brand);color:#fff;flex:none}
+.cves-step-ic{position:relative;display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:var(--cv-accent,#0D3B45);color:#fff;flex:none}
 .cves-step-ic b{position:absolute;top:-4px;right:-4px;width:20px;height:20px;border-radius:50%;background:var(--ga-gold);color:#fff;font-size:12px;line-height:20px;text-align:center}
 .cves-base{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.cves-base img{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--ga-soft)}
+.cves-base img{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--cv-surface-2,#F4F4F5)}
 .cves-base [hidden]{display:none}
-.cves-free .cves-done{display:block;margin-top:6px;color:var(--ga-good);font-weight:600}
-.cves-free .cves-prompt textarea{background:var(--ga-surface)}
-.cves-up-title{margin:18px 0 10px!important;padding-top:14px;border-top:1px solid var(--ga-line)}
+.cves-free .cves-done{display:block;margin-top:6px;color:var(--ga-good);font-weight:500}
+.cves-free .cves-prompt textarea{background:#FFFFFF}
+.cves-up-title{margin:18px 0 10px!important;padding-top:14px;border-top:1px solid #E5E5E7}
 .cves-up{width:100%;min-height:48px;font-size:16px}
 .cves-up-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.cves-link{display:block;margin:12px 0 0;border:0;background:transparent;color:var(--ga-brand);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;padding:6px 0}
+.cves-link{display:block;margin:12px 0 0;border:0;background:transparent;color:var(--cv-accent,#0D3B45);font:inherit;font-weight:500;text-decoration:underline;cursor:pointer;padding:6px 0}
 /* 3.14.16: avisos (VPN, descargar la foto) y «Elegir producto» en una foto de la galería */
 .cves .cves-warn{margin:8px 0;padding:8px 10px;border-radius:10px;background:#fff4dc;color:#6b4a00;font-size:14px}
 .cves-up-tips{margin:0 0 12px;padding:10px 12px 10px 28px;border-radius:10px;background:#fff4dc;color:#6b4a00;font-size:14px;line-height:1.45}
 .cves-up-tips li+li{margin-top:4px}
-.cves-item-pick{margin-top:8px;padding-top:8px;border-top:1px solid var(--ga-line)}
+.cves-item-pick{margin-top:8px;padding-top:8px;border-top:1px solid #E5E5E7}
 .cves-item-pick .cves-search{margin:0}
 .cves-item-pick .cves-link,.cves-item-body .cves-change{margin:4px 0 0;font-size:13.5px}
-.cves-key>summary{cursor:pointer;font-size:14.5px;color:var(--ga-muted);list-style-position:inside}
-.cves-key>summary b{color:var(--ga-ink)}
+.cves-key>summary{cursor:pointer;font-size:14.5px;color:var(--cv-text-2,#71717A);list-style-position:inside}
+.cves-key>summary b{color:var(--cv-text,#18181B)}
 .cves-key[open]>summary{margin-bottom:12px}
 .cves-key .cves-key-off>.cvga-note:first-child{margin-top:0}
 @media (max-width:520px){.cves-gallery{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.cves-item-body .cvga-actions{flex-direction:column;align-items:stretch}.cves-item-body .cvga-btn{white-space:normal}.cves-item.is-big{max-width:none}}
 
 /* Mi contabilidad */
-.cvcx-bar select{border:1px solid var(--ga-line);background:var(--ga-bg);border-radius:10px;padding:10px 12px;font:inherit;font-size:16px;font-weight:400;max-width:260px}
+.cvcx-bar select{border:1px solid #E5E5E7;background:#FFFFFF;border-radius:10px;padding:10px 12px;font:inherit;font-size:16px;font-weight:400;max-width:260px}
 .cvcx-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .cvcx-list{list-style:none;margin:0;padding:0}
-.cvcx-item{padding:12px 0;border-top:1px solid var(--ga-line)}
+.cvcx-item{padding:12px 0;border-top:1px solid #E5E5E7}
 .cvcx-item:first-child{border-top:0}
 .cvcx-name{display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.cvcx-name img{width:44px;height:44px;border-radius:9px;object-fit:cover;background:var(--ga-soft)}
+.cvcx-name img{width:44px;height:44px;border-radius:9px;object-fit:cover;background:var(--cv-surface-2,#F4F4F5)}
 .cvcx-nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px 12px;margin:0}
 .cvcx-nums div{display:flex;flex-direction:column}
-.cvcx-nums dt{font-size:12px;color:var(--ga-muted)}
-.cvcx-nums dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.cvcx-nums dt{font-size:12px;color:var(--cv-text-2,#71717A)}
+.cvcx-nums dd{margin:0;font-weight:500;font-variant-numeric:tabular-nums}
 .cvcx-nums dd.is-good{color:var(--ga-good)}
 @media (max-width:420px){.cvcx-nums{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+/* Refinamientos Casa Viva Design System v2 */
+.cves .cvga-card,.cves details.cvga-card{border-radius:18px;background:var(--cv-surface,#F7F7F8);border:0}
+.cves input[type=text],.cves input[type=password],.cves textarea{background:#FFFFFF !important;border:1px solid #E5E5E7 !important;border-radius:14px !important}
+.cves button[aria-pressed=true],.cves .is-on{background:var(--cv-accent,#0D3B45);border-color:var(--cv-accent,#0D3B45);color:#FFFFFF}

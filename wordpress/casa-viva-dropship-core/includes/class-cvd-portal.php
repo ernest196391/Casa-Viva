@@ -71,7 +71,7 @@ final class CVD_Portal {
 	public static function redirect_gestora_account(): void {
 		if ( ! is_user_logged_in() ) {
 			// Si el enlace de WhatsApp venció o ya se usó, se conserva el aviso para que la gestora pida otro.
-			if ( is_page( 'area-gestoras' ) ) { $invalid = isset( $_GET['cvd_access'] ) && 'invalid' === sanitize_key( wp_unslash( $_GET['cvd_access'] ) ); wp_safe_redirect( add_query_arg( $invalid ? array( 'acceso' => 'gestoras', 'cvd_access' => 'invalid' ) : array( 'acceso' => 'gestoras' ), home_url( '/mi-cuenta/' ) ) . '#cv-customer-login' ); exit; }
+			// Área de Gestoras v2: el login limpio se renderiza directamente en /area-gestoras/ (CVD_Gestora_App).
 			if ( is_page( array( 'area-mensajeros', 'ruta-cv' ) ) ) { wp_safe_redirect( add_query_arg( 'acceso', 'mensajeros', home_url( '/mi-cuenta/' ) ) . '#cv-customer-login' ); exit; }
 			return;
 		}

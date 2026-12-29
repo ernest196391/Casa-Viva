@@ -1,5 +1,7 @@
 /* Pa'llá · ruta por calles (Core 3.14.108, Ernesto 1-nov: «de 15 mil USD»).
- * PallaRuta.get([lat, lon], [lat, lon]) → Promise<{ coords: [[lat, lon]...], min, km } | null>
+ * PallaRuta.get([lat, lon], [lat, lon], perfil?) → Promise<{ coords: [[lat, lon]...], min, km, m, s } | null>
+ *   perfil (seguimiento-vivo-1712): 'cycling' para mensajeros (moto, bici, triciclo) y 'driving' (por defecto) para taxi y
+ *   negocios. m = metros y s = segundos exactos de OSRM (para la barra 0–100 % y los minutos del tramo).
  *   El camino real por las calles (para dibujarlo en el mapa) y los minutos y kilómetros reales.
  *   Lo calcula NUESTRO motor de rutas (OSRM con el mapa de Cuba, en el VPS); sin Google.
  *   Nunca falla: sin conexión, sin respuesta en 8 s o con un punto raro devuelve null (y quien lo use
@@ -40,8 +42,8 @@
 		return out;
 	}
 
-	function ask(a, b) {
-		var url = API + '/route/v1/driving/' + a[1] + ',' + a[0] + ';' + b[1] + ',' + b[0] + '?overview=full&geometries=polyline6';
+	function ask(a, b, perfil) {
+		var url = API + '/route/v1/' + perfil + '/' + a[1] + ',' + a[0] + ';' + b[1] + ',' + b[0] + '?overview=full&geometries=polyline6';
 		var ctrl = window.AbortController ? new AbortController() : null;
 		var timer = setTimeout(function () { if (ctrl) { ctrl.abort(); } }, WAIT);
 		var late = new Promise(function (ok) { setTimeout(function () { ok(null); }, WAIT + 500); });
@@ -52,22 +54,23 @@
 				if (!r || typeof r.geometry !== 'string') { return null; }
 				var coords = decode(r.geometry);
 				if (coords.length < 2) { return null; }
-				return { coords: coords, min: Math.max(1, Math.round(r.duration / 60)), km: Math.round(r.distance / 100) / 10 };
+				return { coords: coords, min: Math.max(1, Math.round(r.duration / 60)), km: Math.round(r.distance / 100) / 10, m: +r.distance || 0, s: +r.duration || 0 };
 			});
 		return Promise.race([req, late])
 			.catch(function () { return null; })
 			.then(function (res) { clearTimeout(timer); return res; });
 	}
 
-	function get(from, to) {
+	function get(from, to, perfil) {
 		try {
 			var a = point(from), b = point(to);
 			if (!a || !b || typeof fetch !== 'function') { return Promise.resolve(null); }
-			var key = a[0].toFixed(4) + ',' + a[1].toFixed(4) + ';' + b[0].toFixed(4) + ',' + b[1].toFixed(4);
+			perfil = perfil === 'cycling' ? 'cycling' : 'driving';
+			var key = perfil + ':' + a[0].toFixed(4) + ',' + a[1].toFixed(4) + ';' + b[0].toFixed(4) + ',' + b[1].toFixed(4);
 			var hit = cache[key];
 			if (hit && (hit.ok !== false || Date.now() - hit.at < RETRY)) { return hit.p; }
 			var entry = { at: Date.now(), ok: null, p: null };
-			entry.p = ask(a, b).then(function (res) { entry.ok = !!res; entry.at = Date.now(); return res; });
+			entry.p = ask(a, b, perfil).then(function (res) { entry.ok = !!res; entry.at = Date.now(); return res; });
 			if (!hit) { order.push(key); }
 			cache[key] = entry;
 			while (order.length > KEEP) { delete cache[order.shift()]; }

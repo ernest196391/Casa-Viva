@@ -1,0 +1,36 @@
+.palla-cash {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #d9d4ca;
+  border-radius: .75rem;
+  background: #fff;
+  color: #252525;
+}
+.palla-cash h2 { margin: 0 0 .75rem; font-size: 1.12rem; }
+.palla-cash__filters { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.palla-cash__filters select { min-height: 2.5rem; max-width: 100%; font: inherit; }
+.palla-cash__status { margin: .5rem 0; }
+.palla-cash__status:empty { display: none; }
+.palla-cash__list { list-style: none; margin: .5rem 0 0; padding: 0; }
+.palla-cash__list li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  border-top: 1px solid #e7e2d9;
+  padding: .55rem 0;
+}
+.palla-cash__action { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.palla-cash__action button {
+  font: inherit;
+  padding: .4rem .65rem;
+  min-height: 2.75rem;
+  border: 1px solid #173e35;
+  border-radius: .45rem;
+  background: #173e35;
+  color: #fff;
+  cursor: pointer;
+}
+.palla-cash__action button[data-action="undo"] { background: #fff; color: #173e35; }
+.palla-cash__action button:disabled { opacity: .55; cursor: wait; }

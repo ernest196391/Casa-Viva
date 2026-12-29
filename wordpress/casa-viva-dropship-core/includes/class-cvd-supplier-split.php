@@ -648,7 +648,7 @@ final class CVD_Supplier_Split {
 	 * 3.14.50: estadísticas del periodo arriba y el desglose de cada venta al tocarla (<details>, sin JS).
 	 * Periodo por ?cvd_mes=AAAA-MM (el actual y los 5 anteriores) o ?cvd_mes=todo. '' para cualquier otra cuenta.
 	 */
-	public static function render_owner_sales( WP_User $user ): string {
+	public static function render_owner_sales( WP_User $user, bool $embedded = false ): string {
 		$og = self::owner_gestor_user();
 		if ( ! $og || $og !== (int) $user->ID ) { return ''; }
 		$now = new DateTimeImmutable( 'first day of this month', wp_timezone() );
@@ -684,9 +684,9 @@ final class CVD_Supplier_Split {
 		};
 		ob_start();
 		?>
-		<section class="cvga-view" data-view="proveedor" id="cvga-proveedor">
-			<div class="cvga-head"><h1>Mis ventas de proveedor</h1><p>Tu parte de cada venta de un producto de proveedor (Kevin, Sergio, TRD…), la venda quien la venda. Solo lo ves tú.</p></div>
-			<form method="get" class="cvga-month-form">
+		<<?php echo $embedded ? 'div class="cv2-embedded-module cvsp-embedded"' : 'section class="cvga-view" data-view="proveedor"'; ?> id="cvga-proveedor">
+			<?php if ( ! $embedded ) : ?><div class="cvga-head"><h1>Mis ventas de proveedor</h1><p>Tu parte de cada venta de un producto de proveedor (Kevin, Sergio, TRD…), la venda quien la venda. Solo lo ves tú.</p></div><?php else : ?><p class="cv2-muted" style="margin:0 0 12px">Tu parte de cada venta de un producto de proveedor (Kevin, Sergio, TRD…), la venda quien la venda. Solo lo ves tú.</p><?php endif; ?>
+			<form method="get" action="#proveedor" class="cvga-month-form">
 				<label for="cvga-prov-mes">Mes</label>
 				<select id="cvga-prov-mes" name="cvd_mes">
 					<?php foreach ( $months as $key => $label ) : ?><option value="<?php echo esc_attr( $key ); ?>"<?php selected( $key, $month ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?>
@@ -730,7 +730,7 @@ final class CVD_Supplier_Split {
 				<p class="cvga-note"><b>Cerrado: la tienda te debe <?php echo esc_html( $closed ); ?>.</b> <b>Abierto: <?php echo esc_html( $open ); ?> cuando se entreguen.</b></p>
 				<p class="cvga-note">Tu parte = lo que gana la venta (precio web − precio del proveedor) − la comisión de la gestora − mensajero − dependienta − tienda. «Cerrado» = entregado y cobrado; ya no cambia. «Abierto» puede cambiar hasta que se entregue. El USD es con la tasa del día de cada pedido. Si una venta tiene «Recargo Tarjeta Clásica (ganancia)», ese recargo se suma al margen. «Fuera de la web» = venta sin pedido en la web, apuntada a mano (en USD si no tiene tasa). Solo lectura.</p>
 			</section>
-		</section>
+		<?php echo $embedded ? '</div>' : '</section>'; ?>
 		<?php
 		return (string) ob_get_clean();
 	}
@@ -775,6 +775,9 @@ final class CVD_Supplier_Split {
 			if ( ! $order || 'shop_order' !== $order->get_type() || ! $order->get_date_created() ) { continue; }
 			$s = self::compute( $order );
 			if ( ! $s['applies'] ) { continue; }
+			// NB-295 (Ernesto 26-dic): desde el 12-dic la diferencia de bajo pedido va a su comisión por la regla nueva;
+			// el reparto viejo «gestor especial» ya no suma aquí, para no duplicar.
+			if ( class_exists( 'CVD_Bajo_Pedido_Owner' ) && CVD_Bajo_Pedido_Owner::in_scope( $order ) ) { continue; }
 			$sh = self::owner_share( $s );
 			$add( (string) $s['state'], $sh['usd'], $sh['rate'] > 0 ? $sh['cup'] : null, wp_date( 'Y-m', $order->get_date_created()->getTimestamp() ) === $month );
 		}
