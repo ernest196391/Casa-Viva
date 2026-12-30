@@ -26,6 +26,7 @@ ok( 'CV-PEDIDO-9001' === $U::vale_qr_url( '', '', 9001 ), 'sin URL propia ni rec
 ok( 'https://todohogar.test/qr/12' === $U::vale_qr_url( 'https://todohogar.test/qr/12', 'https://casaviva.test/pickup', 12 ), 'la URL del comercio gana' );
 ok( 'https://casaviva.test/pickup' === $U::vale_qr_url( '', 'https://casaviva.test/pickup', 12 ), 'si no hay URL propia, usa la recogida firmada' );
 ok( 'CV-PEDIDO-7' === $U::vale_qr_url( '   ', '', 7 ), 'espacios no cuentan como URL propia' );
+ok( 'TH-PEDIDO-12' === $U::vale_qr_url( '', '', 12, 'TH-PEDIDO-12' ), 'sin URL propia usa el prefijo del comercio' );
 ok( str_contains( $U::qr_asset(), 'assets/qr-code.js' ), 'el shell apunta al qr-code.js del Core' );
 
 $api = file_get_contents( __DIR__ . '/../includes/class-cvd-palla-api.php' );
@@ -35,6 +36,7 @@ ok( str_contains( $api, "'mensajero_nombre' => (string) \$me->display_name" ), '
 ok( str_contains( $api, "'items'    => CVD_Order_Lines::texts( \$order )" ), 'card() conserva items de texto' );
 ok( str_contains( $api, 'CVD_Order_Lines::photo_url' ) && str_contains( $api, 'CVD_Order_Lines::variation_text' ), 'structured_items reutiliza foto y variación de Order_Lines' );
 ok( str_contains( $api, 'CVD_Delivery::pickup_url' ), 'qr_url usa la recogida firmada de Casa Viva' );
+ok( str_contains( $api, 'CVD_Public_Vale::order_qr_payload' ), 'qr_url cae al prefijo multi-comercio del vale público' );
 
 $shell = file_get_contents( __DIR__ . '/../includes/class-cvd-palla.php' );
 ok( str_contains( $shell, "CACHE='palla-3.17.4'" ), 'caché SW palla-3.17.4' );

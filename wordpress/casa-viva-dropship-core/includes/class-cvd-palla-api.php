@@ -569,7 +569,7 @@ final class CVD_Palla_Api {
 		return $out;
 	}
 
-	/** QR del vale: meta del comercio, URL firmada de recogida, o CV-PEDIDO-<id>. */
+	/** QR del vale: meta del comercio, URL firmada de recogida, o <PREFIJO>-PEDIDO-<id>. */
 	public static function qr_url( WC_Order $order ): string {
 		$custom = '';
 		foreach ( array( '_cvd_vale_qr_url', 'vale_qr_url', '_cvd_qr_url', 'qr_url' ) as $key ) {
@@ -582,7 +582,10 @@ final class CVD_Palla_Api {
 		if ( '' === $custom && class_exists( 'CVD_Delivery' ) && method_exists( 'CVD_Delivery', 'pickup_url' ) ) {
 			$pickup = (string) CVD_Delivery::pickup_url( $order );
 		}
-		return CVD_Palla::vale_qr_url( $custom, $pickup, (int) $order->get_id() );
+		$fallback = class_exists( 'CVD_Public_Vale' ) && method_exists( 'CVD_Public_Vale', 'order_qr_payload' )
+			? CVD_Public_Vale::order_qr_payload( $order )
+			: ( 'CV-PEDIDO-' . $order->get_id() );
+		return CVD_Palla::vale_qr_url( $custom, $pickup, (int) $order->get_id(), $fallback );
 	}
 
 	/** Lo mismo que enseña la tarjeta de carrera (CVD_Tarjeta_Carrera), en datos para la app. */

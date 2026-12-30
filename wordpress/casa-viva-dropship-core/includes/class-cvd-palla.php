@@ -331,10 +331,10 @@ final class CVD_Palla {
 	}
 
 	/**
-	 * URL del QR del vale: la del comercio, la de recogida firmada, o CV-PEDIDO-<id>.
-	 * El escáner de delivery.js reconoce las tres: URL propia, cvd_delivery_pickup y CV-PEDIDO-<n>.
+	 * URL del QR del vale: la del comercio, la de recogida firmada, o <PREFIJO>-PEDIDO-<id>.
+	 * El escáner de delivery.js reconoce las tres: URL propia, cvd_delivery_pickup y CV/TH-PEDIDO-<n>.
 	 */
-	public static function vale_qr_url( string $custom, string $pickup, int $order_id ): string {
+	public static function vale_qr_url( string $custom, string $pickup, int $order_id, string $fallback = '' ): string {
 		$custom = trim( $custom );
 		if ( '' !== $custom ) {
 			return $custom;
@@ -343,7 +343,8 @@ final class CVD_Palla {
 		if ( '' !== $pickup ) {
 			return $pickup;
 		}
-		return 'CV-PEDIDO-' . $order_id;
+		$fallback = trim( $fallback );
+		return '' !== $fallback ? $fallback : ( 'CV-PEDIDO-' . $order_id );
 	}
 
 	/** 3.14.178: el número del bot/WhatsApp de Casa Viva (8 últimas cifras): a ese móvil el bot no puede escribirse a sí mismo. */

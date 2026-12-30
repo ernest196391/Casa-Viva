@@ -1,14 +1,14 @@
 # CURRENT — CV-PALLA-3173: Vale con todos los artículos y QR de recogida (2026-12-30)
 
 - Fase: Pa'llá mensajero. Subfase: Vale 3.17.3 con foto, variación y QR para el dependiente. Estado: en rama, sin fusionar ni desplegar.
-- Base: `origin/main` `08a919d9` (PR #392, Core 3.17.2, caché `palla-3.17.3`).
-- Último SHA verificado: `08a919d9`. Producción no se toca en este PR.
+- Base: `origin/main` `81f72b4d` (PR #393, vale público con prefijo multi-comercio; Core sigue en 3.17.2 hasta este PR).
+- Último SHA verificado: `81f72b4d`. Producción no se toca en este PR.
 - El payload de la carrera conserva `items` de texto y añade `structured_items` (`name`, `variation`, `quantity`, `unit_price`, `line_total`, `image_url`), `qr_url` y `mensajero_nombre`.
-- `qr_url`: URL propia del comercio si existe; si no, la recogida firmada de Casa Viva; si no, `CV-PEDIDO-<id>`. El escáner de `delivery.js` reconoce las tres.
+- `qr_url`: URL propia del comercio si existe; si no, la recogida firmada de Casa Viva; si no, `CVD_Public_Vale::order_qr_payload()` (`CV-PEDIDO-<id>` o `TH-PEDIDO-<id>`). El escáner de `delivery.js` reconoce las tres.
 - El Vale pinta todos los artículos, con foto 56×56 o icono, y el botón `Ver QR`. La pantalla del QR queda blanca también de noche. `qr-code.js` va en el shell y en la caché, sin CDN.
 - Práctica: `#9001`, `#9003` y `#9007` traen líneas reales y `CV-PEDIDO-<id>` para ensayar `Ver QR`.
 - Core 3.17.3. Caché SW `palla-3.17.4`.
-- Pruebas: `php -l` en Core y Pa'llá, `node --check` en los JS de Pa'llá, `palla-unificada.test.php` 12/12, `palla-vale-qr.test.php` 15/15, `test-palla-ruta.mjs` 12/12, `test-palla-vale-qr.mjs` 15/15. Capturas 360×800 en día y noche del Vale (1 y varios artículos) y del QR. `npm run lint`, `typecheck` y `build` no se ejecutaron: este entorno no tiene `node_modules`.
+- Pruebas: `php -l` en Core y Pa'llá, `node --check` en los JS de Pa'llá, `palla-unificada.test.php` 12/12, `palla-vale-qr.test.php` 17/17, `public-vale-qr.test.php` 21/21, `test-palla-ruta.mjs` 12/12, `test-palla-vale-qr.mjs` 15/15, `test-vale-qr-scanner.mjs` 28/28. Capturas 360×800 en día y noche del Vale (1 y varios artículos) y del QR. `npm run lint`, `typecheck` y `build` no se ejecutaron: este entorno no tiene `node_modules`.
 - Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
 - Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
 
