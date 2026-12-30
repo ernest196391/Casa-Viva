@@ -190,6 +190,11 @@ jobs:
           node artifacts/tests/test-palla-cobro-cero.mjs
           node artifacts/tests/test-palla-vale-qr.mjs
 
+      - name: Validar cobros dinámicos para Sistema (payment-info)
+        run: |
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-bot-bridge.php
+          php wordpress/casa-viva-dropship-core/tests/payment-info-bot.test.php
+
       - name: Validar contador y confirmación de mensajeros
         run: |
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-cadena-mensajeros.php

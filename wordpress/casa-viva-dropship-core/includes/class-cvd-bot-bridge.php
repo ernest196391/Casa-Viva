@@ -64,6 +64,170 @@ final class CVD_Bot_Bridge {
 		register_rest_route( self::NS, '/bot/clerk/access', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'clerk_access' ), 'permission_callback' => $auth ) );
 		// Tasa del día (3.13.51): lo que el bot lee del mensaje «FORMAS DE PAGO Y SUS CAMBIOS» del grupo General.
 		register_rest_route( self::NS, '/bot/rates', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'rates' ), 'permission_callback' => $auth ) );
+		// 30-dic-2026: cobros dinámicos para Sistema. Tarjetas CUP/Clásica/MLC, Zelle, PayPal, factor de
+		// transferencia y tasas, lo mismo que lee el Área de Gestoras. Misma clave X-Vivabot-Key, o sesión de
+		// administración/dueña. También en cvd/v1 por si Sistema llama a ese espacio de nombres.
+		$pay_auth = array( __CLASS__, 'payment_info_authorized' );
+		foreach ( array( self::NS, 'cvd/v1' ) as $ns ) {
+			register_rest_route( $ns, '/bot/payment-info', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'payment_info_get' ), 'permission_callback' => $pay_auth ) );
+			register_rest_route( $ns, '/bot/payment-info', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'payment_info_save' ), 'permission_callback' => $pay_auth ) );
+		}
+	}
+
+	/**
+	 * Clave compartida del bot (igual que el resto de /bot/*) o usuario con sesión de administración
+	 * (administrator / manage_woocommerce). Una gestora o dependienta con sesión NO puede cambiar los cobros.
+	 */
+	public static function payment_info_authorized( WP_REST_Request $request ): bool {
+		if ( self::authorized( $request ) ) { return true; }
+		return is_user_logged_in() && ( current_user_can( 'manage_options' ) || current_user_can( 'manage_woocommerce' ) );
+	}
+
+	/** Lo que ve hoy el Área de Gestoras: datos para cobrar, factor de transferencia y tasas del día. */
+	public static function payment_info_payload(): array {
+		return array(
+			'payment_info'    => CVD_Gestora_Hub::payment_info(),
+			'transfer_factor' => CVD_Daily_Rates::transfer_factor(),
+			'rates'           => CVD_Daily_Rates::public_data(),
+		);
+	}
+
+	public static function payment_info_get( WP_REST_Request $request ): WP_REST_Response {
+		return self::no_cache( self::payment_info_payload() );
+	}
+
+	/**
+	 * Actualiza cobros. Cuerpo JSON (todo opcional, pero al menos un bloque):
+	 *   payment_info: { cup_cards: [{label, bank, number, holder}], other_cards: [...], zelle: {phone, holder}, paypal: {email, holder} }
+	 *   (o esos mismos campos en la raíz), transfer_factor: 1..2, rates: {cup, eur, clasica, zelle, paypal_pct, pago_cup}.
+	 * Primero se valida todo; si algo no es válido no se guarda nada (422). Lo que no llega se queda como estaba.
+	 */
+	public static function payment_info_save( WP_REST_Request $request ) {
+		$params = $request->get_json_params();
+		if ( ! is_array( $params ) || ! $params ) { $params = (array) $request->get_body_params(); }
+		$pay_in = null;
+		if ( isset( $params['payment_info'] ) ) {
+			if ( ! is_array( $params['payment_info'] ) ) { return new WP_Error( 'cvd_payment_info_invalid', 'payment_info debe ser un objeto.', array( 'status' => 422 ) ); }
+			$pay_in = $params['payment_info'];
+		} else {
+			$top = array_intersect_key( $params, array_flip( array( 'cup_cards', 'other_cards', 'zelle', 'paypal' ) ) );
+			if ( $top ) { $pay_in = $top; }
+		}
+
+		$next_pay = null;
+		if ( null !== $pay_in ) {
+			$next_pay = self::sanitize_payment_info( $pay_in, CVD_Gestora_Hub::payment_info() );
+			if ( is_wp_error( $next_pay ) ) { return $next_pay; }
+		}
+
+		$next_factor = null;
+		if ( array_key_exists( 'transfer_factor', $params ) && null !== $params['transfer_factor'] && '' !== $params['transfer_factor'] ) {
+			$raw = $params['transfer_factor'];
+			$str = is_string( $raw ) ? str_replace( ',', '.', trim( $raw ) ) : $raw;
+			if ( ! is_numeric( $str ) ) { return new WP_Error( 'cvd_transfer_factor_invalid', 'El factor de transferencia debe ser un número entre 1 y 2.', array( 'status' => 422 ) ); }
+			$factor = (float) $str;
+			if ( $factor < 1 || $factor > 2 ) { return new WP_Error( 'cvd_transfer_factor_invalid', 'El factor de transferencia debe estar entre 1 y 2.', array( 'status' => 422 ) ); }
+			$next_factor = round( $factor, 4 );
+		}
+
+		$rates_in = null;
+		if ( isset( $params['rates'] ) ) {
+			if ( ! is_array( $params['rates'] ) ) { return new WP_Error( 'cvd_rates_invalid', 'rates debe ser un objeto.', array( 'status' => 422 ) ); }
+			$rates_in = array_intersect_key( $params['rates'], array_flip( array( 'cup', 'eur', 'clasica', 'zelle', 'paypal_pct', 'paypalPct', 'pago_cup', 'pagoCup' ) ) );
+			$rates_in = array_filter( $rates_in, static fn( $v ): bool => null !== $v && '' !== $v );
+			if ( ! $rates_in ) { return new WP_Error( 'cvd_rates_empty', 'No llegó ninguna tasa (cup, eur, clasica, zelle, paypal_pct).', array( 'status' => 422 ) ); }
+		}
+
+		if ( null === $next_pay && null === $next_factor && null === $rates_in ) {
+			return new WP_Error( 'cvd_payment_info_empty', 'No llegó nada que guardar (payment_info, transfer_factor o rates).', array( 'status' => 422 ) );
+		}
+
+		$updated = array();
+		if ( null !== $rates_in ) {
+			// Se guarda primero: CVD_Daily_Rates::save valida rangos y puede rechazar todo (422) sin tocar nada.
+			$saved = CVD_Daily_Rates::save( $rates_in, 'sistema' );
+			if ( is_wp_error( $saved ) ) { return $saved; }
+			$updated[] = 'rates';
+		}
+		if ( null !== $next_pay ) {
+			update_option( CVD_Gestora_Hub::OPT_PAYMENT_INFO, $next_pay, false );
+			$updated[] = 'payment_info';
+		}
+		if ( null !== $next_factor ) {
+			update_option( CVD_Daily_Rates::TRANSFER_FACTOR_OPTION, $next_factor, false );
+			$updated[] = 'transfer_factor';
+		}
+		return self::no_cache( array_merge( array( 'ok' => true, 'updated' => $updated ), self::payment_info_payload() ) );
+	}
+
+	/** Mezcla y limpia los datos para cobrar sobre lo que ya hay. Devuelve WP_Error 422 si algo no sirve. */
+	public static function sanitize_payment_info( array $input, array $current ) {
+		$next = wp_parse_args( $current, CVD_Gestora_Hub::default_payment_info() );
+		$touched = false;
+		foreach ( array( 'cup_cards', 'other_cards' ) as $group ) {
+			if ( ! array_key_exists( $group, $input ) ) { continue; }
+			if ( ! is_array( $input[ $group ] ) ) { return new WP_Error( 'cvd_payment_info_invalid', $group . ' debe ser una lista de tarjetas.', array( 'status' => 422 ) ); }
+			if ( count( $input[ $group ] ) > 12 ) { return new WP_Error( 'cvd_payment_info_invalid', $group . ': máximo 12 tarjetas.', array( 'status' => 422 ) ); }
+			if ( ! $input[ $group ] ) { return new WP_Error( 'cvd_payment_info_invalid', $group . ': la lista de tarjetas no puede quedar vacía.', array( 'status' => 422 ) ); }
+			$cards = array();
+			foreach ( array_values( $input[ $group ] ) as $i => $card ) {
+				if ( ! is_array( $card ) ) { return new WP_Error( 'cvd_payment_info_invalid', $group . '[' . $i . '] debe ser una tarjeta.', array( 'status' => 422 ) ); }
+				$number = preg_replace( '/\D+/', '', (string) ( $card['number'] ?? '' ) );
+				if ( ! is_string( $number ) || strlen( $number ) < 12 || strlen( $number ) > 19 ) {
+					return new WP_Error( 'cvd_payment_info_invalid', $group . '[' . $i . ']: el número de tarjeta debe tener entre 12 y 19 dígitos.', array( 'status' => 422 ) );
+				}
+				$cards[] = array(
+					'label'  => self::clean_text( $card['label'] ?? '', 60 ),
+					'bank'   => self::clean_text( $card['bank'] ?? '', 80 ),
+					'number' => $number,
+					'holder' => self::clean_text( $card['holder'] ?? '', 80 ),
+				);
+			}
+			$next[ $group ] = $cards;
+			$touched = true;
+		}
+		if ( array_key_exists( 'zelle', $input ) ) {
+			if ( ! is_array( $input['zelle'] ) ) { return new WP_Error( 'cvd_payment_info_invalid', 'zelle debe ser un objeto {phone, holder}.', array( 'status' => 422 ) ); }
+			$zelle = is_array( $next['zelle'] ?? null ) ? $next['zelle'] : array( 'phone' => '', 'holder' => '' );
+			if ( array_key_exists( 'phone', $input['zelle'] ) ) {
+				$phone = trim( (string) $input['zelle']['phone'] );
+				if ( is_email( $phone ) ) {
+					$zelle['phone'] = sanitize_email( $phone );
+				} elseif ( preg_match( '/^\+?[0-9 ()\-]{7,25}$/', $phone ) ) {
+					$zelle['phone'] = preg_replace( '/\s+/', ' ', $phone );
+				} else {
+					return new WP_Error( 'cvd_payment_info_invalid', 'zelle.phone debe ser un teléfono o un correo.', array( 'status' => 422 ) );
+				}
+			}
+			if ( array_key_exists( 'holder', $input['zelle'] ) ) { $zelle['holder'] = self::clean_text( $input['zelle']['holder'], 80 ); }
+			$next['zelle'] = array( 'phone' => (string) ( $zelle['phone'] ?? '' ), 'holder' => (string) ( $zelle['holder'] ?? '' ) );
+			$touched = true;
+		}
+		if ( array_key_exists( 'paypal', $input ) ) {
+			if ( ! is_array( $input['paypal'] ) ) { return new WP_Error( 'cvd_payment_info_invalid', 'paypal debe ser un objeto {email, holder}.', array( 'status' => 422 ) ); }
+			$paypal = is_array( $next['paypal'] ?? null ) ? $next['paypal'] : array( 'email' => '', 'holder' => '' );
+			if ( array_key_exists( 'email', $input['paypal'] ) ) {
+				$email = sanitize_email( trim( (string) $input['paypal']['email'] ) );
+				if ( '' === $email || ! is_email( $email ) ) { return new WP_Error( 'cvd_payment_info_invalid', 'paypal.email no es un correo válido.', array( 'status' => 422 ) ); }
+				$paypal['email'] = $email;
+			}
+			if ( array_key_exists( 'holder', $input['paypal'] ) ) { $paypal['holder'] = self::clean_text( $input['paypal']['holder'], 80 ); }
+			$next['paypal'] = array( 'email' => (string) ( $paypal['email'] ?? '' ), 'holder' => (string) ( $paypal['holder'] ?? '' ) );
+			$touched = true;
+		}
+		if ( ! $touched ) { return new WP_Error( 'cvd_payment_info_empty', 'payment_info no trae cup_cards, other_cards, zelle ni paypal.', array( 'status' => 422 ) ); }
+		return array(
+			'cup_cards'   => array_values( (array) $next['cup_cards'] ),
+			'other_cards' => array_values( (array) $next['other_cards'] ),
+			'zelle'       => $next['zelle'],
+			'paypal'      => $next['paypal'],
+		);
+	}
+
+	private static function clean_text( $raw, int $max ): string {
+		if ( is_array( $raw ) || is_object( $raw ) ) { return ''; }
+		$text = sanitize_text_field( (string) $raw );
+		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $max ) : substr( $text, 0, $max );
 	}
 
 	/**
