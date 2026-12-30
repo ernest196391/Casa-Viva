@@ -16,8 +16,8 @@ function load() {
   };
   const document = {
     readyState: 'complete',
-    documentElement: { classList: { toggle() {} } },
-    body: { classList: { toggle() {} } },
+    documentElement: { classList: { toggle() {}, add() {}, remove() {} } },
+    body: { classList: { toggle() {}, add() {}, remove() {} } },
     getElementById: () => null,
     querySelector: () => null,
     querySelectorAll: () => [],
@@ -110,7 +110,7 @@ const oferta = w.PallaUI.pintar({
 check('a) oferta #13702: Solo mensajería, sin Pregunta', oferta.includes('Solo mensajería · 8.000 CUP') && !oferta.includes('Pregunta') && !oferta.includes('El vale no dice cuánto cobrar'));
 
 const vale = w.PallaUI.pintar({ view: 'pedido', permisosOk: true, hoy: { yo: { name: 'Mensajero' } }, carrera: carrera(money13702(), { stage: 'pickup' }), llegar: '#' });
-check('a) vale #13702: producto pagado y solo mensajería', vale.includes('Producto pagado ($0)') && vale.includes('8.000 CUP') && !vale.includes('Pregunta') && !vale.includes('Cobrar Pregunta') && !vale.includes('El vale no dice cuánto cobrar'));
+check('a) vale #13702: producto pagado y solo mensajería', vale.includes('Producto pagado ($0)') && vale.includes('Solo mensajería: 8.000 CUP') && vale.includes('bici-vale-page') && !vale.includes('Pregunta') && !vale.includes('Cobrar Pregunta') && !vale.includes('El vale no dice cuánto cobrar'));
 
 const vivo = w.PallaUI.pintar({ view: 'carrera', permisosOk: true, hoy: { yo: { name: 'Mensajero' } }, carrera: carrera(money13702()), llegar: '#' });
 check('a) carrera #13702: cobro de mensajería y slider Entregado', vivo.includes('8.000 CUP') && vivo.includes('Desliza para entregar') && !vivo.includes('Pregunta') && !vivo.includes('El vale no dice cuánto cobrar') && !vivo.includes('disabled'));
@@ -122,13 +122,15 @@ const vivo0 = w.PallaUI.pintar({ view: 'carrera', permisosOk: true, hoy: { yo: {
 check('b) todo $0: Entregado habilitado', vivo0.includes('Desliza para entregar') && !vivo0.includes('Pregunta'));
 
 const valeCod = w.PallaUI.pintar({ view: 'pedido', permisosOk: true, hoy: { yo: { name: 'Mensajero' } }, carrera: carrera(moneyCod(), { id: 14000, number: '14000', stage: 'pickup' }), llegar: '#' });
-check('c) COD 95 USD: cobro de productos igual', valeCod.includes('Cobrar 95 USD') && !valeCod.includes('Solo mensajería') && !valeCod.includes('Pregunta'));
+check('c) COD 95 USD: cobro de productos igual', valeCod.includes('$95 USD') && valeCod.includes('Para la tienda') && !valeCod.includes('Solo mensajería') && !valeCod.includes('Pregunta'));
 
 const valeMiss = w.PallaUI.pintar({ view: 'pedido', permisosOk: true, hoy: { yo: { name: 'Mensajero' } }, carrera: carrera(moneyMissing(), { id: 14001, number: '14001', stage: 'pickup' }), llegar: '#' });
 check('d) cifra faltante: sigue pidiendo a la tienda', valeMiss.includes('Pregunta') && !valeMiss.includes('Producto pagado ($0)'));
+check('cifraVale $0: solo mensajería', w.PallaExtra.cifraVale({ money: money13702() }) === 'Solo mensajería: 8.000 CUP');
+check('cifraVale $0 total: sin cobro', w.PallaExtra.cifraVale({ money: moneyFullZero() }) === 'Sin cobro en puerta');
 
 const valeZelle = w.PallaUI.pintar({ view: 'pedido', permisosOk: true, hoy: { yo: { name: 'Mensajero' } }, carrera: carrera(moneyZelle(), { id: 14002, number: '14002', stage: 'pickup' }), llegar: '#' });
-check('e) Zelle: Pagado · No cobrar', valeZelle.includes('Pagado · No cobrar') && !valeZelle.includes('Pregunta') && !valeZelle.includes('Solo mensajería'));
+check('e) Zelle: Pagado y No cobrar', valeZelle.includes('Pagado') && valeZelle.includes('No cobrar') && !valeZelle.includes('Pregunta') && !valeZelle.includes('Solo mensajería'));
 
 check('app.js: cifraFalta no trata zero como unknown', app.includes('function cifraFalta') && app.includes('m.zero') && !app.includes('mm.unknown && !mm.prepaid'));
 check('practica.js: 0 explícito no es unknown', practica.includes('var zero = !a.prepaid && a.known && !moneyText(products)'));

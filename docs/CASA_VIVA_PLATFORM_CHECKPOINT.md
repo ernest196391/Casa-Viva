@@ -1,12 +1,12 @@
-# CURRENT — CV-PALLA-3174: cobro $0 de reposición / garantía (2026-12-30)
+# CURRENT — CV-PALLA-3174: Vale CORE 2.0 y cobro $0 de reposición (2026-12-30)
 
-- Fase: Pa'llá mensajero. Subfase: pedido de reposición con producto `$0.00` y mensajería CUP (#13702). Estado: en rama, sin fusionar ni desplegar.
-- Base: `origin/main` `b42f74d0` (PR #394, Core 3.17.3).
-- Último SHA verificado: `b42f74d0`. Producción no se toca en este PR.
-- Causa: `payment_amount()` devolvía `null` si el total era `$0`; `money_plan()` marcaba `unknown` cuando no había cifra `> 0`; Pa'llá enseñaba `Cobras: Pregunta` / `El vale no dice cuánto cobrar` y bloqueaba `Entregado`. `mark_delivered_by_messenger` pedía cifra si USD+CUP+EUR eran 0.
-- Un `0` / `0.00` explícito ya no es «falta la cifra». Si hay mensajería: `Producto pagado ($0)` y `Solo mensajería: 8.000 CUP`. Si producto y mensajería son 0: `Ya pagado ($0)` / `Sin cobro en puerta`. CUP sin tasa sigue en `Pregunta` y pide la cifra. Zelle/COD no cambian.
-- La API manda `zero`, `productUsd` numérico y `amountDue` `0` (o `null` solo si unknown). Si la tarifa de mensajería no está confirmada, no se dice `Sin cobro en puerta`. Core 3.17.4. Caché SW `palla-3.17.6`.
-- Pruebas: `php -l` de los PHP tocados, `node --check` de app/ui/extra/practica, `palla-cobro-cero.test.php`, `test-palla-cobro-cero.mjs` (sale al terminar), `palla-vale-qr.test.php` 17/17, `palla-unificada.test.php` 12/12, `public-vale-qr.test.php` 21/21, `test-messenger-delivered-link.php` (incluye Entregado $0), `test-palla-vale-qr.mjs` 15/15, `test-palla-ruta.mjs` 12/12, `test-vale-qr-scanner.mjs` 28/28. `npm run lint` 0 errores (avisos previos), `typecheck` y `build` correctos.
+- Fase: Pa'llá mensajero. Subfase: Vale 3.17.4 con lightbox CORE 2.0 y pedido de reposición `$0.00` (#13702). Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `46735407` (PR #395, Core 3.17.4, caché `palla-3.17.5`).
+- Último SHA verificado: `46735407`. Producción no se toca en este PR.
+- Vale CORE 2.0 (PR #395): lightbox a pantalla completa, pellizco hasta 4×, copy limpio, cifra `$95 USD` / `$1.250,50 USD`, lienzo `.bici-vale-page`.
+- Cobro `$0` (PR #396): un `0` / `0.00` explícito ya no es «falta la cifra». En el Vale CORE 2.0, reposición con mensajería: `Producto pagado ($0)` y `Solo mensajería: 8.000 CUP`. Producto y mensajería 0: `Ya pagado ($0)` / `Sin cobro en puerta`. Tarifa sin confirmar: `Mensajería por confirmar`. CUP sin tasa sigue en `Pregunta`. `Entregado` queda habilitado. Zelle/COD no cambian.
+- Core 3.17.4. Caché SW `palla-3.17.5`. Los dos cambios salen juntos en 3.17.4.
+- Pruebas: `palla-cobro-cero.test.php` 34/34, `test-palla-cobro-cero.mjs` 13/13, `palla-vale-qr.test.php` 23/23, `test-palla-vale-qr.mjs` 25/25, `test-messenger-delivered-link.php`, `php -l`, `node --check`. `npm run lint` 0 errores, `typecheck` y `build` correctos.
 - Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
 - Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
 
@@ -14,7 +14,7 @@
 
 - Fase: Pa'llá mensajero. Subfase: Vale 3.17.3 con foto, variación y QR para el dependiente. Estado: fusionado en main (`b42f74d0`).
 - Base: `origin/main` `81f72b4d` (PR #393, vale público con prefijo multi-comercio; Core sigue en 3.17.2 hasta este PR).
-- Último SHA verificado: `81f72b4d`. Producción no se toca en este PR.
+- Último SHA verificado: `b42f74d0`. Producción no se toca en este PR.
 - El payload de la carrera conserva `items` de texto y añade `structured_items` (`name`, `variation`, `quantity`, `unit_price`, `line_total`, `image_url`), `qr_url` y `mensajero_nombre`.
 - `qr_url`: URL propia del comercio si existe; si no, la recogida firmada de Casa Viva; si no, `CVD_Public_Vale::order_qr_payload()` (`CV-PEDIDO-<id>` o `TH-PEDIDO-<id>`). El escáner de `delivery.js` reconoce las tres.
 - El Vale pinta todos los artículos, con foto 56×56 o icono, y el botón `Ver QR`. La pantalla del QR queda blanca también de noche. `qr-code.js` va en el shell y en la caché, sin CDN.

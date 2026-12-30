@@ -1,6 +1,6 @@
 <?php
 /**
- * Pa'llá 3.17.3: el vale lleva structured_items y qr_url, sin romper items de texto.
+ * Pa'llá 3.17.4: el vale lleva structured_items, qr_url y el pulido visual.
  * No arranca WordPress.
  */
 define( 'ABSPATH', __DIR__ );
@@ -39,11 +39,21 @@ ok( str_contains( $api, 'CVD_Delivery::pickup_url' ), 'qr_url usa la recogida fi
 ok( str_contains( $api, 'CVD_Public_Vale::order_qr_payload' ), 'qr_url cae al prefijo multi-comercio del vale público' );
 
 $shell = file_get_contents( __DIR__ . '/../includes/class-cvd-palla.php' );
-ok( str_contains( $shell, "CACHE='palla-3.17.6'" ), 'caché SW palla-3.17.6' );
+ok( str_contains( $shell, "CACHE='palla-3.17.5'" ), 'caché SW palla-3.17.5' );
 ok( str_contains( $shell, 'self::qr_asset()' ), 'el shell y el SW cargan qr-code.js' );
 ok( str_contains( $shell, "/assets/qr-code.js" ), 'el SW guarda qr-code.js para usarlo sin red' );
 
 $core = file_get_contents( __DIR__ . '/../casa-viva-dropship-core.php' );
 ok( str_contains( $core, "CVD_VERSION', '3.17.4'" ), 'Core 3.17.4' );
+
+$extra = file_get_contents( __DIR__ . '/../assets/palla/extra.js' );
+ok( ! str_contains( $extra, 'Revisar en tienda' ), 'el Vale ya no repite Revisar en tienda' );
+ok( str_contains( $extra, 'bx-foto-lb' ) && str_contains( $extra, 'vale-foto' ), 'el Vale abre el lightbox de la foto' );
+ok( str_contains( $extra, 'Para la tienda' ) && str_contains( $extra, 'No cobrar' ), 'el cobro queda en Para la tienda o No cobrar' );
+ok( str_contains( $extra, 'Producto pagado ($0)' ) && str_contains( $extra, 'Solo mensajería:' ), 'el Vale CORE 2.0 pinta la reposición $0' );
+
+$css = file_get_contents( __DIR__ . '/../assets/palla/bici.css' );
+ok( str_contains( $css, '.bici-vale-page' ) && str_contains( $css, '#F7F7F8' ), 'el Vale usa lienzo y tarjetas CORE 2.0' );
+ok( str_contains( $css, 'z-index: 9999' ) && str_contains( $css, 'rgba(15, 15, 16, 0.94)' ), 'el lightbox cubre la pantalla' );
 
 exit( $fails ? 1 : 0 );
