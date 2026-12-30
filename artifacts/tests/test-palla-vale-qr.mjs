@@ -15,8 +15,8 @@ function load() {
   };
   const document = {
     readyState: 'complete',
-    documentElement: { classList: { toggle() {} } },
-    body: { classList: { toggle() {} } },
+    documentElement: { classList: { toggle() {}, add() {}, remove() {} } },
+    body: { classList: { toggle() {}, add() {}, remove() {} } },
     getElementById: () => null,
     querySelector: () => null,
     querySelectorAll: () => [],

@@ -399,6 +399,15 @@ final class CVD_Palla_Api {
 		return $fee ?: (int) round( CVD_Delivery::courier_amount( $order ) );
 	}
 
+	/** true si la mensajería es 0 explícito (no «por confirmar»). */
+	private static function fee_known_zero( WC_Order $order ): bool {
+		if ( absint( $order->get_meta( '_cvd_joined_with', true ) ) ) { return true; }
+		if ( 'pickup' === $order->get_meta( '_cvd_fulfillment_type', true ) ) { return true; }
+		$raw = $order->get_meta( '_cvd_shipping_fee_cup', true );
+		if ( null === $raw || false === $raw || '' === $raw ) { return false; }
+		return is_numeric( $raw ) && 0 === (int) $raw;
+	}
+
 	private static function when( WC_Order $order ): string {
 		return class_exists( 'CVD_Delivery_When' ) ? (string) ( CVD_Delivery_When::for_order( $order )['label'] ?? '' ) : '';
 	}
@@ -449,6 +458,14 @@ final class CVD_Palla_Api {
 			$change = CVD_Tarjeta_Carrera::store_change( $order );
 			$assembly = class_exists( 'CVD_Cuban_Checkout' ) ? CVD_Cuban_Checkout::order_assembly( $order ) : null;
 			$fee = self::fee( $order );
+			$plan = array(
+				'prepaid'   => (bool) $a['prepaid'],
+				'unknown'   => ! $a['prepaid'] && empty( $a['known'] ),
+				'zero'      => ! $a['prepaid'] && ! empty( $a['known'] ) && ! $products,
+				'products'  => $products,
+				'fee'       => $fee,
+				'fee_known' => $fee > 0 || CVD_Tarjeta_Carrera::fee_known_zero( $order ),
+			);
 			$list[] = array(
 				'id'       => $order->get_id(),
 				'number'   => (string) $order->get_order_number(),
@@ -460,7 +477,7 @@ final class CVD_Palla_Api {
 				'fee'      => $fee,
 				'feeText'  => $fee > 0 ? self::money( (float) $fee, 'CUP' ) : 'Mensajería por confirmar',
 			) + self::cut_fields( $order, $fee ) + array(
-				'collect'  => $a['prepaid'] ? 'Nada, ya pagó' : ( CVD_Tarjeta_Carrera::money_text( $products ) ?: 'Lo que diga la tienda' ),
+				'collect'  => CVD_Tarjeta_Carrera::offer_collect( $plan ),
 				'change'   => CVD_Tarjeta_Carrera::money_text( $change ),
 				'assembly' => $assembly ? 'Hay que armarlo: cobras ' . self::money( (float) $assembly['usd'], 'USD' ) . ' de armado (es tuyo)' : '',
 				'supplier' => (bool) self::suppliers( $order ),
@@ -646,32 +663,28 @@ final class CVD_Palla_Api {
 		$plan = CVD_Tarjeta_Carrera::money_plan( $order );
 		$payment = $plan['payment'];
 		$products = CVD_Tarjeta_Carrera::money_text( $plan['products'] );
-		if ( $plan['prepaid'] ) {
-			$charge = 'Nada de productos: ya pagó por ' . ( $payment ? $payment['label'] : 'adelantado' ) . '.';
-			$short = 'Nada';
-		} elseif ( $plan['unknown'] ) {
-			$charge = ( $payment ? $payment['text'] : 'Productos' ) . ' — pregunta la tasa en la tienda.';
-			$short = 'Pregunta';
-		} else {
-			$how = array( 'transfer_cup' => ' por transferencia a la tarjeta de Casa Viva (pide la captura)', 'clasica' => ' por Tarjeta Clásica en el momento (pide la captura)', 'cash_usd' => ' en efectivo', 'cash_cup' => ' en efectivo', 'eur' => ' en efectivo' )[ $plan['kind'] ] ?? '';
-			$charge = $products . $how;
-			$short = $products;
-		}
+		$charge = CVD_Tarjeta_Carrera::door_charge( $plan );
+		$short = CVD_Tarjeta_Carrera::door_short( $plan );
 		$bring = CVD_Tarjeta_Carrera::money_text( $plan['bring'] );
 		if ( $plan['unknown'] ) { $bring = 'Lo que cobres' . ( $plan['change'] ? ' + ' . CVD_Tarjeta_Carrera::money_text( $plan['change'] ) . ' del vuelto' : '' ); }
 		$cash_products = $plan['products'] && ! $plan['transfer'] && ! $plan['prepaid'];
 		$detail = $plan['change'] && ! $plan['unknown'] ? ( $cash_products ? $products . ' de productos + ' : '' ) . CVD_Tarjeta_Carrera::money_text( $plan['change'] ) . ' del vuelto que te dio la tienda' : '';
 		$fee = (int) $plan['fee'];
+		$product_usd = round( (float) $order->get_total(), 2 );
 		return array(
 			'after'       => false,
 			'prepaid'     => (bool) $plan['prepaid'],
 			'unknown'     => (bool) $plan['unknown'],
+			'zero'        => (bool) $plan['zero'],
+			'feeKnown'    => ! empty( $plan['fee_known'] ),
 			'transfer'    => (bool) $plan['transfer'],
 			'kind'        => (string) $plan['kind'],
 			'label'       => $payment ? (string) $payment['label'] : '',
 			'currency'    => $payment ? (string) $payment['currency'] : 'USD',
-			'products'    => $plan['products'],
+			'products'    => $plan['products'] ? $plan['products'] : array( 'USD' => 0.0 ),
 			'productsText'=> $products,
+			'productUsd'  => $product_usd,
+			'amountDue'   => $plan['unknown'] ? null : ( $plan['prepaid'] || $plan['zero'] ? 0.0 : (float) ( $plan['products']['USD'] ?? $plan['products']['CUP'] ?? $plan['products']['EUR'] ?? 0 ) ),
 			'change'      => $plan['change'],
 			'changeText'  => CVD_Tarjeta_Carrera::money_text( $plan['change'] ),
 			'payWith'     => (string) $plan['pay_with'],
@@ -681,7 +694,7 @@ final class CVD_Palla_Api {
 			'bringDetail' => $detail,
 			'deadline'    => '' !== $bring ? 'Antes de las 4:00 p. m.' : 'La mensajería es tuya.',
 			'fee'         => $fee,
-			'feeText'     => $fee > 0 ? self::money( (float) $fee, 'CUP' ) : 'por confirmar con la tienda',
+			'feeText'     => $fee > 0 ? self::money( (float) $fee, 'CUP' ) : ( self::fee_known_zero( $order ) ? '0 CUP' : 'por confirmar con la tienda' ),
 		) + self::cut_fields( $order, $fee );
 	}
 

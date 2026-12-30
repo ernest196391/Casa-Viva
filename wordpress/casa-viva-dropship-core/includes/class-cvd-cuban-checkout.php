@@ -1007,9 +1007,11 @@ final class CVD_Cuban_Checkout {
 		return $out;
 	}
 
-	/** Importe en la moneda de la forma de pago: CUP entero; USD y EUR con 2 decimales. null si no hay tasa. */
+	/** Importe en la moneda de la forma de pago: CUP entero; USD y EUR con 2 decimales. null si no hay tasa. 0 USD explícito → 0 (no null). */
 	public static function payment_amount( float $usd, float $factor, string $currency ): ?float {
-		if ( $usd <= 0 || $factor <= 0 ) { return null; }
+		if ( $usd < 0 ) { return null; }
+		if ( $usd <= 0 ) { return 0.0; } // reposición / garantía: el producto vale 0, no «sin tasa»
+		if ( $factor <= 0 ) { return null; }
 		return 'CUP' === $currency ? (float) round( $usd * $factor ) : round( $usd * $factor, 2 );
 	}
 
@@ -1031,9 +1033,10 @@ final class CVD_Cuban_Checkout {
 		$def = self::PAYMENT_KINDS[ $kind ];
 		$usd = round( (float) $order->get_total(), 2 );
 		$factor = (float) $order->get_meta( '_cvd_payment_factor', true );
-		$saved = (string) $order->get_meta( '_cvd_payment_amount', true );
+		$saved_raw = $order->get_meta( '_cvd_payment_amount', true );
+		$saved = ( null === $saved_raw || false === $saved_raw ) ? '' : trim( (string) $saved_raw );
 		$same_total = abs( (float) $order->get_meta( '_cvd_payment_usd', true ) - $usd ) < 0.01;
-		$amount = '' !== $saved && $same_total ? (float) $saved : self::payment_amount( $usd, $factor, $def['currency'] );
+		$amount = '' !== $saved && is_numeric( $saved ) && $same_total ? (float) $saved : self::payment_amount( $usd, $factor, $def['currency'] );
 		return array(
 			'kind'      => $kind,
 			'label'     => $def['label'],

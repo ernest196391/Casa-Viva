@@ -50,6 +50,7 @@ $extra = file_get_contents( __DIR__ . '/../assets/palla/extra.js' );
 ok( ! str_contains( $extra, 'Revisar en tienda' ), 'el Vale ya no repite Revisar en tienda' );
 ok( str_contains( $extra, 'bx-foto-lb' ) && str_contains( $extra, 'vale-foto' ), 'el Vale abre el lightbox de la foto' );
 ok( str_contains( $extra, 'Para la tienda' ) && str_contains( $extra, 'No cobrar' ), 'el cobro queda en Para la tienda o No cobrar' );
+ok( str_contains( $extra, 'Producto pagado ($0)' ) && str_contains( $extra, 'Solo mensajería:' ), 'el Vale CORE 2.0 pinta la reposición $0' );
 
 $css = file_get_contents( __DIR__ . '/../assets/palla/bici.css' );
 ok( str_contains( $css, '.bici-vale-page' ) && str_contains( $css, '#F7F7F8' ), 'el Vale usa lienzo y tarjetas CORE 2.0' );

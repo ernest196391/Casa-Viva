@@ -1235,7 +1235,7 @@
 		if (c.assembly) { pack += '<div class="pl-muted">🔧 Armado: <span class="pl-strong">' + esc(c.assembly) + '</span> (tuyo)</div>'; }
 		if (pack) { body += '<section class="pl-card">' + pack + '</section>'; } // 29-oct: sin nada que decir, sin tarjeta vacía
 		// 3.14.86 (Ernesto: «cobra lo que dice el vale; las averiguaciones las hace antes la gestora»): sin cifra, se avisa aquí.
-		if (!m.after && m.unknown && !m.prepaid && ['pickup', 'route'].indexOf(c.stage) !== -1) { body += '<div class="pl-alert pl-alert--warning">' + icon('aviso', 20) + '<div><b>El vale no dice cuánto cobrar</b>Pregunta a la tienda antes de entregarlo.</div></div>'; }
+		if (!m.after && cifraFalta(m) && ['pickup', 'route'].indexOf(c.stage) !== -1) { body += '<div class="pl-alert pl-alert--warning">' + icon('aviso', 20) + '<div><b>El vale no dice cuánto cobrar</b>Pregunta a la tienda antes de entregarlo.</div></div>'; }
 		if (!m.after) {
 			var small = function (t) { return String(t).length > 11 ? ' pl-amount--sm' : ''; };
 			body += '<section class="pl-card"><div class="pl-money"><div><span class="pl-muted">Cobras</span><span class="pl-amount' + small(m.chargeShort) + '">' + esc(m.chargeShort) + '</span></div><div><span class="pl-muted">A la tienda</span><span class="pl-amount' + small(m.bring) + '">' + esc(m.bring) + '</span></div></div>'
@@ -1255,7 +1255,7 @@
 			if (!c.arrived) { acts += '<div style="display:flex;justify-content:center"><button type="button" class="pl-btn pl-btn--pill' + b('llegue') + '" data-act="llegue" data-id="' + c.id + '">📍 Llegué</button></div>'; }
 			// 3.14.86 (Ernesto: «quitar esa pantalla»): un toque cobra lo del vale; 5 s para deshacer por si fue sin querer.
 			// 3.14.107 (Ernesto 1-nov, «como Uber»): DESLIZA para entregar (imposible sin querer; ya no hace falta deshacer).
-			acts += '<div class="pl-swipe' + b('entregado') + '" data-swipe data-id="' + c.id + '" role="button" aria-label="Desliza para entregar"><span class="pl-swipe-label">Desliza para entregar' + (m.chargeShort && !m.unknown && !m.prepaid ? ' · ' + esc(m.chargeShort) : '') + '</span><span class="pl-swipe-knob">' + icon('bien', 22) + '</span></div>';
+			acts += '<div class="pl-swipe' + b('entregado') + '" data-swipe data-id="' + c.id + '" role="button" aria-label="Desliza para entregar"><span class="pl-swipe-label">Desliza para entregar' + (m.chargeShort && !cifraFalta(m) && !m.prepaid ? ' · ' + esc(m.chargeShort) : '') + '</span><span class="pl-swipe-knob">' + icon('bien', 22) + '</span></div>';
 		}
 		else if (c.stage === 'delivered') { acts += '<a class="pl-btn pl-btn--secondary pl-btn--lg pl-btn--block" href="#dinero">💵 Mi dinero</a>'; }
 		// franja-defecto-1512 (Ernesto t270u/t271u): botón para elegir la franja de entrega con un toque. APAGADO por defecto (opción cvd_palla_boton_franja = no).
@@ -1278,7 +1278,7 @@
 		var info = ''; // lo que no puede quedar escondido
 		if (c.queued) { info += '<div class="pl-fm-line">' + icon('sincronizar', 18) + 'Guardado: se manda al volver la señal</div>'; }
 		if (c.pase) { info += '<div class="pl-fm-line">🔁 Esperando a ' + esc(c.pase.toName) + ' · <button type="button" class="pl-btn pl-btn--link" style="padding:0;min-height:0" data-act="pase-cancelar" data-id="' + c.id + '">Cancelar</button></div>'; }
-		if (!m.after && m.unknown && !m.prepaid) { info += '<div class="pl-fm-line pl-fm-warn">⚠️ El vale no dice cuánto cobrar</div>'; }
+		if (!m.after && cifraFalta(m)) { info += '<div class="pl-fm-line pl-fm-warn">⚠️ El vale no dice cuánto cobrar</div>'; }
 		else {
 			// una sola línea pequeña: cobro (al entregar) y vuelto
 			var money = [];
@@ -1305,32 +1305,37 @@
 
 
 	var KIND = { cash_usd: 'Efectivo USD', cash_cup: 'Efectivo CUP', transfer_cup: 'Transferencia CUP', clasica: 'Tarjeta Clásica', eur: 'Efectivo EUR' };
+	function cifraFalta(m) {
+		if (!m || m.prepaid || m.zero) { return false; }
+		if (m.productUsd === 0 || m.productUsd === '0' || m.productUsd === '0.00' || m.amountDue === 0) { return false; }
+		return !!m.unknown;
+	}
 	function payOptions(m) {
 		var o = [];
-		if (m.prepaid) { return o; }
+		if (m.prepaid || m.zero) { return o; }
 		// Primera opción: cómo dice el pedido que paga (sin tasa). 29-oct (Ernesto: «no se entiende»): si el vale no dice
 		// cuánto, no sale «Lo del vale» con un campo vacío: empieza por «Efectivo CUP» y escribe lo que cobró.
-		if (m.unknown) {
+		if (cifraFalta(m)) {
 			var tr = { k: 'transfer', label: m.transfer ? (KIND[m.kind] || 'Transferencia') : 'Transferencia' }, cash = { k: 'cup', label: 'Efectivo CUP' };
 			o.push(m.transfer ? tr : cash, m.transfer ? cash : tr, { k: 'otra', label: 'Otra moneda' });
 			return o;
 		}
 		o.push({ k: 'vale', label: KIND[m.kind] || m.label || 'Lo del vale', amount: m.productsText });
 		if (m.kind !== 'cash_cup' && m.currency !== 'CUP') { o.push({ k: 'cup', label: 'Efectivo CUP' }); }
-		if (!m.transfer) { o.push({ k: 'transfer', label: 'Transferencia', amount: m.unknown ? '' : m.productsText }); }
+		if (!m.transfer) { o.push({ k: 'transfer', label: 'Transferencia', amount: cifraFalta(m) ? '' : m.productsText }); }
 		o.push({ k: 'otra', label: 'Otra cantidad' });
 		return o;
 	}
 	// Lo que se manda al servidor y lo que lleva a la tienda, según lo elegido.
 	function payPlan(c) {
 		var m = c.money, f = state.form, opts = payOptions(m), k = f.pay || (opts[0] && opts[0].k) || 'vale';
-		if (m.prepaid) { return { payload: {}, bring: m.change || {}, ok: true }; }
-		if (k === 'vale' && !m.unknown) { return { payload: {}, bring: addMoney(m.transfer ? {} : m.products, m.change), ok: true }; }
+		if (m.prepaid || m.zero) { return { payload: {}, bring: m.change || {}, ok: true }; }
+		if (k === 'vale' && !cifraFalta(m)) { return { payload: {}, bring: addMoney(m.transfer ? {} : m.products, m.change), ok: true }; }
 		if (k === 'vale') {
 			var cupv = num(f.cup);
 			return { payload: { otra: 1, cup: cupv, como: m.transfer ? 'transferencia' : 'efectivo' }, bring: addMoney(m.transfer ? {} : { CUP: cupv }, m.change), ok: cupv > 0 };
 		}
-		if (k === 'cup' || (k === 'transfer' && m.unknown)) {
+		if (k === 'cup' || (k === 'transfer' && cifraFalta(m))) {
 			var cup = num(f.cup), tr = k === 'transfer';
 			return { payload: { otra: 1, cup: cup, como: tr ? 'transferencia' : 'efectivo' }, bring: addMoney(tr ? {} : { CUP: cup }, m.change), ok: cup > 0 };
 		}
@@ -1349,14 +1354,14 @@
 		var m = c.money, f = state.form, opts = payOptions(m), k = f.pay || (opts[0] && opts[0].k);
 		var html = '<div class="pl-sheet-head"><h1 class="pl-h1" id="pl-sheet-t">¿Cuánto cobraste?</h1><a class="pl-x" href="#carrera/' + c.id + '" aria-label="Cerrar">' + icon('cerrar') + '</a></div>'
 			+ '<div class="pl-muted" style="font-size:16px;line-height:24px">Pedido #' + esc(c.number) + ' · ' + esc(c.customer.first || c.customer.name) + ' · ' + esc(c.customer.zone) + '</div>';
-		if (m.prepaid) {
-			html += '<div class="pl-alert pl-alert--success">' + icon('bien', 20) + '<div><b>Ya pagado</b>No cobras nada.</div></div>';
+		if (m.prepaid || m.zero) {
+			html += '<div class="pl-alert pl-alert--success">' + icon('bien', 20) + '<div><b>' + (m.zero && +m.fee > 0 ? 'Producto pagado ($0)' : 'Ya pagado') + '</b>' + (m.zero && +m.fee > 0 ? 'Cobrar solo mensajería · ' + esc(m.feeText || '') : 'Sin cobro en puerta.') + '</div></div>';
 		} else {
 			html += '<fieldset class="pl-fs"><legend>Cómo pagó</legend>';
 			opts.forEach(function (o) {
 				html += '<label class="pl-opt' + (o.k === k ? ' pl-opt--on' : '') + '"><span><input type="radio" name="pago" value="' + o.k + '" data-act="pay"' + (o.k === k ? ' checked' : '') + '> ' + esc(o.label) + '</span>' + (o.amount ? '<span class="pl-num">' + esc(o.amount) + '</span>' : '') + '</label>';
 				if (o.k !== k) { return; }
-				if (o.k === 'cup' || ((o.k === 'transfer' || o.k === 'vale') && m.unknown)) {
+				if (o.k === 'cup' || ((o.k === 'transfer' || o.k === 'vale') && cifraFalta(m))) {
 					html += '<label class="pl-field">CUP que cobraste (solo productos)<input data-f="cup" type="number" inputmode="decimal" min="0" step="1" value="' + esc(f.cup || '') + '" placeholder="0"></label>';
 				}
 				if (o.k === 'otra') {
@@ -2452,7 +2457,7 @@
 		// 3.14.86: «Entregado» de un toque (cobra lo del vale). Se manda a los 5 s; antes, «Deshacer» lo para.
 		if (a === 'entregar' && c) {
 			var mm = c.money || {};
-			if (mm.unknown && !mm.prepaid) { showToast('El vale no dice cuánto cobrar. Llama a la tienda antes de entregarlo.'); return; }
+			if (cifraFalta(mm)) { showToast('El vale no dice cuánto cobrar. Llama a la tienda antes de entregarlo.'); return; }
 			entregarYa(c); return;
 		}
 		if (a === 'hoja') { state.hoja = !state.hoja; render(); return; } // 3.14.102: sube o baja la tarjeta
@@ -2491,7 +2496,7 @@
 	// 3.14.107: «Desliza para entregar». Al llegar al final se marca (con el GPS de la puerta); si suelta antes, vuelve.
 	function entregarYa(c) {
 		var mm = c.money || {};
-		if (mm.unknown && !mm.prepaid) { showToast('El vale no dice cuánto cobrar. Llama a la tienda antes de entregarlo.'); render(); return; }
+		if (cifraFalta(mm)) { showToast('El vale no dice cuánto cobrar. Llama a la tienda antes de entregarlo.'); render(); return; }
 		if (state.busy) { return; }
 		if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
 		state.busy = 'entregado-' + c.id; render();

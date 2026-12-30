@@ -80,16 +80,20 @@ final class CVD_Messenger_Delivered_Link {
 	 * Lo que se declara con un solo toque: lo que dice el vale (misma regla que deliveredAmounts() del bot sin cifra).
 	 * Zelle/PayPal: 0 (ya pagado). Efectivo/Transferencia CUP: los CUP del vale (sin tasa: 0 → hay que escribirlo).
 	 * EUR: los EUR del vale. USD/Clásica: lo del vale o el total del pedido. Transferencia CUP y Clásica: «transfer».
-	 * → { usd, cup, eur, method, prepaid }
+	 * → { usd, cup, eur, method, prepaid, known }
+	 * known=false solo si la cifra falta de verdad (CUP/EUR sin tasa). Un 0 / 0.00 explícito es known.
 	 */
 	public static function default_amounts( ?array $payment, float $products_usd ): array {
-		if ( $payment && ! empty( $payment['prepaid'] ) ) { return array( 'usd' => 0.0, 'cup' => 0.0, 'eur' => 0.0, 'method' => 'transfer', 'prepaid' => true ); }
-		$a = array( 'usd' => 0.0, 'cup' => 0.0, 'eur' => 0.0, 'method' => '', 'prepaid' => false );
+		if ( $payment && ! empty( $payment['prepaid'] ) ) { return array( 'usd' => 0.0, 'cup' => 0.0, 'eur' => 0.0, 'method' => 'transfer', 'prepaid' => true, 'known' => true ); }
+		$a = array( 'usd' => 0.0, 'cup' => 0.0, 'eur' => 0.0, 'method' => '', 'prepaid' => false, 'known' => true );
 		$currency = $payment['currency'] ?? 'USD';
-		$amount = isset( $payment['amount'] ) && null !== $payment['amount'] ? (float) $payment['amount'] : null;
+		$raw = $payment['amount'] ?? null;
+		$amount = ( null !== $raw && '' !== $raw && is_numeric( $raw ) ) ? (float) $raw : null;
 		if ( 'CUP' === $currency ) { $a['cup'] = (float) ( $amount ?? 0 ); }
 		elseif ( 'EUR' === $currency ) { $a['eur'] = (float) ( $amount ?? 0 ); }
-		else { $a['usd'] = null !== $amount && $amount > 0 ? $amount : round( $products_usd, 2 ); }
+		else { $a['usd'] = null !== $amount ? max( 0.0, $amount ) : round( $products_usd, 2 ); }
+		$needs_rate = in_array( $currency, array( 'CUP', 'EUR' ), true );
+		$a['known'] = null !== $amount || ! $needs_rate || 0.0 === round( $products_usd, 2 );
 		if ( in_array( (string) ( $payment['kind'] ?? '' ), array( 'transfer_cup', 'clasica' ), true ) ) { $a['method'] = 'transfer'; }
 		return $a;
 	}
@@ -228,7 +232,7 @@ final class CVD_Messenger_Delivered_Link {
 		if ( 'needs_amount' === $notice ) { $html .= '<div class="err">Escribe cuánto cobraste de los productos (en USD o en CUP) y toca otra vez.</div>'; }
 		if ( 'error' === $notice ) { $html .= '<div class="err">No se pudo marcar ahora. Toca otra vez en un momento o escríbele al bot <b>entregado #' . esc_html( $number ) . '</b>.</div>'; }
 		$action = esc_url( self::link( $order->get_id(), $token ) );
-		$unknown = ! $a['prepaid'] && '' === $owed; // CUP sin tasa: hay que escribir la cifra
+		$unknown = ! $a['prepaid'] && empty( $a['known'] ); // CUP sin tasa: hay que escribir la cifra. Un 0 explícito no entra aquí.
 		if ( ! $unknown ) {
 			$html .= '<form method="post" action="' . $action . '" data-once-form><input type="hidden" name="cvd_entregado_ok" value="1"><button class="btn big" type="submit" data-once>✅ Entregado</button></form>';
 			$html .= '<p class="muted">' . esc_html( $a['prepaid'] ? 'Ya está pagado: no llevas dinero de productos.' : 'Se anota que cobraste ' . $owed . ' de los productos.' ) . '</p>';
@@ -247,6 +251,11 @@ final class CVD_Messenger_Delivered_Link {
 		$fee = class_exists( 'CVD_Shipping_Rates' ) ? (int) CVD_Shipping_Rates::order_fee( $order ) : absint( $order->get_meta( '_cvd_shipping_fee_cup', true ) );
 		$fee_text = $fee ? ' + ' . self::money( (float) $fee, 'CUP' ) . ' de tu mensajería' : ' (mensajería: por confirmar con la tienda)';
 		if ( $a['prepaid'] ) { return 'Ya pagado por ' . $payment['label'] . ': solo tu mensajería' . ( $fee ? ', ' . self::money( (float) $fee, 'CUP' ) : '' ); }
+		if ( '' === $owed && ! empty( $a['known'] ) ) {
+			return $fee
+				? 'Producto pagado ($0). Cobrar solo mensajería · ' . self::money( (float) $fee, 'CUP' )
+				: 'Ya pagado ($0). Sin cobro en puerta.';
+		}
 		if ( '' === $owed ) { return ( $payment ? $payment['text'] : 'Productos' ) . $fee_text; }
 		$how = $payment ? ( 'transfer_cup' === $payment['kind'] ? ' por transferencia a la tarjeta de Casa Viva' : ( 'clasica' === $payment['kind'] ? ' por Tarjeta Clásica' : ' · ' . $payment['label'] ) ) : '';
 		return $owed . $how . $fee_text;

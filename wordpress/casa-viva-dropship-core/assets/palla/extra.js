@@ -233,6 +233,7 @@
 		var cierre = comercio(c).cierre;
 		if (mny.prepaid) { return 'Pagado por Zelle · No cobrar'; }
 		if (mny.transfer) { return 'Transferencia · No cobrar'; }
+		if (mny.zero) { return (+mny.fee > 0) ? ('Solo mensajería · ' + (mny.feeText || '')) : ((mny.feeKnown === false) ? 'Mensajería por confirmar' : 'Sin cobro en puerta'); }
 		var monto = mny.productsText || mny.chargeShort || '';
 		return 'Llevar antes de las ' + cierre;
 	}
@@ -282,9 +283,23 @@
 		var v = it && it.variation ? String(it.variation).split('·')[0].trim() : '';
 		return v ? (t + ' (' + v + ')') : t;
 	}
+	function cifraFalta(mny) {
+		if (!mny || mny.prepaid || mny.zero) { return false; }
+		if (mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00' || mny.amountDue === 0) { return false; }
+		return !!mny.unknown;
+	}
+	function cobroCero(mny) {
+		if (!mny || mny.prepaid) { return ''; }
+		if (!(mny.zero || mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00')) { return ''; }
+		if (+mny.fee > 0) { return 'Producto pagado ($0) · Solo mensajería: ' + (mny.feeText || ''); }
+		if (mny.feeKnown === false || (mny.feeText && String(mny.feeText).indexOf('por confirmar') !== -1)) { return 'Producto pagado ($0) · Mensajería por confirmar'; }
+		return 'Ya pagado ($0) · Sin cobro en puerta';
+	}
 	function cobroVale(c) {
 		var mny = (c && c.money) || {};
 		if (mny.prepaid || mny.transfer) { return 'Pagado · No cobrar'; }
+		if (cifraFalta(mny)) { return 'Pregunta a la tienda'; }
+		if (cobroCero(mny)) { return cobroCero(mny); }
 		return 'Cobrar ' + (mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || 'el efectivo');
 	}
 	function cifraUsd(n) {
@@ -298,6 +313,12 @@
 	function cifraVale(c) {
 		var mny = (c && c.money) || {};
 		if (mny.prepaid || mny.transfer) { return 'No cobrar'; }
+		if (cifraFalta(mny)) { return 'Pregunta'; }
+		if (mny.zero || mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00') {
+			if (+mny.fee > 0) { return 'Solo mensajería: ' + (mny.feeText || ''); }
+			if (mny.feeKnown === false || (mny.feeText && String(mny.feeText).indexOf('por confirmar') !== -1)) { return 'Mensajería por confirmar'; }
+			return 'Sin cobro en puerta';
+		}
 		var prod = mny.products || {};
 		if (+prod.USD > 0 && !(+prod.CUP > 0) && !(+prod.EUR > 0)) { return cifraUsd(prod.USD); }
 		var raw = String(mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || '').trim();
@@ -320,6 +341,8 @@
 		var mny = (c && c.money) || {};
 		var co = comercio(c);
 		if (mny.prepaid || mny.transfer) { return 'Pagado · No cobrar'; }
+		if (cifraFalta(mny)) { return 'Pregunta a la tienda · Para ' + co.nombre; }
+		if (cobroCero(mny)) { return cobroCero(mny) + ' · Para ' + co.nombre; }
 		var monto = mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || '';
 		return (monto ? monto + ' · ' : '') + 'Para ' + co.nombre;
 	}
@@ -455,10 +478,12 @@
 		var n = items.length;
 		var headArt = n > 1 ? ('Artículos (' + n + ')') : 'Artículos';
 		var prepaid = !!(mny.prepaid || mny.transfer);
+		var cero = !prepaid && !!(mny.zero || cobroCero(mny));
+		var cobroSub = prepaid ? 'Pagado' : (cero ? ( (+mny.fee > 0 || mny.feeKnown === false) ? 'Producto pagado ($0)' : 'Ya pagado ($0)' ) : 'Para la tienda');
 		return page(m, '<main class="bx-main bx-vale"><div class="bx-vale-head"><h1>Vale #' + esc(c.number || '') + '</h1>'
 			+ (stage ? '<span class="bx-pill">' + stage + '</span>' : '')
 			+ '<a class="bx-qr-btn" href="#vale-qr/' + esc(c.id) + '">' + ico('qr') + 'Ver QR</a></div>'
-			+ '<section class="bx-card bx-cobro"><p class="bx-cobro-sub">' + (prepaid ? 'Pagado' : 'Para la tienda') + '</p>'
+			+ '<section class="bx-card bx-cobro"><p class="bx-cobro-sub">' + cobroSub + '</p>'
 			+ '<p class="bx-cobro-cifra">' + esc(cifraVale(c)) + '</p>'
 			+ (prepaid ? '' : '<p class="bx-antes">' + ico('reloj') + ' ' + esc(horaAntes(c)) + '</p>')
 			+ '<div class="bx-line"><span>Tu mensajería</span><b>' + miles(paraTi(c)) + ' CUP</b></div></section>'
@@ -541,7 +566,7 @@
 		return page(m, '<main class="bx-main"><div class="bx-line"><h1>#' + esc(c.number || '') + '</h1><span class="bx-pill">Guardado en tu teléfono</span></div>'
 			+ '<section class="bx-card"><b>#' + esc(c.number || '') + ' · ' + esc(cu.name || '') + '</b>'
 			+ '<p>' + ico('pin') + ' ' + esc(cu.address || '') + '</p>'
-			+ '<p class="bici-kicker">Cobrar</p><p class="bici-hero">' + esc(mny.productsText || mny.chargeShort || '') + '</p>'
+			+ '<p class="bici-kicker">Cobrar</p><p class="bici-hero">' + esc(cobroCero(mny) || mny.productsText || mny.chargeShort || '') + '</p>'
 			+ (cu.phone ? '<a class="bx-ghost" href="tel:+' + esc(String(cu.phone).replace(/\D/g, '')) + '">Llamar</a>' : '') + '</section>'
 			+ '<a class="bx-link" href="#pedido/' + esc(c.id || '') + '">Ver vale guardado ›</a>'
 			+ '<button type="button" class="cvx-btn" data-act="entregado" data-id="' + esc(c.id || '') + '">Marcar entregado (sin señal)</button></main>');

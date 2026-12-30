@@ -882,7 +882,11 @@ final class CVD_Bot_Bridge {
 			$usd = 0.0; $cup = 0.0; $eur = 0.0; $method = 'transfer';
 			$collection_note .= ' (pagado por adelantado; sin dinero de productos)';
 		} elseif ( $usd <= 0 && $cup <= 0 && $eur <= 0 ) {
-			return array( 'result' => 'needs_amount' );
+			// 0 explícito (reposición / garantía): se puede entregar sin cobro de productos. CUP sin tasa sigue pidiendo la cifra.
+			$zero_ok = class_exists( 'CVD_Tarjeta_Carrera' ) && ! empty( CVD_Tarjeta_Carrera::money_plan( $order )['zero'] );
+			if ( ! $zero_ok ) { return array( 'result' => 'needs_amount' ); }
+			$method = $method && 'other' !== $method ? $method : 'cash_usd';
+			$collection_note .= ' (productos $0; sin dinero de productos)';
 		}
 		if ( $payment && 'transfer_cup' === $payment['kind'] ) { $collection_note .= ' (el cliente transfirió a la tarjeta de Casa Viva)'; /* 3.14.34 (Ernesto, 16-oct): no a la del mensajero */ }
 		if ( $eur > 0 ) { $collection_note .= ' · ' . wc_format_decimal( $eur, 2, true ) . ' EUR'; }

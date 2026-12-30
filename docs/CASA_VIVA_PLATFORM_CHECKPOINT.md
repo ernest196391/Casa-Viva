@@ -1,13 +1,12 @@
-# CURRENT — CV-PALLA-3174: pulido visual del Vale y lightbox de fotos (2026-12-30)
+# CURRENT — CV-PALLA-3174: Vale CORE 2.0 y cobro $0 de reposición (2026-12-30)
 
-- Fase: Pa'llá mensajero. Subfase: Vale 3.17.4 con lightbox, copy limpio y lienzo CORE 2.0. Estado: en rama, sin fusionar ni desplegar.
-- Base: `origin/main` `b42f74d0` (PR #394, Core 3.17.3, caché `palla-3.17.4`).
-- Último SHA verificado: `b42f74d0`. Producción no se toca en este PR.
-- El Vale abre un lightbox a pantalla completa al tocar la foto o la fila del artículo. Pellizco hasta 4×, arrastre con zoom y doble toque 1× / 2,2×. Cierra con `← Cerrar`, Escape o el fondo. El pie muestra nombre y variante.
-- Copy: `Artículos (N)`, tienda una sola vez, `Para la tienda` / `Pagado`, cifra `$95 USD` o `No cobrar`, plazo `Antes de las 4:00 p.m.` sin píldora beige, sin `✓` verde. La cifra conserva miles y decimales (`$1.250,50 USD`).
-- Superficie: solo `.bici-vale-page` y `.bici-vale-qr-page`. Día `#FFFFFF` + tarjetas `#F7F7F8`. Noche `#1A1714` + `#24201C`. El QR sigue blanco con módulos negros. `Ver QR` sin borde negro grueso. La `P` queda en 32×32.
-- Core 3.17.4. Caché SW `palla-3.17.5`.
-- Pruebas: `php -l` en Core y Pa'llá, `node --check` en los JS de Pa'llá, `palla-unificada.test.php` 12/12, `palla-vale-qr.test.php` 22/22, `test-palla-ruta.mjs` 12/12, `test-palla-vale-qr.mjs` 25/25. Capturas 360×800 en día y noche del Vale, del lightbox y del QR. `npm run lint` 0 errores, `typecheck` y `build` correctos.
+- Fase: Pa'llá mensajero. Subfase: Vale 3.17.4 con lightbox CORE 2.0 y pedido de reposición `$0.00` (#13702). Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `46735407` (PR #395, Core 3.17.4, caché `palla-3.17.5`).
+- Último SHA verificado: `46735407`. Producción no se toca en este PR.
+- Vale CORE 2.0 (PR #395): lightbox a pantalla completa, pellizco hasta 4×, copy limpio, cifra `$95 USD` / `$1.250,50 USD`, lienzo `.bici-vale-page`.
+- Cobro `$0` (PR #396): un `0` / `0.00` explícito ya no es «falta la cifra». En el Vale CORE 2.0, reposición con mensajería: `Producto pagado ($0)` y `Solo mensajería: 8.000 CUP`. Producto y mensajería 0: `Ya pagado ($0)` / `Sin cobro en puerta`. Tarifa sin confirmar: `Mensajería por confirmar`. CUP sin tasa sigue en `Pregunta`. `Entregado` queda habilitado. Zelle/COD no cambian.
+- Core 3.17.4. Caché SW `palla-3.17.5`. Los dos cambios salen juntos en 3.17.4.
+- Pruebas: `palla-cobro-cero.test.php` 34/34, `test-palla-cobro-cero.mjs` 13/13, `palla-vale-qr.test.php` 23/23, `test-palla-vale-qr.mjs` 25/25, `test-messenger-delivered-link.php`, `php -l`, `node --check`. `npm run lint` 0 errores, `typecheck` y `build` correctos.
 - Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
 - Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
 
