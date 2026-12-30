@@ -1,4 +1,15 @@
-# CURRENT — CV-PALLA-3172: rediseño visual 360×800 día y noche (2026-12-30)
+# CURRENT — CV-VALE-QR: QR ampliable en el vale público y escáner multi-comercio (2026-12-30)
+
+- Fase: Core / vale público. Subfase: QR de pedido en `/vale/<codigo>` y lectura multi-comercio. Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `08a919d9` (PR #392, Core 3.17.2). La versión del Core se deja en 3.17.2 para coordinar con el PR de Pa'llá 3.17.3.
+- Último SHA verificado: `08a919d9`. Producción no se toca en este PR.
+- Vale público: bloque QR grande, SVG local (`assets/qr-code.js`), código legible y «Toca para ampliar». Al tocar abre un overlay blanco a pantalla completa con «Cerrar» y «Atrás». El overlay retiene el tabulador y deja inerte el fondo.
+- Carga útil: solo `<PREFIJO>-PEDIDO-<id>` (`CV-PEDIDO-2963` por defecto). Prefijo por opción/filtro `cvd_order_qr_prefix`. Nunca se codifica `CVD_Delivery::pickup_url()` ni un token firmado.
+- Escáner: `assets/delivery.js` y `assets/sales.js` leen `/(?:[A-Z]{2,6}-PEDIDO-)?(\d+)/i`. Sigue valiendo `CV-PEDIDO-<id>` y el número plano; queda listo para `TH-PEDIDO-<id>`. La lógica `cvd_delivery_pickup` de delivery.js no cambia.
+- Pruebas: `php -l` del vale, delivery y sales; `node --check` de delivery.js, sales.js y public-vale-qr.js; `public-vale-qr.test.php` 21/21; `test-vale-qr-scanner.mjs` 28/28. `npm run lint` 0 errores, `typecheck` y `build` correctos. Vista previa local del bloque QR en 390 px y 1280 px: el SVG se lee como `CV-PEDIDO-2963` y el overlay abre y cierra.
+- Bloqueo: ninguno para abrir el PR. Siguiente: revisión junto al PR de Pa'llá 3.17.3, sin fusionar ni desplegar.
+
+# PREVIOUS — CV-PALLA-3172: rediseño visual 360×800 día y noche (2026-12-30)
 
 - Fase: Pa'llá mensajero. Subfase: rediseño 3.17.2 tras auditoría Redmi 9A 360×800 en día y noche. Estado: en rama, sin fusionar ni desplegar.
 - Base: `origin/main` `c92a4bed` (PR #391, Core 3.17.1, caché `palla-3.17.2`).

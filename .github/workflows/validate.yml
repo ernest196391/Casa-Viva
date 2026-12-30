@@ -147,6 +147,17 @@ jobs:
           php artifacts/tests/test-vale-fotos-tienda.php
           node artifacts/tests/test-vale-fotos-tienda.mjs
 
+      - name: Validar QR del vale público y escáner multi-comercio
+        run: |
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-public-vale.php
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-delivery.php
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-sales.php
+          node --check wordpress/casa-viva-dropship-core/assets/delivery.js
+          node --check wordpress/casa-viva-dropship-core/assets/sales.js
+          node --check wordpress/casa-viva-dropship-core/assets/public-vale-qr.js
+          php wordpress/casa-viva-dropship-core/tests/public-vale-qr.test.php
+          node artifacts/tests/test-vale-qr-scanner.mjs
+
       - name: Validar contrato de recogida en tienda
         run: node artifacts/tests/test-store-pickup-5b.mjs
 
