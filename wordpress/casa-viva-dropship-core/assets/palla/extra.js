@@ -389,7 +389,7 @@
 			+ '<details class="bx-line"><summary>¿Cómo funcionan los 10 segundos?</summary><p class="bici-kicker">Tocas La cojo y quedas anotado. En unos segundos se decide. Si otro la coge, quedas de reserva.</p></details>'
 			+ '<details class="bx-line"><summary>¿Cuándo entrego el efectivo en tienda?</summary><p class="bici-kicker">El mismo día, antes de las 4:00 p. m. CUP y USD no se mezclan.</p></details>'
 			+ '<details class="bx-line"><summary>¿Cómo conecto mi Garmin o sensores?</summary><p class="bici-kicker">Abre Mi Garmin y sensores. La conexión todavía no está activa; el GPS del teléfono ya mide tu día.</p></details></section>'
-			+ '<button type="button" class="bx-card bx-fila" data-act="probar"><span class="bx-ic">' + ico('play') + '</span><span><b>Probar una carrera</b><small>Practica sin afectar dinero ni grupo</small></span><span>›</span></button>'
+			+ '<button type="button" class="bx-card bx-fila" data-act="probar"><span class="bx-ic">' + ico('play') + '</span><span><b>Probar una carrera</b><small>Práctica, sin dinero real</small></span><span>›</span></button>'
 			+ '<a class="bx-line" href="#vehiculo"><span>Tu vehículo</span><span>›</span></a>'
 			+ '<a class="bx-line" href="#mantenimiento"><span>Mi vehículo y mantenimiento</span><span>›</span></a>'
 			+ '<a class="bx-line" href="#libreta"><span>Mi libreta</span><span>›</span></a>'

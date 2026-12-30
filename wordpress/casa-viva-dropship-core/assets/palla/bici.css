@@ -255,10 +255,11 @@ body.cvx-on .bici-home .cvx-btn {
 .bici-money .cvx-btn { margin-top: 12px; }
 
 /* Resumen */
-.bici-done { padding: 28px 24px calc(24px + env(safe-area-inset-bottom)); min-height: 100dvh; background: var(--bici-crema); display: flex; flex-direction: column; }
+.bici-done { padding: 28px 20px calc(24px + env(safe-area-inset-bottom)); min-height: 100dvh; background: var(--bici-crema); display: flex; flex-direction: column; }
+.bici-done:has(.cvx-band) { padding-top: 0; }
+.bici-done .cvx-band { margin: 0 -20px 20px; }
 .bici-done__head { display: flex; align-items: center; gap: 10px; }
 .bici-done__head h1 { margin: 0; font: 500 22px/26px Figtree, sans-serif; letter-spacing: -0.02em; }
-.bici-done { padding-left: 20px; padding-right: 20px; }
 .bici-done__head .bici-kicker { margin: 2px 0 0; }
 .bici-check { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--bici-verde); color: var(--bici-verde); display: flex; align-items: center; justify-content: center; flex: none; }
 .bici-done h1 { margin: 0; font: 500 22px/26px Figtree, sans-serif; letter-spacing: -0.02em; }
@@ -324,7 +325,9 @@ body.cvx-on .bici-home .cvx-btn {
 .bx-badge { display: inline-flex; align-items: center; gap: 6px; background: #F3E6C4; border-radius: 999px; padding: 6px 10px; font: 500 13px/18px Figtree, sans-serif; white-space: nowrap; max-width: 100%; }
 .bx-pill { display: inline-flex; align-items: center; background: #EFE8DA; border-radius: 999px; padding: 6px 10px; font: 500 13px/18px Figtree, sans-serif; color: var(--bici-asfalto); text-decoration: none; }
 .bx-prod { display: flex; gap: 12px; align-items: center; }
-.bx-prod img, .bx-ph { width: 72px; height: 72px; border-radius: 16px; background: #EFE8DA; object-fit: cover; }
+.bx-prod > div { min-width: 0; flex: 1; }
+.bx-prod b { display: block; }
+.bx-prod img, .bx-ph { width: 56px; height: 56px; border-radius: 14px; background: #EFE8DA; object-fit: cover; flex: none; }
 .bx-ph { display: flex; align-items: center; justify-content: center; color: var(--bici-piedra); }
 .bx-ph .cvx-ico { width: 28px; height: 28px; }
 .bx-link { display: block; text-align: center; margin: 12px 0; color: var(--bici-asfalto); text-decoration: none; white-space: nowrap; }
@@ -455,6 +458,7 @@ body.bici-noche .cvx-muni-caja {
 body.bici-noche .bici-busca input { color: #F6F1E6; }
 body.bici-noche .bici-busca input::placeholder { color: #B8B1A6; }
 body.bici-noche .bx-muni-card > button,
+body.bici-noche { color-scheme: dark; }
 body.bici-noche .cvx-hora,
 body.bici-noche input[type="time"],
 body.bici-noche input[type="search"],
@@ -522,3 +526,5 @@ body.bici-noche.cvx-on .cvx-tabs { background: #1A1714; border-top-color: #3A342
 body.bici-noche.cvx-on .cvx-tab { color: #B8B1A6; }
 body.bici-noche.cvx-on .cvx-tab[aria-current="page"] { color: #F6F1E6; }
 body.bici-noche .bx-lab input { background: #2A2520; border-color: #5A534C; color: #F6F1E6; }
+body.cvx-on:has(.cvx-band):has(#palla-update) .bx-main { padding-top: 92px; }
+.cvx:has(.cvx-tabs) .bx-main { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
