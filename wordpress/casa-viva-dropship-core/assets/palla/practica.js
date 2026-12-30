@@ -88,27 +88,37 @@
 	function allowed(st, action) { return ({ recogi: ['pickup'], entregado: ['pickup', 'route'], problema: ['pickup', 'route', 'delivered'], suelto: ['pickup'] }[action] || []).indexOf(st) !== -1; }
 	function defaults(o) { // CVD_Messenger_Delivered_Link::default_amounts
 		var p = PAY[o.kind];
-		if (p.prepaid) { return { usd: 0, cup: 0, eur: 0, method: 'transfer', prepaid: true }; }
-		var a = { usd: 0, cup: 0, eur: 0, method: p.transfer ? 'transfer' : '', prepaid: false };
-		if (p.currency === 'CUP') { a.cup = o.amount || 0; } else { a.usd = o.amount || 0; }
+		if (p.prepaid) { return { usd: 0, cup: 0, eur: 0, method: 'transfer', prepaid: true, known: true }; }
+		var a = { usd: 0, cup: 0, eur: 0, method: p.transfer ? 'transfer' : '', prepaid: false, known: true };
+		var raw = o.amount;
+		var knownAmt = raw !== null && raw !== undefined && raw !== '' && isFinite(+raw);
+		if (p.currency === 'CUP') { a.cup = knownAmt ? +raw : 0; } else { a.usd = knownAmt ? +raw : 0; }
+		a.known = knownAmt || p.currency !== 'CUP' || +raw === 0;
+		if (!knownAmt && p.currency === 'CUP') { a.known = false; }
 		return a;
 	}
 	function productsOf(o) { var a = defaults(o); var by = {}; if (a.usd) { by.USD = a.usd; } if (a.cup) { by.CUP = a.cup; } return by; }
 	function moneyBefore(o) {
-		var p = PAY[o.kind], a = defaults(o), products = productsOf(o), unknown = !a.prepaid && !moneyText(products);
+		var p = PAY[o.kind], a = defaults(o), products = productsOf(o);
+		var unknown = !a.prepaid && !a.known;
+		var zero = !a.prepaid && a.known && !moneyText(products);
 		var transfer = !a.prepaid && a.method === 'transfer';
 		var bring = add(a.prepaid || transfer ? {} : products, o.change);
 		var pt = moneyText(products), bt = moneyText(bring);
-		var charge = a.prepaid ? 'Nada de productos: ya pagó por ' + p.label + '.' : unknown ? p.label + ' · 18 USD en CUP a la tasa del día — pregunta la tasa en la tienda.' : pt + (transfer ? ' por transferencia a la tarjeta de Casa Viva (pide la captura)' : ' en efectivo');
+		var feeTxt = money(o.fee, 'CUP');
+		var charge = a.prepaid ? 'Nada de productos: ya pagó por ' + p.label + '.' : unknown ? p.label + ' · 18 USD en CUP a la tasa del día — pregunta la tasa en la tienda.' : zero ? (o.fee > 0 ? 'Producto pagado ($0). Cobrar solo mensajería · ' + feeTxt : 'Ya pagado ($0). Sin cobro en puerta.') : pt + (transfer ? ' por transferencia a la tarjeta de Casa Viva (pide la captura)' : ' en efectivo');
+		var short = a.prepaid ? 'Nada' : unknown ? 'Pregunta' : zero ? (o.fee > 0 ? 'Solo mensajería: ' + feeTxt : 'Sin cobro en puerta') : pt;
 		if (unknown) { bt = 'Lo que cobres' + (moneyText(o.change) ? ' + ' + moneyText(o.change) + ' del vuelto' : ''); }
 		return {
-			after: false, prepaid: a.prepaid, unknown: unknown, transfer: transfer, kind: o.kind, label: p.label, currency: p.currency,
-			products: products, productsText: pt, change: o.change, changeText: moneyText(o.change), payWith: o.change.USD ? '50 USD' : '',
-			charge: charge, chargeShort: a.prepaid ? 'Nada' : unknown ? 'Pregunta' : pt, bring: bt || 'Nada',
+			after: false, prepaid: a.prepaid, unknown: unknown, zero: zero, transfer: transfer, kind: o.kind, label: p.label, currency: p.currency,
+			products: products.USD || products.CUP ? products : { USD: 0 }, productsText: pt, productUsd: knownProduct(o), amountDue: unknown ? null : (a.prepaid || zero ? 0 : (a.usd || a.cup || 0)),
+			change: o.change, changeText: moneyText(o.change), payWith: o.change.USD ? '50 USD' : '',
+			charge: charge, chargeShort: short, bring: bt || 'Nada',
 			bringDetail: moneyText(o.change) && !unknown ? (!transfer && !a.prepaid ? pt + ' de productos + ' : '') + moneyText(o.change) + ' del vuelto que te dio la tienda' : '',
-			deadline: bt ? 'Antes de las 4:00 p. m.' : 'La mensajería es tuya.', fee: o.fee, feeText: money(o.fee, 'CUP')
+			deadline: bt ? 'Antes de las 4:00 p. m.' : 'La mensajería es tuya.', fee: o.fee, feeText: feeTxt
 		};
 	}
+	function knownProduct(o) { return (o.amount === null || o.amount === undefined || o.amount === '') ? null : +o.amount; }
 	function bringAfter(o) { return add(o.transfer || defaults(o).prepaid ? {} : o.collected || {}, o.change); }
 	function sentence(o) {
 		var b = moneyText(bringAfter(o));
@@ -154,7 +164,8 @@
 	function offer(o) {
 		var a = defaults(o);
 		var cut = o.fee > 0 ? Math.min(o.fee, Math.min(500, Math.round((o.fee * 0.10) / 10) * 10)) : 0; // 3.14.204: 10% redondeado a 10 CUP, tope 500
-		return { id: o.id, number: String(o.id), when: o.when, zone: o.zone, from: (o.comercio_nombre || 'Casa Viva') + ' · Nuevo Vedado', items: o.items, fee: o.fee, feeText: money(o.fee, 'CUP'), pallaCut: cut, gana: Math.max(0, o.fee - cut), collect: a.prepaid ? 'Nada, ya pagó' : (moneyText(productsOf(o)) || 'Lo que diga la tienda'), change: moneyText(o.change), assembly: '', supplier: false, dest: geo(o), comercio_id: o.comercio_id || 'casa-viva', comercio_nombre: o.comercio_nombre || 'Casa Viva', comercio_direccion: o.comercio_direccion || 'Conill A esq. 45 #864', comercio_whatsapp: '5354056173', hora_cierre_efectivo: '4:00 p. m.', tipo_envio: 'mensajeria', vehiculo_apto: '' };
+		var collect = a.prepaid ? 'Nada, ya pagó' : (!a.known ? 'Lo que diga la tienda' : (moneyText(productsOf(o)) || (o.fee > 0 ? 'Solo mensajería · ' + money(o.fee, 'CUP') : 'Ya pagado ($0)')));
+		return { id: o.id, number: String(o.id), when: o.when, zone: o.zone, from: (o.comercio_nombre || 'Casa Viva') + ' · Nuevo Vedado', items: o.items, fee: o.fee, feeText: money(o.fee, 'CUP'), pallaCut: cut, gana: Math.max(0, o.fee - cut), collect: collect, change: moneyText(o.change), assembly: '', supplier: false, dest: geo(o), comercio_id: o.comercio_id || 'casa-viva', comercio_nombre: o.comercio_nombre || 'Casa Viva', comercio_direccion: o.comercio_direccion || 'Conill A esq. 45 #864', comercio_whatsapp: '5354056173', hora_cierre_efectivo: '4:00 p. m.', tipo_envio: 'mensajeria', vehiculo_apto: '' };
 	}
 	// 3.14.83: en la práctica, el botón Disponible y sus ajustes se guardan solo en memoria.
 	var DISP = { on: true, legacy: true, zonas: [], solo: false, hasta: '' };

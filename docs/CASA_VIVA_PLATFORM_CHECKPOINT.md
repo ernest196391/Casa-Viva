@@ -1,6 +1,18 @@
-# CURRENT — CV-PALLA-3173: Vale con todos los artículos y QR de recogida (2026-12-30)
+# CURRENT — CV-PALLA-3174: cobro $0 de reposición / garantía (2026-12-30)
 
-- Fase: Pa'llá mensajero. Subfase: Vale 3.17.3 con foto, variación y QR para el dependiente. Estado: en rama, sin fusionar ni desplegar.
+- Fase: Pa'llá mensajero. Subfase: pedido de reposición con producto `$0.00` y mensajería CUP (#13702). Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `b42f74d0` (PR #394, Core 3.17.3).
+- Último SHA verificado: `b42f74d0`. Producción no se toca en este PR.
+- Causa: `payment_amount()` devolvía `null` si el total era `$0`; `money_plan()` marcaba `unknown` cuando no había cifra `> 0`; Pa'llá enseñaba `Cobras: Pregunta` / `El vale no dice cuánto cobrar` y bloqueaba `Entregado`. `mark_delivered_by_messenger` pedía cifra si USD+CUP+EUR eran 0.
+- Un `0` / `0.00` explícito ya no es «falta la cifra». Si hay mensajería: `Producto pagado ($0)` y `Solo mensajería: 8.000 CUP`. Si producto y mensajería son 0: `Ya pagado ($0)` / `Sin cobro en puerta`. CUP sin tasa sigue en `Pregunta` y pide la cifra. Zelle/COD no cambian.
+- La API manda `zero`, `productUsd` numérico y `amountDue` `0` (o `null` solo si unknown). Core 3.17.4. Caché SW `palla-3.17.5`.
+- Pruebas: `php -l` de los PHP tocados, `node --check` de app/ui/extra/practica, `palla-cobro-cero.test.php` 31/31, `test-palla-cobro-cero.mjs` 11/11, `palla-vale-qr.test.php` 17/17, `palla-unificada.test.php` 12/12, `public-vale-qr.test.php` 21/21, `test-messenger-delivered-link.php` (incluye Entregado $0), `test-palla-vale-qr.mjs` 15/15, `test-palla-ruta.mjs` 12/12, `test-vale-qr-scanner.mjs` 28/28. `npm run lint` 0 errores (avisos previos), `typecheck` y `build` correctos.
+- Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
+- Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
+
+# PREVIOUS — CV-PALLA-3173: Vale con todos los artículos y QR de recogida (2026-12-30)
+
+- Fase: Pa'llá mensajero. Subfase: Vale 3.17.3 con foto, variación y QR para el dependiente. Estado: fusionado en main (`b42f74d0`).
 - Base: `origin/main` `81f72b4d` (PR #393, vale público con prefijo multi-comercio; Core sigue en 3.17.2 hasta este PR).
 - Último SHA verificado: `81f72b4d`. Producción no se toca en este PR.
 - El payload de la carrera conserva `items` de texto y añade `structured_items` (`name`, `variation`, `quantity`, `unit_price`, `line_total`, `image_url`), `qr_url` y `mensajero_nombre`.

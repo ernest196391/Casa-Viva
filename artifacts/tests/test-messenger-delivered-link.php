@@ -85,6 +85,7 @@ class CVT_WPDB {
 class CVD_Cuban_Checkout {
 	public static function order_payment( $order ): ?array { $p = $order->get_meta( '_cvt_payment', true ); return is_array( $p ) ? $p : null; }
 	public static function order_assembly( $order ): ?array { return null; }
+	public static function is_prepaid( $order ): bool { $p = self::order_payment( $order ); return $p && ! empty( $p['prepaid'] ); }
 }
 
 $core = __DIR__ . '/../../wordpress/casa-viva-dropship-core/includes/';
@@ -93,6 +94,7 @@ require_once $core . 'class-cvd-order-transition-service.php';
 require_once $core . 'class-cvd-delivery.php';
 require_once $core . 'class-cvd-bot-bridge.php';
 require_once $core . 'class-cvd-messenger-delivered-link.php';
+require_once $core . 'class-cvd-tarjeta-carrera.php';
 
 function cvt_check( bool $condition, string $label ): void { if(!$condition){fwrite(STDERR,"FALLO: {$label}\n");exit(1);} echo "OK: {$label}\n"; }
 function cvt_events( string $to ): int { return count( array_filter( CVD_Order_Event_Timeline::read( 459, array( 'domain' => 'delivery' ), 1, 50 )['events'], fn( $e ) => $to === $e['to_state'] ) ); }
@@ -189,6 +191,13 @@ $order = cvt_reset( 'picked_up', array( 'kind' => 'cash_cup', 'label' => 'Efecti
 $r = CVD_Messenger_Delivered_Link::submit( $order, $m20(), array() );
 cvt_check( 'needs_amount' === $r && 'picked_up' === $order->get_meta( '_cvd_delivery_status', true ) && 0 === cvt_events( 'delivered' ), 'sin cifra: pide la cantidad y no marca nada' );
 
+// --- Reposición $0: se entrega sin cobro de productos ---
+$order = cvt_reset( 'picked_up', array( 'kind' => 'cash_usd', 'label' => 'Efectivo USD', 'currency' => 'USD', 'amount' => 0.0, 'prepaid' => false, 'text' => 'Efectivo USD · 0 USD' ) );
+$order->total = 0.0;
+$order->meta['_cvd_shipping_fee_cup'] = 8000;
+$r = CVD_Messenger_Delivered_Link::submit( $order, $m20(), array() );
+cvt_check( 'delivered' === $r && '0.00' === $order->get_meta( '_cvd_collection_amount_usd', true ), 'reposición $0: Entregado sin pedir cifra' );
+
 // --- Zelle / PayPal: no se lleva dinero ---
 $order = cvt_reset( 'picked_up', $zelle );
 $r = CVD_Messenger_Delivered_Link::submit( $order, $m20(), array( 'cvd_otra' => '1', 'cvd_usd' => '50' ) );
@@ -235,6 +244,10 @@ cvt_check( $before === $order->snapshot(), 'abrir la página no cambia nada' );
 $order = cvt_reset( 'picked_up', $zelle );
 $html = $body->invoke( null, $order, $m20(), 'tok', '' );
 cvt_check( false !== strpos( $html, 'Ya pagado por Zelle' ) && false === strpos( $html, 'Cobré otra cantidad' ), 'página Zelle: sin dinero de productos ni «otra cantidad»' );
+$order = cvt_reset( 'picked_up', array( 'kind' => 'cash_usd', 'label' => 'Efectivo USD', 'currency' => 'USD', 'amount' => 0.0, 'prepaid' => false, 'text' => '' ) );
+$order->total = 0.0; $order->meta['_cvd_shipping_fee_cup'] = 8000;
+$html = $body->invoke( null, $order, $m20(), 'tok', '' );
+cvt_check( false !== strpos( $html, '✅ Entregado</button>' ) && false !== strpos( $html, 'Producto pagado ($0)' ) && false === strpos( $html, 'pregunta la tasa' ), 'página $0: Entregado habilitado y producto pagado' );
 $order = cvt_reset( 'closed' );
 cvt_check( false !== strpos( $body->invoke( null, $order, $m20(), 'tok', '' ), 'Pedido cerrado' ), 'página de pedido cerrado: mensaje claro sin botón' );
 

@@ -233,6 +233,7 @@
 		var cierre = comercio(c).cierre;
 		if (mny.prepaid) { return 'Pagado por Zelle · No cobrar'; }
 		if (mny.transfer) { return 'Transferencia · No cobrar'; }
+		if (mny.zero) { return (+mny.fee > 0) ? ('Solo mensajería · ' + (mny.feeText || '')) : 'Sin cobro en puerta'; }
 		var monto = mny.productsText || mny.chargeShort || '';
 		return 'Llevar antes de las ' + cierre;
 	}
@@ -282,15 +283,30 @@
 		var v = it && it.variation ? String(it.variation).split('·')[0].trim() : '';
 		return v ? (t + ' (' + v + ')') : t;
 	}
+	function cifraFalta(mny) {
+		if (!mny || mny.prepaid || mny.zero) { return false; }
+		if (mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00' || mny.amountDue === 0) { return false; }
+		return !!mny.unknown;
+	}
+	function cobroCero(mny) {
+		if (!mny || mny.prepaid) { return ''; }
+		if (!(mny.zero || mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00')) { return ''; }
+		if (+mny.fee > 0) { return 'Producto pagado ($0) · Solo mensajería: ' + (mny.feeText || ''); }
+		return 'Ya pagado ($0) · Sin cobro en puerta';
+	}
 	function cobroVale(c) {
 		var mny = (c && c.money) || {};
 		if (mny.prepaid || mny.transfer) { return 'Pagado · No cobrar'; }
+		if (cifraFalta(mny)) { return 'Pregunta a la tienda'; }
+		if (cobroCero(mny)) { return cobroCero(mny); }
 		return 'Cobrar ' + (mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || 'el efectivo');
 	}
 	function cobroClerk(c) {
 		var mny = (c && c.money) || {};
 		var co = comercio(c);
 		if (mny.prepaid || mny.transfer) { return 'Pagado · No cobrar'; }
+		if (cifraFalta(mny)) { return 'Pregunta a la tienda · Para ' + co.nombre; }
+		if (cobroCero(mny)) { return cobroCero(mny) + ' · Para ' + co.nombre; }
 		var monto = mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || '';
 		return (monto ? monto + ' · ' : '') + 'Para ' + co.nombre;
 	}
@@ -336,7 +352,7 @@
 			+ '<a class="bx-qr-btn" href="#vale-qr/' + esc(c.id) + '">' + ico('qr') + 'Ver QR</a></div>'
 			+ '<section class="bx-card"><p class="bici-kicker">Cobro en la puerta · Para la tienda</p>'
 			+ '<p class="bici-hero">' + esc(cobroVale(c)) + '</p>'
-			+ (mny.prepaid || mny.transfer ? '<p class="bx-badge">' + ico('reloj') + ' ' + esc(pagoBadge(c)) + '</p>' : '<p class="bx-badge">' + ico('reloj') + ' Llevar antes de las ' + esc(co.cierre) + '</p>')
+			+ (mny.prepaid || mny.transfer || mny.zero ? '<p class="bx-badge">' + ico('reloj') + ' ' + esc(pagoBadge(c)) + '</p>' : '<p class="bx-badge">' + ico('reloj') + ' Llevar antes de las ' + esc(co.cierre) + '</p>')
 			+ '<div class="bx-line"><span>Tu mensajería</span><b>' + miles(paraTi(c)) + ' CUP</b></div></section>'
 			+ '<section class="bx-card bx-arts"><p class="bici-kicker">' + esc(headArt) + '</p>'
 			+ (items.map(filaItem).join('') || '<p class="bici-kicker">Sin artículos en este vale.</p>')
@@ -416,7 +432,7 @@
 		return page(m, '<main class="bx-main"><div class="bx-line"><h1>#' + esc(c.number || '') + '</h1><span class="bx-pill">Guardado en tu teléfono</span></div>'
 			+ '<section class="bx-card"><b>#' + esc(c.number || '') + ' · ' + esc(cu.name || '') + '</b>'
 			+ '<p>' + ico('pin') + ' ' + esc(cu.address || '') + '</p>'
-			+ '<p class="bici-kicker">Cobrar</p><p class="bici-hero">' + esc(mny.productsText || mny.chargeShort || '') + '</p>'
+			+ '<p class="bici-kicker">Cobrar</p><p class="bici-hero">' + esc(cobroCero(mny) || mny.productsText || mny.chargeShort || '') + '</p>'
 			+ (cu.phone ? '<a class="bx-ghost" href="tel:+' + esc(String(cu.phone).replace(/\D/g, '')) + '">Llamar</a>' : '') + '</section>'
 			+ '<a class="bx-link" href="#pedido/' + esc(c.id || '') + '">Ver vale guardado ›</a>'
 			+ '<button type="button" class="cvx-btn" data-act="entregado" data-id="' + esc(c.id || '') + '">Marcar entregado (sin señal)</button></main>');

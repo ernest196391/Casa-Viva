@@ -166,8 +166,9 @@ final class CVD_Tarjeta_Carrera {
 
 	/**
 	 * Todo el dinero de la carrera, ANTES de entregar: qué cobrar al cliente y qué traer a la tienda.
-	 * → { payment, prepaid, transfer, unknown, kind, products:[cur=>x], fee, assembly, change:[cur=>x], bring:[cur=>x], pay_with }
+	 * → { payment, prepaid, transfer, unknown, zero, kind, products:[cur=>x], fee, assembly, change:[cur=>x], bring:[cur=>x], pay_with }
 	 *   bring = productos que entran en efectivo + vuelto de la tienda (la mensajería y el armado son del mensajero).
+	 *   unknown = CUP/EUR sin tasa (falta la cifra). zero = producto 0 / 0.00 explícito (reposición); no es unknown.
 	 */
 	public static function money_plan( WC_Order $order ): array {
 		$payment = class_exists( 'CVD_Cuban_Checkout' ) ? CVD_Cuban_Checkout::order_payment( $order ) : null;
@@ -180,11 +181,15 @@ final class CVD_Tarjeta_Carrera {
 		$assembly = class_exists( 'CVD_Cuban_Checkout' ) ? CVD_Cuban_Checkout::order_assembly( $order ) : null;
 		$pay = $order->get_meta( '_cvd_pay_with', true );
 		$pay_with = is_array( $pay ) && (float) ( $pay['amount'] ?? 0 ) > 0 ? CVD_Messenger_Delivered_Link::money( (float) $pay['amount'], strtoupper( (string) ( $pay['currency'] ?? 'USD' ) ) ) : '';
+		$known = ! empty( $a['known'] );
+		$unknown = ! $a['prepaid'] && ! $known; // CUP sin tasa: el mensajero escribe la cifra
+		$zero = ! $a['prepaid'] && $known && ! $products; // 0 / 0.00 explícito: reposición o pedido sin cobro de productos
 		return array(
 			'payment'  => $payment,
 			'prepaid'  => (bool) $a['prepaid'],
 			'transfer' => $transfer,
-			'unknown'  => ! $a['prepaid'] && ! $products, // CUP sin tasa: el mensajero escribe la cifra
+			'unknown'  => $unknown,
+			'zero'     => $zero,
 			'kind'     => $kind,
 			'products' => $products,
 			'fee'      => $fee,
@@ -193,6 +198,47 @@ final class CVD_Tarjeta_Carrera {
 			'bring'    => self::add( $a['prepaid'] || $transfer ? array() : $products, $change ),
 			'pay_with' => $pay_with,
 		);
+	}
+
+	/** Texto corto de lo que se cobra en la puerta. */
+	public static function door_short( array $plan ): string {
+		if ( ! empty( $plan['prepaid'] ) ) { return 'Nada'; }
+		if ( ! empty( $plan['unknown'] ) ) { return 'Pregunta'; }
+		$products = self::money_text( $plan['products'] ?? array() );
+		if ( '' !== $products ) { return $products; }
+		$fee = (int) ( $plan['fee'] ?? 0 );
+		return $fee > 0 ? 'Solo mensajería: ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : 'Sin cobro en puerta';
+	}
+
+	/** Frase de cobro en la puerta (vale, tarjeta, oferta). */
+	public static function door_charge( array $plan ): string {
+		if ( ! empty( $plan['prepaid'] ) ) {
+			$payment = $plan['payment'] ?? null;
+			return 'Nada de productos: ya pagó por ' . ( is_array( $payment ) && ! empty( $payment['label'] ) ? $payment['label'] : 'adelantado' ) . '.';
+		}
+		if ( ! empty( $plan['unknown'] ) ) {
+			$payment = $plan['payment'] ?? null;
+			return ( is_array( $payment ) && ! empty( $payment['text'] ) ? $payment['text'] : 'Productos' ) . ' — pregunta la tasa en la tienda.';
+		}
+		if ( ! empty( $plan['zero'] ) || '' === self::money_text( $plan['products'] ?? array() ) ) {
+			$fee = (int) ( $plan['fee'] ?? 0 );
+			return $fee > 0
+				? 'Producto pagado ($0). Cobrar solo mensajería · ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' )
+				: 'Ya pagado ($0). Sin cobro en puerta.';
+		}
+		$products = self::money_text( $plan['products'] );
+		$how = array( 'transfer_cup' => ' por transferencia a la tarjeta de Casa Viva (pide la captura)', 'clasica' => ' por Tarjeta Clásica en el momento (pide la captura)', 'cash_usd' => ' en efectivo', 'cash_cup' => ' en efectivo', 'eur' => ' en efectivo' )[ $plan['kind'] ?? '' ] ?? '';
+		return $products . $how;
+	}
+
+	/** Oferta: lo que el mensajero verá como «Cobras». */
+	public static function offer_collect( array $plan ): string {
+		if ( ! empty( $plan['prepaid'] ) ) { return 'Nada, ya pagó'; }
+		if ( ! empty( $plan['unknown'] ) ) { return 'Lo que diga la tienda'; }
+		$products = self::money_text( $plan['products'] ?? array() );
+		if ( '' !== $products ) { return $products; }
+		$fee = (int) ( $plan['fee'] ?? 0 );
+		return $fee > 0 ? 'Solo mensajería · ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : 'Ya pagado ($0)';
 	}
 
 	/** Lo que el mensajero trae a la tienda DESPUÉS de entregar (lo que quedó anotado + el vuelto de la tienda). */
@@ -644,7 +690,6 @@ final class CVD_Tarjeta_Carrera {
 
 	private static function money_card( WC_Order $order, string $stage ): string {
 		$plan = self::money_plan( $order );
-		$payment = $plan['payment'];
 		$fee = (int) $plan['fee'];
 		$provisional = $fee > 0 || ! method_exists( 'CVD_Shipping_Rates', 'provisional_fee' ) ? 0 : CVD_Shipping_Rates::provisional_fee( $order );
 		$fee_text = $fee > 0 ? CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : ( $provisional ? '≈ ' . CVD_Messenger_Delivered_Link::money( (float) $provisional, 'CUP' ) . ' provisional (por confirmar con la tienda)' : 'por confirmar con la tienda' );
@@ -661,15 +706,7 @@ final class CVD_Tarjeta_Carrera {
 		if ( 'delivered' === $stage ) {
 			return $html . '<div class="bring"><small>Traes a la tienda</small><b>' . esc_html( self::money_text( self::bring_after( $order )['bring'] ) ?: 'Nada de productos' ) . '</b><span>' . esc_html( CVD_Messenger_Delivered_Link::deadline( self::delivered_ts( $order ) ) ) . '</span></div></section>';
 		}
-		if ( $plan['prepaid'] ) {
-			$charge = 'Nada de productos: ya pagó por ' . ( $payment ? $payment['label'] : 'adelantado' ) . '.';
-		} elseif ( $plan['unknown'] ) {
-			$charge = ( $payment ? $payment['text'] : 'Productos' ) . ' — pregunta la tasa en la tienda.';
-		} else {
-			$products = self::money_text( $plan['products'] );
-			$how = array( 'transfer_cup' => ' por transferencia a la tarjeta de Casa Viva (pide la captura)', 'clasica' => ' por Tarjeta Clásica en el momento (pide la captura)', 'cash_usd' => ' en efectivo', 'cash_cup' => ' en efectivo', 'eur' => ' en efectivo' )[ $plan['kind'] ] ?? '';
-			$charge = $products . $how;
-		}
+		$charge = self::door_charge( $plan );
 		$html .= '<div class="row"><small>Cobra al cliente</small><b>' . esc_html( $charge ) . '</b></div>';
 		$html .= '<div class="row"><small>Tu mensajería (es tuya)</small><b>' . esc_html( $fee_text ) . '</b></div>';
 		if ( $plan['assembly'] ) { $html .= '<div class="row"><small>Armado (es tuyo)</small><b>' . esc_html( CVD_Messenger_Delivered_Link::money( (float) $plan['assembly']['usd'], 'USD' ) ) . '</b></div>'; }
@@ -704,7 +741,7 @@ final class CVD_Tarjeta_Carrera {
 			$owed = self::money_text( $plan['products'] );
 			$html .= '<details class="drop"><summary class="act ok">✅ Entregado<small>confirma lo que cobraste</small></summary><div class="panel">';
 			if ( ! $plan['unknown'] ) {
-				$said = $plan['prepaid'] ? 'Ya estaba pagado: no cobré productos.' : ( $plan['transfer'] ? 'El cliente transfirió ' . $owed . '.' : 'Cobré ' . $owed . ' de los productos.' );
+				$said = $plan['prepaid'] ? 'Ya estaba pagado: no cobré productos.' : ( ! empty( $plan['zero'] ) ? ( (int) $plan['fee'] > 0 ? 'Producto pagado ($0). Cobré solo la mensajería.' : 'Ya pagado ($0). Sin cobro en puerta.' ) : ( $plan['transfer'] ? 'El cliente transfirió ' . $owed . '.' : 'Cobré ' . $owed . ' de los productos.' ) );
 				$html .= self::form_open( $order, $token, 'entregado' ) . '<p class="q">' . esc_html( $said ) . '</p><button class="btn go" type="submit" data-once>Sí, entregado</button></form>';
 			}
 			if ( ! $plan['prepaid'] ) {

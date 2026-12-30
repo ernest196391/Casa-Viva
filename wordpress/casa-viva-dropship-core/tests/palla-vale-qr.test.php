@@ -5,7 +5,7 @@
  */
 define( 'ABSPATH', __DIR__ );
 if ( ! defined( 'CVD_VERSION' ) ) {
-	define( 'CVD_VERSION', '3.17.3' );
+	define( 'CVD_VERSION', '3.17.4' );
 }
 if ( ! defined( 'CVD_URL' ) ) {
 	define( 'CVD_URL', 'https://example.test/wp-content/plugins/casa-viva-dropship-core/' );
@@ -39,11 +39,11 @@ ok( str_contains( $api, 'CVD_Delivery::pickup_url' ), 'qr_url usa la recogida fi
 ok( str_contains( $api, 'CVD_Public_Vale::order_qr_payload' ), 'qr_url cae al prefijo multi-comercio del vale público' );
 
 $shell = file_get_contents( __DIR__ . '/../includes/class-cvd-palla.php' );
-ok( str_contains( $shell, "CACHE='palla-3.17.4'" ), 'caché SW palla-3.17.4' );
+ok( str_contains( $shell, "CACHE='palla-3.17.5'" ), 'caché SW palla-3.17.5' );
 ok( str_contains( $shell, 'self::qr_asset()' ), 'el shell y el SW cargan qr-code.js' );
 ok( str_contains( $shell, "/assets/qr-code.js" ), 'el SW guarda qr-code.js para usarlo sin red' );
 
 $core = file_get_contents( __DIR__ . '/../casa-viva-dropship-core.php' );
-ok( str_contains( $core, "CVD_VERSION', '3.17.3'" ), 'Core 3.17.3' );
+ok( str_contains( $core, "CVD_VERSION', '3.17.4'" ), 'Core 3.17.4' );
 
 exit( $fails ? 1 : 0 );

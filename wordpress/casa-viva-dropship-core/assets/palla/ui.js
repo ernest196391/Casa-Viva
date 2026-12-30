@@ -231,11 +231,23 @@
 			return '<span class="' + cls + '"><i></i><em>' + esc(it[1]) + '</em></span>';
 		}).join('') + '</div>';
 	}
+	function cifraFalta(mny) {
+		if (!mny || mny.prepaid || mny.zero) { return false; }
+		if (mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00' || mny.amountDue === 0) { return false; }
+		return !!mny.unknown;
+	}
+	function cobroCero(mny) {
+		if (!mny || mny.prepaid) { return ''; }
+		if (!(mny.zero || mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00')) { return ''; }
+		if (mny.charge) { return mny.charge; }
+		if (+mny.fee > 0) { return 'Producto pagado ($0). Cobrar solo mensajería · ' + (mny.feeText || ''); }
+		return 'Ya pagado ($0). Sin cobro en puerta.';
+	}
 	function tiendaMonto(mny) {
 		if (!mny) { return ''; }
-		if (mny.prepaid) { return ''; }
+		if (mny.prepaid || mny.zero) { return ''; }
 		if (mny.productsText) { return mny.productsText; }
-		if (mny.chargeShort && mny.chargeShort !== 'Nada' && mny.chargeShort !== 'Pregunta') { return mny.chargeShort; }
+		if (mny.chargeShort && mny.chargeShort !== 'Nada' && mny.chargeShort !== 'Pregunta' && mny.chargeShort.indexOf('Solo mensajería') !== 0 && mny.chargeShort !== 'Sin cobro en puerta') { return mny.chargeShort; }
 		return '';
 	}
 	function feeDe(o) { return (o && (o.feeText || (o.money && o.money.feeText))) || ''; }
@@ -481,7 +493,7 @@
 		var wa = cu.phone ? ('https://wa.me/' + String(cu.phone).replace(/\D/g, '')) : '';
 		var tel = cu.phone ? ('tel:+' + String(cu.phone).replace(/\D/g, '')) : '';
 		var llegar = pickup ? ((m.C && m.C.storeMap) || '#') : (m.llegar || c.map || '#');
-		var pago = (c.money && c.money.prepaid) ? 'Pagado por Zelle · No cobrar efectivo' : ((c.money && c.money.transfer) ? 'Transferencia · No cobrar efectivo' : ('Cobrar ' + (tiendaMonto(c.money) || 'lo del vale')));
+		var pago = (c.money && c.money.prepaid) ? 'Pagado por Zelle · No cobrar efectivo' : ((c.money && c.money.transfer) ? 'Transferencia · No cobrar efectivo' : (cobroCero(c.money) || (cifraFalta(c.money) ? 'Pregunta a la tienda' : ('Cobrar ' + (tiendaMonto(c.money) || 'lo del vale')))));
 		var panel = '';
 		if (pickup) {
 			panel = pasos3(1)
@@ -537,7 +549,7 @@
 		var dir = [cu.address, cu.zone].filter(Boolean).join(', ');
 		var cliente = [cu.name, cu.phoneLabel || (cu.phone ? '+' + cu.phone : ''), cu.altLabel ? ('Alt: ' + cu.altLabel) : ''].filter(Boolean).join(' · ');
 		var recogida = valeSuppliersText(pk) || [pk.place || 'Casa Viva', pk.zone || ''].filter(Boolean).join(' · ');
-		var cobrar = mny.charge || tiendaMonto(mny) || (mny.prepaid ? 'Ya pagado' : '');
+		var cobrar = cobroCero(mny) || mny.charge || tiendaMonto(mny) || (mny.prepaid ? 'Ya pagado' : (cifraFalta(mny) ? 'Pregunta' : ''));
 		var body = row('Productos', valeItemsText(c.items || []))
 			+ row('Recoger en', recogida)
 			+ row('Cliente', cliente)
@@ -602,7 +614,7 @@
 		var supTxt = valeSuppliersText(pk);
 		var recogida = supTxt || [pk.place || 'Casa Viva', pk.zone || '', pk.hours || ''].filter(Boolean).join(' · ');
 		var cliente = [cu.name || '', cu.phoneLabel || (cu.phone ? '+' + cu.phone : ''), cu.altLabel ? ('Alt: ' + cu.altLabel) : ''].filter(Boolean).join(' · ');
-		var cobrarTxt = mny.charge || tiendaMonto(mny) || (mny.prepaid ? 'Ya pagado' : 'Nada');
+		var cobrarTxt = cobroCero(mny) || mny.charge || tiendaMonto(mny) || (mny.prepaid ? 'Ya pagado' : (cifraFalta(mny) ? 'Pregunta' : 'Nada'));
 		var cambiosHtml = (c.cambios && c.cambios.length)
 			? '<div class="cvx-linea"><span>Cambios recientes</span><b>' + esc(c.cambios.join(' · ')) + '</b></div>'
 			: '';
@@ -631,7 +643,7 @@
 			+ '<h1 class="cvx-h">' + esc(cu.zone || '') + '</h1>'
 			+ '<p class="cvx-sub">' + esc(cu.address || '') + '</p>'
 			+ '<a class="cvx-row" href="' + esc(m.llegar || '#') + '">' + ico('navegar') + '<span class="cvx-row__txt">' + esc(tx('comoLlegar')) + '</span><span>›</span></a>'
-			+ '<div class="cvx-row">' + ico('billete') + '<span class="cvx-row__txt">' + esc(tx('paraLaTiendaLinea', { monto: tiendaMonto(mny) })) + '</span></div>'
+			+ '<div class="cvx-row">' + ico('billete') + '<span class="cvx-row__txt">' + esc(cobroCero(mny) || tx('paraLaTiendaLinea', { monto: tiendaMonto(mny) })) + '</span></div>'
 			+ '</main>', acciones(
 				'<div class="cvx-swipe" data-swipe data-id="' + esc(c.id) + '"><span class="cvx-swipe__bola" aria-hidden="true">' + ico('flecha') + '</span><b>' + esc(tx('desliza')) + '</b></div>'
 				+ textBtn(tx('algoPasa'), 'ir-algo', { id: c.id })));
@@ -640,10 +652,11 @@
 		var c = m.carrera || {};
 		var mny = c.money || {};
 		var prepaid = !!mny.prepaid;
+		var cero = !prepaid && !cifraFalta(mny) && !!(mny.zero || cobroCero(mny));
 		var como = (m.form && m.form.como) || (mny.transfer ? 'transferencia' : 'efectivo');
 		var cuerpo = top('<span class="cvx-num">#' + esc(c.number || '') + '</span>') + '<main class="cvx-main">' + pasos(3);
-		if (prepaid) {
-			cuerpo += '<h1 class="cvx-h">' + esc(tx('cobrar')) + '</h1><p class="cvx-sub">' + esc(tx('yaPagado')) + '</p>';
+		if (prepaid || cero) {
+			cuerpo += '<h1 class="cvx-h">' + esc(tx('cobrar')) + '</h1><p class="cvx-sub">' + esc(cero ? cobroCero(mny) : tx('yaPagado')) + '</p>';
 			if (mny.feeText) { cuerpo += '<div class="cvx-linea"><span>' + esc(tx('tuMensajeria')) + '</span><b>' + esc(mny.feeText) + '</b></div>'; }
 			cuerpo += '</main>';
 			return shell(m, cuerpo, acciones(btn(tx('seguir'), 'confirmar-cobro', { id: c.id })));

@@ -172,6 +172,24 @@ jobs:
           for f in wordpress/casa-viva-dropship-core/includes/class-cvd-pv*.php wordpress/casa-viva-dropship-core/includes/class-cvd-triciclub*.php wordpress/casa-viva-dropship-core/includes/class-cvd-palla*.php; do php -l "$f"; done
           for f in wordpress/casa-viva-dropship-core/assets/pv/*.js; do node --check "$f"; done
 
+      - name: "Validar cobro $0 de reposición en Pa'llá"
+        run: |
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-tarjeta-carrera.php
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-messenger-delivered-link.php
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-bot-bridge.php
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-cuban-checkout.php
+          php -l wordpress/casa-viva-dropship-core/includes/class-cvd-palla-api.php
+          node --check wordpress/casa-viva-dropship-core/assets/palla/app.js
+          node --check wordpress/casa-viva-dropship-core/assets/palla/ui.js
+          node --check wordpress/casa-viva-dropship-core/assets/palla/extra.js
+          node --check wordpress/casa-viva-dropship-core/assets/palla/practica.js
+          php wordpress/casa-viva-dropship-core/tests/palla-cobro-cero.test.php
+          php wordpress/casa-viva-dropship-core/tests/palla-vale-qr.test.php
+          php wordpress/casa-viva-dropship-core/tests/palla-unificada.test.php
+          php artifacts/tests/test-messenger-delivered-link.php
+          node artifacts/tests/test-palla-cobro-cero.mjs
+          node artifacts/tests/test-palla-vale-qr.mjs
+
       - name: Validar contador y confirmación de mensajeros
         run: |
           php -l wordpress/casa-viva-dropship-core/includes/class-cvd-cadena-mensajeros.php
