@@ -120,6 +120,8 @@ check('práctica 9001/9003/9007 traen structured_items y CV-PEDIDO', /9001: \[\{
 check('qrTexto cae a CV-PEDIDO-<id>', w.PallaExtra.qrTexto({ id: 9007 }) === 'CV-PEDIDO-9007');
 check('valeItems sin structured usa todas las líneas', w.PallaExtra.valeItems({ items: ['a', 'b'] }).length === 2);
 check('cifraVale pone $ y USD', w.PallaExtra.cifraVale({ money: { productsText: '95 USD' } }) === '$95 USD');
+check('cifraVale conserva miles y decimales', w.PallaExtra.cifraVale({ money: { productsText: '1.250,50 USD' } }) === '$1.250,50 USD');
+check('cifraVale usa products.USD sin recortar miles', w.PallaExtra.cifraVale({ money: { products: { USD: 1250.5 }, productsText: '1.250,50 USD' } }) === '$1.250,50 USD');
 check('captionItem junta nombre y variante', w.PallaExtra.captionItem({ name: 'Alfombra decorativa 180 × 240 cm', variation: 'Diseño: Mármol vino y gris' }) === 'Alfombra decorativa 180 × 240 cm · Diseño: Mármol vino y gris');
 check('lightbox: overlay, cierre, pellizco y doble toque', extra.includes('bx-foto-lb') && extra.includes('← Cerrar') && extra.includes('fotoLb.scale') && extra.includes('2.2') && extra.includes('Escape'));
 

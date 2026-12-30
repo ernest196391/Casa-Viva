@@ -287,12 +287,23 @@
 		if (mny.prepaid || mny.transfer) { return 'Pagado · No cobrar'; }
 		return 'Cobrar ' + (mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || 'el efectivo');
 	}
+	function cifraUsd(n) {
+		n = +n || 0;
+		if (!(n > 0)) { return ''; }
+		var dec = Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2;
+		var parts = n.toFixed(dec).split('.');
+		parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+		return '$' + parts.join(',') + ' USD';
+	}
 	function cifraVale(c) {
 		var mny = (c && c.money) || {};
 		if (mny.prepaid || mny.transfer) { return 'No cobrar'; }
+		var prod = mny.products || {};
+		if (+prod.USD > 0 && !(+prod.CUP > 0) && !(+prod.EUR > 0)) { return cifraUsd(prod.USD); }
 		var raw = String(mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || '').trim();
-		var usd = raw.match(/\$?\s*([\d]+(?:[.,]\d+)?)\s*USD/i);
-		if (usd) { return '$' + usd[1].replace(',', '.') + ' USD'; }
+		if (raw.indexOf('+') !== -1) { return raw; }
+		var usd = raw.match(/\$?\s*(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)\s*USD/i);
+		if (usd) { return '$' + usd[1] + ' USD'; }
 		return raw || 'el efectivo';
 	}
 	function horaAntes(c) {
