@@ -42,7 +42,7 @@ button.bx-line { width: 100%; background: none; border: 0; border-top: 1px solid
 .bici-home .cvx-mapa,
 .bici-home .bici-mapfill {
   position: absolute;
-  inset: 0 0 calc(64px + env(safe-area-inset-bottom)) 0;
+  inset: 0;
   height: auto !important;
   margin: 0 !important;
   border-radius: 0 !important;
@@ -62,16 +62,16 @@ button.bx-line { width: 100%; background: none; border: 0; border-top: 1px solid
   display: flex; align-items: center; justify-content: center;
 }
 .bici-home .bici-gps {
-  bottom: calc(76px + env(safe-area-inset-bottom) + 148px);
+  bottom: 160px;
 }
 .bici-home:has(.bici-offline-cta) .bici-gps {
-  bottom: calc(76px + env(safe-area-inset-bottom) + 214px);
+  bottom: 226px;
 }
 .bici-home:has(.bici-curso) .bici-gps {
-  bottom: calc(76px + env(safe-area-inset-bottom) + 196px);
+  bottom: 208px;
 }
 .bici-home:has(.bici-offline-cta):has(.bici-curso) .bici-gps {
-  bottom: calc(76px + env(safe-area-inset-bottom) + 258px);
+  bottom: 270px;
 }
 .bici-vivo .bici-gps {
   z-index: 9;
@@ -84,7 +84,7 @@ button.bx-line { width: 100%; background: none; border: 0; border-top: 1px solid
   bottom: calc(52% + 16px);
 }
 .bici-card {
-  position: absolute; z-index: 6; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom));
+  position: absolute; z-index: 6; left: 12px; right: 12px; bottom: 12px;
   background: var(--bici-blanco); border-radius: 24px; box-shadow: var(--bici-sombra);
   padding: 14px 16px 10px;
 }
@@ -155,7 +155,7 @@ body.cvx-on .bici-home .cvx-btn {
 .bici-vivo__map .pv-mapa, .bici-vivo__map [data-pv-app-mapa] { background: transparent; }
 .bici-home .cvx-mapa,
 .bici-home .bici-mapfill {
-  inset: 0 0 calc(64px + env(safe-area-inset-bottom)) 0;
+  inset: 0;
   height: auto !important;
   margin: 0 !important;
   border-radius: 0 !important;
@@ -528,3 +528,29 @@ body.bici-noche.cvx-on .cvx-tab[aria-current="page"] { color: #F6F1E6; }
 body.bici-noche .bx-lab input { background: #2A2520; border-color: #5A534C; color: #F6F1E6; }
 body.cvx-on:has(.cvx-band):has(#palla-update) .bx-main { padding-top: 92px; }
 .cvx:has(.cvx-tabs) .bx-main { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
+
+/* Pestañas en el flujo: el contenido hace scroll por encima y ninguna fila queda detrás */
+body.cvx-on .cvx:has(> .cvx-tabs) {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+body.cvx-on .cvx:has(> .cvx-tabs) > .bx-main,
+body.cvx-on .cvx:has(> .cvx-tabs) > .bici-money,
+body.cvx-on .cvx:has(> .cvx-tabs) > .bx-radar,
+body.cvx-on .cvx:has(> .cvx-tabs) > .bici-home,
+body.cvx-on .cvx:has(> .cvx-tabs) > .cvx-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+body.cvx-on .cvx:has(> .cvx-tabs) > .bx-main,
+body.cvx-on .cvx:has(> .cvx-tabs) > .bici-money {
+  padding-bottom: 20px;
+}
+body.cvx-on .cvx:has(> .cvx-tabs) > .cvx-tabs {
+  position: relative;
+  bottom: auto;
+  flex: none;
+}
