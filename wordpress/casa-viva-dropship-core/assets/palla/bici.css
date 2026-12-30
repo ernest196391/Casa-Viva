@@ -725,3 +725,216 @@ body.bici-noche .bx-qr-quiet img {
   filter: none !important;
   color-scheme: only light;
 }
+
+/* 3.17.4 · Vale y QR: lienzo CORE 2.0, copy limpio y lightbox */
+body.cvx-on:has(.bici-vale-page),
+body.cvx-on:has(.bici-vale-qr-page),
+body.cvx-on .bici-vale-page,
+body.cvx-on .bici-vale-qr-page,
+body.bici-vale-page,
+body.bici-vale-qr-page {
+  background: #FFFFFF;
+  color: #1A1714;
+  font-family: Inter, Figtree, system-ui, -apple-system, sans-serif;
+}
+.bici-vale-page .bx-main,
+.bici-vale-qr-page .bx-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: Inter, Figtree, system-ui, -apple-system, sans-serif;
+}
+.bici-vale-page .bx-card,
+.bici-vale-qr-page .bx-card {
+  background: #F7F7F8;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  box-shadow: none;
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin: 0;
+}
+.bici-vale-page .bx-top .bx-mark,
+.bici-vale-qr-page .bx-top .bx-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.bici-vale-page .bx-vale-head {
+  gap: 10px;
+  margin: 8px 0 4px;
+}
+.bici-vale-page .bx-vale-head h1 {
+  font: 500 23px/28px Inter, Figtree, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+.bici-vale-page .bx-qr-btn,
+.bici-vale-qr-page .bx-qr-btn {
+  border: 1px solid rgba(13, 59, 69, 0.12);
+  background: #F7F7F8;
+  color: #0D3B45;
+  font-weight: 500;
+}
+.bici-vale-page .bx-cobro-sub {
+  margin: 0;
+  color: #6E6E73;
+  font: 400 13px/18px Inter, Figtree, system-ui, sans-serif;
+}
+.bici-vale-page .bx-cobro-cifra {
+  margin: 4px 0 0;
+  color: #1A1714;
+  font: 500 30px/36px Inter, Figtree, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.bici-vale-page .bx-antes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: #8E8E93;
+  font: 400 13px/18px Inter, Figtree, system-ui, sans-serif;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.bici-vale-page .bx-antes .cvx-ico {
+  width: 14px;
+  height: 14px;
+  color: #8E8E93;
+}
+.bici-vale-page .bx-tienda {
+  margin: 2px 0 8px;
+  color: #8E8E93;
+  font: 400 13px/18px Inter, Figtree, system-ui, sans-serif;
+}
+.bici-vale-page .bx-arts .bx-prod {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: default;
+}
+.bici-vale-page .bx-arts .bx-prod--foto { cursor: zoom-in; }
+.bici-vale-page .bx-arts .bx-prod b {
+  font: 500 15px/20px Inter, Figtree, system-ui, sans-serif;
+}
+.bici-vale-page .bx-cli-nom {
+  display: block;
+  font: 500 16px/22px Inter, Figtree, system-ui, sans-serif;
+  color: #1A1714;
+}
+.bici-vale-page .bx-cli-dir {
+  margin: 4px 0 0;
+  color: #6E6E73;
+  font: 400 14.5px/1.45 Inter, Figtree, system-ui, sans-serif;
+}
+.bici-vale-page .bx-cli-ref {
+  margin: 4px 0 0;
+  color: #8E8E93;
+  font: 400 13px/18px Inter, Figtree, system-ui, sans-serif;
+}
+.bici-vale-page .bici-icons {
+  margin-top: 12px;
+}
+.bici-vale-page .bici-icons a,
+.bici-vale-page .bici-icons button {
+  background: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: #1A1714;
+}
+body.bici-noche.cvx-on:has(.bici-vale-page),
+body.bici-noche.cvx-on:has(.bici-vale-qr-page),
+body.bici-noche .bici-vale-page,
+body.bici-noche .bici-vale-qr-page,
+body.bici-noche.bici-vale-page,
+body.bici-noche.bici-vale-qr-page {
+  background: #1A1714;
+  color: #F6F1E6;
+}
+body.bici-noche .bici-vale-page .bx-card,
+body.bici-noche .bici-vale-qr-page .bx-card {
+  background: #24201C;
+  border-color: #332E29;
+  color: #F6F1E6;
+}
+body.bici-noche .bici-vale-page .bx-qr-btn,
+body.bici-noche .bici-vale-qr-page .bx-qr-btn {
+  background: #26221E;
+  border: 1px solid #3A342E;
+  color: #F6F1E6;
+}
+body.bici-noche .bici-vale-page .bx-cobro-cifra,
+body.bici-noche .bici-vale-page .bx-cli-nom,
+body.bici-noche .bici-vale-page .bx-vale-head h1 {
+  color: #F6F1E6;
+}
+body.bici-noche .bici-vale-page .bx-cobro-sub,
+body.bici-noche .bici-vale-page .bx-cli-dir {
+  color: #B8B1A6;
+}
+body.bici-noche .bici-vale-page .bx-antes,
+body.bici-noche .bici-vale-page .bx-tienda,
+body.bici-noche .bici-vale-page .bx-cli-ref {
+  color: #8E8E93;
+}
+body.bici-noche .bici-vale-page .bici-icons a,
+body.bici-noche .bici-vale-page .bici-icons button {
+  background: #1A1714;
+  border-color: #3A342E;
+  color: #F6F1E6;
+}
+body.bici-noche .bici-vale-qr-page .bx-qr-quiet,
+body.bici-noche .bici-vale-qr-page .bx-qr-quiet canvas,
+body.bici-noche .bici-vale-qr-page .bx-qr-quiet img {
+  background: #FFFFFF !important;
+  filter: none !important;
+  color-scheme: only light;
+}
+.bx-foto-lb {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 15, 16, 0.94);
+  display: flex;
+  flex-direction: column;
+  color: #FFFFFF;
+}
+.bx-foto-cerrar {
+  align-self: flex-start;
+  margin: calc(10px + env(safe-area-inset-top)) 12px 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: #FFFFFF;
+  font: 500 16px/22px Inter, Figtree, system-ui, sans-serif;
+}
+.bx-foto-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+}
+.bx-foto-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center center;
+  transition: transform 0.18s ease;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.bx-foto-cap {
+  margin: 0;
+  padding: 12px 20px calc(18px + env(safe-area-inset-bottom));
+  color: #F6F1E6;
+  font: 400 14px/20px Inter, Figtree, system-ui, sans-serif;
+  text-align: center;
+}
+body.bx-foto-abierta { overflow: hidden; }
