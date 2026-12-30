@@ -1,8 +1,21 @@
-# CURRENT — CV-PALLA-3173: Vale con todos los artículos y QR de recogida (2026-12-30)
+# CURRENT — CV-PALLA-3174: pulido visual del Vale y lightbox de fotos (2026-12-30)
 
-- Fase: Pa'llá mensajero. Subfase: Vale 3.17.3 con foto, variación y QR para el dependiente. Estado: en rama, sin fusionar ni desplegar.
+- Fase: Pa'llá mensajero. Subfase: Vale 3.17.4 con lightbox, copy limpio y lienzo CORE 2.0. Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `b42f74d0` (PR #394, Core 3.17.3, caché `palla-3.17.4`).
+- Último SHA verificado: `b42f74d0`. Producción no se toca en este PR.
+- El Vale abre un lightbox a pantalla completa al tocar la foto o la fila del artículo. Pellizco hasta 4×, arrastre con zoom y doble toque 1× / 2,2×. Cierra con `← Cerrar`, Escape o el fondo. El pie muestra nombre y variante.
+- Copy: `Artículos (N)`, tienda una sola vez, `Para la tienda` / `Pagado`, cifra `$95 USD` o `No cobrar`, plazo `Antes de las 4:00 p.m.` sin píldora beige, sin `✓` verde.
+- Superficie: solo `.bici-vale-page` y `.bici-vale-qr-page`. Día `#FFFFFF` + tarjetas `#F7F7F8`. Noche `#1A1714` + `#24201C`. El QR sigue blanco con módulos negros. `Ver QR` sin borde negro grueso. La `P` queda en 32×32.
+- Core 3.17.4. Caché SW `palla-3.17.5`.
+- Pruebas: `php -l` en Core y Pa'llá, `node --check` en los JS de Pa'llá, `palla-unificada.test.php` 12/12, `palla-vale-qr.test.php` 22/22, `test-palla-ruta.mjs` 12/12, `test-palla-vale-qr.mjs` 23/23. Capturas 360×800 en día y noche del Vale, del lightbox y del QR. `npm run lint` 0 errores, `typecheck` y `build` correctos.
+- Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
+- Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
+
+# PREVIOUS — CV-PALLA-3173: Vale con todos los artículos y QR de recogida (2026-12-30)
+
+- Fase: Pa'llá mensajero. Subfase: Vale 3.17.3 con foto, variación y QR para el dependiente. Estado: fusionado en main (`b42f74d0`).
 - Base: `origin/main` `81f72b4d` (PR #393, vale público con prefijo multi-comercio; Core sigue en 3.17.2 hasta este PR).
-- Último SHA verificado: `81f72b4d`. Producción no se toca en este PR.
+- Último SHA verificado: `b42f74d0`. Producción no se toca en este PR.
 - El payload de la carrera conserva `items` de texto y añade `structured_items` (`name`, `variation`, `quantity`, `unit_price`, `line_total`, `image_url`), `qr_url` y `mensajero_nombre`.
 - `qr_url`: URL propia del comercio si existe; si no, la recogida firmada de Casa Viva; si no, `CVD_Public_Vale::order_qr_payload()` (`CV-PEDIDO-<id>` o `TH-PEDIDO-<id>`). El escáner de `delivery.js` reconoce las tres.
 - El Vale pinta todos los artículos, con foto 56×56 o icono, y el botón `Ver QR`. La pantalla del QR queda blanca también de noche. `qr-code.js` va en el shell y en la caché, sin CDN.
