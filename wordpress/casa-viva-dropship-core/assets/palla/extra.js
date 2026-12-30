@@ -21,7 +21,7 @@
 		llave: '<path d="M14 7a4 4 0 1 0-3.5 6L4 19.5 6.5 22 13 15.5A4 4 0 0 0 14 7z"/>',
 		rayo: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
 		carne: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.6 1.6-2.4 3-2.4s2.5.8 3 2.4M14 10h4M14 13h4"/>',
-		play: '<circle cx="12" cy="12" r="8"/><path d="M10.5 9.5l5 2.5-5 2.5z"/>',
+		play: '<circle cx="12" cy="12" r="8"/><path d="M10.5 9.5l5 2.5-5 2.5z" fill="currentColor" stroke="currentColor"/>',
 		wifi: '<path d="M2 9a14 14 0 0 1 20 0"/><path d="M6 13a8 8 0 0 1 12 0"/><path d="M10 17a3 3 0 0 1 4 0"/><path d="M3 3l18 18"/>',
 		gps: '<path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z"/><circle cx="12" cy="11" r="1.6"/>',
 		campana: '<path d="M6 9a6 6 0 0 1 12 0c0 7 2 7 2 7H4s2 0 2-7"/><path d="M10 18a2 2 0 0 0 4 0"/>',

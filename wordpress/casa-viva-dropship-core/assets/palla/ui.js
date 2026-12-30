@@ -47,6 +47,10 @@
 		copiar: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
 	};
 	function ico(n) { return '<svg class="cvx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (PATH[n] || '') + '</svg>'; }
+	function cifraSinCup(t) {
+		if (t === '—' || t == null || t === '') { return t === '—' ? '—' : '0'; }
+		return String(t).replace(/\s*CUP\s*$/i, '').trim() || '0';
+	}
 	var MARCA = '<svg viewBox="0 0 1000 1000" aria-hidden="true"><rect width="1000" height="1000" rx="220" fill="#FFC21A"/><path fill="#1A1714" fill-rule="evenodd" d="M600 240A160 160 0 0 1 760 400A160 160 0 0 1 600 560L390 560L390 732A28 28 0 0 1 362 760L268 760A28 28 0 0 1 240 732L240 268A28 28 0 0 1 268 240Z M615.67 386.42A14 14 0 0 1 615.67 413.58L407.4 465.65A14 14 0 0 1 390 452.07L390 347.93A14 14 0 0 1 407.4 334.35Z"/></svg>';
 	var MAPA = '<svg class="cvx-mapa-dibujo" viewBox="0 0 342 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="342" height="240" fill="#e6dfd3"/><path fill="#b9ced8" d="M0 0h342v72H0z"/><path fill="#e7e0d4" d="M0 58c36 16 78-10 128 4s86 22 128-2 86 10 86 10v170H0z"/><g fill="none" stroke="#d3cbbd" stroke-width="2.4"><path d="M0 96h342M0 124h342M0 152h342M0 180h342M0 208h342M36 70v170M84 70v170M132 70v170M180 70v170M228 70v170M276 70v170M324 70v170"/></g><rect x="196" y="132" width="46" height="32" rx="3" fill="#d7e0d0"/><path d="M40 48c30 8 50 2 80 12" fill="none" stroke="#c5d6df" stroke-width="7"/></svg>';
 	function marca() { return '<span class="cvx-marca">' + MARCA + '</span>'; }
@@ -785,7 +789,7 @@
 		var parte = parteHtml(m);
 		if (!parte && m.perfil && m.perfil.parte && m.perfil.parte.on) { parte = '<div class="cvx-parte"><a class="cvx-parte__ir" href="#cuenta"><span class="cvx-parte__l">' + esc(tx('miCuenta')) + '</span><span class="cvx-chev" aria-hidden="true">›</span></a></div>'; }
 		var tot = (m.hist && m.hist[tab]) || null;
-		var earnedShow = tot ? (tot.earnedText || '0') : (tab === 'hoy' ? (d.earnedText || '0') : '—');
+		var earnedShow = cifraSinCup(tot ? (tot.earnedText || '0') : (tab === 'hoy' ? (d.earnedText || '0') : '—'));
 		var deliveredN = tot ? +(tot.count || 0) : (tab === 'hoy' ? +(d.delivered || 0) : null);
 		var deliveredShow = deliveredN == null ? '—' : (deliveredN + (deliveredN === 1 ? ' entrega' : ' entregas'));
 		var p = (m.hoy && m.hoy.parteApp) || null;
@@ -813,7 +817,7 @@
 			+ [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']].map(function (it) {
 				return '<button type="button" role="tab" data-act="dtab" data-tab="' + it[0] + '" aria-selected="' + (tab === it[0]) + '">' + it[1] + '</button>';
 			}).join('') + '</div>'
-			+ '<p class="bici-earn">' + esc(earnedShow) + ' <small>CUP</small></p>'
+			+ '<p class="bici-earn">' + esc(earnedShow) + (earnedShow === '—' ? '' : ' <small>CUP</small>') + '</p>'
 			+ '<p class="bici-kicker">Tu mensajería · ' + esc(deliveredShow) + '</p>'
 			+ '<div class="bici-store"><div><b>Para la tienda</b><div class="bici-kicker">' + (d.pendingText ? 'Efectivo pendiente' : 'Sin efectivo pendiente') + '</div></div><b>' + esc(d.pendingText || '0 USD') + '</b></div>'
 			+ tiendaCta
