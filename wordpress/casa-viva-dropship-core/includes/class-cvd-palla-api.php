@@ -534,6 +534,60 @@ final class CVD_Palla_Api {
 		);
 	}
 
+	/**
+	 * Líneas del vale con foto y variación. `items` de texto se conserva para apps viejas.
+	 *
+	 * @return array<int, array{name:string,variation:string,quantity:int,unit_price:float,line_total:float,image_url:string}>
+	 */
+	public static function structured_items( WC_Order $order ): array {
+		$out = array();
+		if ( ! class_exists( 'CVD_Order_Lines' ) ) {
+			return $out;
+		}
+		foreach ( $order->get_items( 'line_item' ) as $item ) {
+			if ( ! $item instanceof WC_Order_Item_Product ) {
+				continue;
+			}
+			$line         = CVD_Order_Lines::line( $order, $item );
+			$variation_id = (int) $item->get_variation_id();
+			$parent       = $variation_id && function_exists( 'wc_get_product' ) ? wc_get_product( (int) $item->get_product_id() ) : null;
+			$name         = $parent ? wp_strip_all_tags( $parent->get_name() ) : wp_strip_all_tags( $item->get_name() );
+			$variation    = CVD_Order_Lines::variation_text( $item );
+			if ( $variation_id && '' === $variation ) {
+				$full      = wp_strip_all_tags( $item->get_name() );
+				$variation = ( $parent && str_starts_with( $full, $name . ' - ' ) ) ? trim( substr( $full, strlen( $name ) + 3 ) ) : '';
+			}
+			$out[] = array(
+				'name'       => $name,
+				'variation'  => $variation,
+				'quantity'   => (int) $line['quantity'],
+				'unit_price' => (float) $line['unit'],
+				'line_total' => (float) $line['total'],
+				'image_url'  => (string) CVD_Order_Lines::photo_url( $item, 'medium' ),
+			);
+		}
+		return $out;
+	}
+
+	/** QR del vale: meta del comercio, URL firmada de recogida, o <PREFIJO>-PEDIDO-<id>. */
+	public static function qr_url( WC_Order $order ): string {
+		$custom = '';
+		foreach ( array( '_cvd_vale_qr_url', 'vale_qr_url', '_cvd_qr_url', 'qr_url' ) as $key ) {
+			$custom = trim( (string) $order->get_meta( $key, true ) );
+			if ( '' !== $custom ) {
+				break;
+			}
+		}
+		$pickup = '';
+		if ( '' === $custom && class_exists( 'CVD_Delivery' ) && method_exists( 'CVD_Delivery', 'pickup_url' ) ) {
+			$pickup = (string) CVD_Delivery::pickup_url( $order );
+		}
+		$fallback = class_exists( 'CVD_Public_Vale' ) && method_exists( 'CVD_Public_Vale', 'order_qr_payload' )
+			? CVD_Public_Vale::order_qr_payload( $order )
+			: ( 'CV-PEDIDO-' . $order->get_id() );
+		return CVD_Palla::vale_qr_url( $custom, $pickup, (int) $order->get_id(), $fallback );
+	}
+
 	/** Lo mismo que enseña la tarjeta de carrera (CVD_Tarjeta_Carrera), en datos para la app. */
 	public static function card( WC_Order $order, WP_User $me ): array {
 		$stage = CVD_Tarjeta_Carrera::stage( $order, $me->ID );
@@ -572,6 +626,9 @@ final class CVD_Palla_Api {
 			'arrived'  => (string) $order->get_meta( '_cvd_llegue_at', true ),           // 3.14.71.2: «Llegué» (UTC) o ''
 			'enTienda' => (string) $order->get_meta( self::EN_TIENDA_META, true ),       // seguimiento-vivo-1712: «Llegué a la tienda» (UTC) o ''
 			'items'    => CVD_Order_Lines::texts( $order ),
+			'structured_items' => self::structured_items( $order ), // 3.17.3: foto, variación y precio de cada línea
+			'qr_url'   => self::qr_url( $order ),
+			'mensajero_nombre' => (string) $me->display_name,
 			'cambios'  => class_exists( 'CVD_Vale_Edicion' ) ? CVD_Vale_Edicion::changes_for_card( $order ) : array(), // 3.14.195: «✏️ el vale cambió» (últimas 12 h)
 			'pickup'   => array(
 				'place'     => self::STORE,

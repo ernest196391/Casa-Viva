@@ -1607,12 +1607,17 @@
 	}
 	function demoCarrera(opts) {
 		opts = opts || {};
+		var foto = opts.foto || ('data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="56" rx="10" fill="#E8D7B8"/><rect x="10" y="14" width="36" height="28" rx="8" fill="#C9B08A"/><rect x="14" y="18" width="28" height="20" rx="6" fill="#F3E6C4"/></svg>'));
 		return {
 			id: 4521, number: '4521', stage: opts.stage || 'pickup', when: 'hoy por la tarde',
 			customer: { name: 'Cliente de ejemplo', address: 'Dirección de ejemplo', zone: 'Siboney, Playa', phone: '5350000000' },
-			items: ['Cojín decorativo', 'Cojín decorativo', 'Cojín decorativo', 'Cojín decorativo'],
+			items: ['4× Cojín decorativo — 11 USD c/u = 44 USD'],
+			structured_items: opts.multi
+				? [{ name: 'Juego de sábanas', variation: 'Blanco · Queen', quantity: 1, unit_price: 25, line_total: 25, image_url: '' }, { name: 'Funda de almohada', variation: 'Blanco', quantity: 2, unit_price: 5, line_total: 10, image_url: '' }]
+				: [{ name: 'Cojín decorativo', variation: 'Beige · 45×45 cm', quantity: 4, unit_price: 11, line_total: 44, image_url: foto }],
+			qr_url: 'CV-PEDIDO-4521', mensajero_nombre: 'Carlos Manuel Pérez', comercio_nombre: 'Casa Viva',
 			pickup: { place: 'Casa Viva · Conill A esq. 45 #864', zone: 'Nuevo Vedado', hours: 'de 10:00 a. m. a 5:00 p. m.' },
-			money: { prepaid: !!opts.prepaid, transfer: !!opts.transfer, productsText: opts.prepaid ? '' : '44 USD', feeText: '2.800 CUP', products: { USD: 44 } },
+			money: { prepaid: !!opts.prepaid, transfer: !!opts.transfer, productsText: opts.prepaid ? '' : (opts.multi ? '35 USD' : '44 USD'), feeText: '2.800 CUP', products: { USD: opts.multi ? 35 : 44 }, gana: 2520 },
 			pase: opts.pase || null, map: 'https://www.google.com/maps/search/?api=1&query=Siboney'
 		};
 	}
@@ -1639,6 +1644,8 @@
 			'07-resultado-la-cogio-otro': { fase: { tipo: 'otro' } },
 			'08-recoger': { view: 'carrera', carrera: c },
 			'09-detalle': { view: 'pedido', carrera: c },
+			'09-detalle-multi': { view: 'pedido', carrera: demoCarrera({ multi: true }) },
+			'09-vale-qr': { view: 'vale-qr', carrera: c },
 			'10-entregar': { view: 'carrera', carrera: demoCarrera({ stage: 'route' }) },
 			'11-cobrar': { view: 'cobrar', carrera: demoCarrera({ stage: 'route' }), form: { como: 'efectivo' } },
 			'11-cobrar-ya-pagado': { view: 'cobrar', carrera: demoCarrera({ stage: 'route', prepaid: true }) },

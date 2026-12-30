@@ -31,7 +31,8 @@
 		subir: '<path d="M12 16V5M8 9l4-4 4 4"/><path d="M5 19h14"/>',
 		recibo: '<path d="M7 3h10v18l-2-1.4L13 21l-2-1.4L9 21l-2-1.4L5 21V3z"/><path d="M9 8h6M9 12h6"/>',
 		chev: '<path d="M9 6l6 6-6 6"/>',
-		abajo: '<path d="M6 9l6 6 6-6"/>'
+		abajo: '<path d="M6 9l6 6 6-6"/>',
+		qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/>'
 	};
 	function ico(n) { return '<svg class="cvx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (PATH[n] || '') + '</svg>'; }
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -110,11 +111,11 @@
 		return '<header class="bx-top">' + (back ? '<a class="cvx-back" data-act="atras" href="' + esc(back) + '" aria-label="Atrás">' + ico('atras') + ' Atrás</a>' : '<span></span>')
 			+ '<span class="bx-mark">' + MARCA + '</span></header>';
 	}
-	function page(m, body, tab, back) {
+	function page(m, body, tab, back, topHtml) {
 		applyNoche();
 		var off = m.offline ? '<div class="bx-off" role="status">' + ico('wifi') + '<span>Sin señal · Quedó guardado y se envía al volver</span></div>' : '';
 		return '<div class="cvx bx">' + off + (m.practica ? '<div class="cvx-band cvx-band--prac" role="region"><span>Práctica</span><button type="button" data-act="p-salir">Salir</button></div>' : '')
-			+ (back !== undefined ? topBar(back) : '') + body
+			+ (topHtml || (back !== undefined ? topBar(back) : '')) + body
 			+ (tab ? tabs(tab) : '')
 			+ (m.toast ? '<div class="cvx-toast" role="status">' + esc(m.toast) + '</div>' : '') + '</div>';
 	}
@@ -235,30 +236,134 @@
 		var monto = mny.productsText || mny.chargeShort || '';
 		return 'Llevar antes de las ' + cierre;
 	}
+	function usdTxt(n) {
+		n = +n || 0;
+		var t = Math.abs(n - Math.round(n)) < 0.005 ? String(Math.round(n)) : n.toFixed(2);
+		return t + ' USD';
+	}
+	function valeItems(c) {
+		c = c || {};
+		var list = Array.isArray(c.structured_items) ? c.structured_items.filter(Boolean) : [];
+		if (list.length) { return list; }
+		return (c.items || []).map(function (line) {
+			return { name: String(line || 'Artículo'), variation: '', quantity: 0, unit_price: 0, line_total: 0, image_url: c.foto || c.thumb || '', raw: true };
+		});
+	}
+	function qrTexto(c) {
+		c = c || {};
+		return String(c.qr_url || c.vale_qr_url || ('CV-PEDIDO-' + (c.id || c.number || '')));
+	}
+	function valeEtapa(c) {
+		if (!c) { return ''; }
+		if (c.stage === 'route') { return 'Entregar'; }
+		if (c.stage === 'delivered') { return 'Cobrar'; }
+		if (c.stage === 'pickup') { return 'Recoger'; }
+		return '';
+	}
+	function qrEtapa(c) {
+		return c && c.stage === 'route' ? 'En ruta' : 'Listo para recoger';
+	}
+	function tituloItem(it) {
+		if (!it) { return 'Artículo'; }
+		if (it.raw) { return it.name || 'Artículo'; }
+		return ((+it.quantity || 1) + '× ' + (it.name || 'Artículo'));
+	}
+	function precioItem(it) {
+		if (!it || it.raw) { return ''; }
+		var q = +it.quantity || 1;
+		var u = +it.unit_price || 0;
+		var t = +it.line_total || (u * q);
+		if (!(u || t)) { return ''; }
+		if (q > 1) { return usdTxt(u) + ' c/u = ' + usdTxt(t); }
+		return usdTxt(t || u);
+	}
+	function clerkItem(it) {
+		var t = tituloItem(it);
+		var v = it && it.variation ? String(it.variation).split('·')[0].trim() : '';
+		return v ? (t + ' (' + v + ')') : t;
+	}
+	function cobroVale(c) {
+		var mny = (c && c.money) || {};
+		if (mny.prepaid || mny.transfer) { return 'Pagado · No cobrar'; }
+		return 'Cobrar ' + (mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || 'el efectivo');
+	}
+	function cobroClerk(c) {
+		var mny = (c && c.money) || {};
+		var co = comercio(c);
+		if (mny.prepaid || mny.transfer) { return 'Pagado · No cobrar'; }
+		var monto = mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || '';
+		return (monto ? monto + ' · ' : '') + 'Para ' + co.nombre;
+	}
+	function mensajeroDe(m, c) {
+		return (c && c.mensajero_nombre) || (m && m.hoy && m.hoy.yo && m.hoy.yo.name) || 'Mensajero';
+	}
+	function filaItem(it) {
+		var foto = it && it.image_url ? '<img src="' + esc(it.image_url) + '" alt="">' : '<span class="bx-ph">' + ico('lista') + '</span>';
+		var precio = precioItem(it);
+		return '<div class="bx-prod">' + foto
+			+ '<div><b>' + esc(tituloItem(it)) + '</b>'
+			+ (it && it.variation ? '<p class="bici-kicker">' + esc(it.variation) + '</p>' : '')
+			+ (precio ? '<p class="bici-kicker">' + esc(precio) + '</p>' : '')
+			+ '</div>' + ico('check') + '</div>';
+	}
+	function topBarValeQr(back) {
+		return '<header class="bx-top"><a class="cvx-back" data-act="atras" href="' + esc(back) + '" aria-label="Volver al vale">' + ico('atras') + ' Volver al vale</a>'
+			+ '<span class="bx-mark">' + MARCA + '</span></header>';
+	}
+	function paintQr() {
+		var canvas = document.querySelector('canvas[data-vale-qr]');
+		if (!canvas || !w.CVQRCode || canvas.getAttribute('data-painted') === '1') { return; }
+		var text = canvas.getAttribute('data-vale-qr') || '';
+		if (!text) { return; }
+		try {
+			w.CVQRCode.toCanvas(canvas, text, { width: 240, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#FFFFFF' } });
+			canvas.setAttribute('data-painted', '1');
+		} catch (eQr) {}
+	}
 	function pantallaVale(m) {
 		var c = m.carrera || {};
 		var cu = c.customer || {};
 		var mny = c.money || {};
 		var co = comercio(c);
-		var items = c.items || [];
-		var thumb = c.foto || c.thumb || '';
+		var items = valeItems(c);
 		var wa = cu.phone ? ('https://wa.me/' + String(cu.phone).replace(/\D/g, '')) : '';
 		var tel = cu.phone ? ('tel:+' + String(cu.phone).replace(/\D/g, '')) : '';
-		var stage = c.stage === 'route' ? 'En ruta' : (c.stage === 'pickup' ? 'Recoger' : '');
-		var cobro = mny.prepaid ? 'Pagado' : ('Cobrar ' + (mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || 'el efectivo'));
-		return page(m, '<main class="bx-main"><div class="bx-line"><h1>Vale #' + esc(c.number || '') + '</h1>' + (stage ? '<span class="bx-pill">' + stage + '</span>' : '') + '</div>'
+		var stage = valeEtapa(c);
+		var n = items.length;
+		var headArt = n > 1 ? ('Artículos (' + n + ') · Revisar en tienda') : 'Artículos · Revisar en tienda';
+		return page(m, '<main class="bx-main bx-vale"><div class="bx-vale-head"><h1>Vale #' + esc(c.number || '') + '</h1>'
+			+ (stage ? '<span class="bx-pill">' + stage + '</span>' : '')
+			+ '<a class="bx-qr-btn" href="#vale-qr/' + esc(c.id) + '">' + ico('qr') + 'Ver QR</a></div>'
 			+ '<section class="bx-card"><p class="bici-kicker">Cobro en la puerta · Para la tienda</p>'
-			+ '<p class="bici-hero">' + esc(cobro) + '</p>'
+			+ '<p class="bici-hero">' + esc(cobroVale(c)) + '</p>'
 			+ (mny.prepaid || mny.transfer ? '<p class="bx-badge">' + ico('reloj') + ' ' + esc(pagoBadge(c)) + '</p>' : '<p class="bx-badge">' + ico('reloj') + ' Llevar antes de las ' + esc(co.cierre) + '</p>')
 			+ '<div class="bx-line"><span>Tu mensajería</span><b>' + miles(paraTi(c)) + ' CUP</b></div></section>'
-			+ '<section class="bx-card bx-prod">' + (thumb ? '<img src="' + esc(thumb) + '" alt="">' : '<span class="bx-ph">' + ico('lista') + '</span>')
-			+ '<div><b>' + esc(items[0] || 'Pedido') + '</b><p class="bici-kicker">' + esc(c.variante || co.nombre + ' · Revisar en tienda') + '</p></div>' + ico('check') + '</section>'
+			+ '<section class="bx-card bx-arts"><p class="bici-kicker">' + esc(headArt) + '</p>'
+			+ (items.map(filaItem).join('') || '<p class="bici-kicker">Sin artículos en este vale.</p>')
+			+ '<p class="bx-arts-pie">' + esc(co.nombre) + ' · Revisar en tienda</p></section>'
 			+ '<section class="bx-card"><b>' + esc(cu.name || 'Cliente') + '</b><p>' + esc([cu.address, cu.zone].filter(Boolean).join(' · ')) + '</p>'
 			+ (cu.reference ? '<p class="bici-kicker">Ref: ' + esc(cu.reference) + '</p>' : '')
 			+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">' + ico('tel') + 'Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">' + ico('chat') + 'WhatsApp</a>' : '')
 			+ '<a href="' + esc(m.llegar || '#') + '" target="_blank" rel="noopener">' + ico('nav') + 'Cómo llegar</a></div></section>'
 			+ '<a class="bx-link" href="#algo/' + esc(c.id) + '">¿Algo pasó? Reportar problema ›</a>'
 			+ '<a class="cvx-btn" href="#carrera/' + esc(c.id) + '">Volver al mapa</a></main>', '', '#carrera/' + c.id);
+	}
+	function pantallaValeQr(m) {
+		var c = m.carrera || {};
+		var co = comercio(c);
+		var items = valeItems(c);
+		var payload = qrTexto(c);
+		var volver = '#pedido/' + (c.id || '');
+		return page(m, '<main class="bx-main bx-vale-qr"><h1>QR del Vale #' + esc(c.number || c.id || '') + '</h1>'
+			+ '<p class="bici-kicker">Muéstralo al dependiente de ' + esc(co.nombre) + '</p>'
+			+ '<section class="bx-card bx-qr-card"><div class="bx-qr-quiet"><canvas data-vale-qr="' + esc(payload) + '" width="240" height="240" aria-label="QR del vale #' + esc(c.number || '') + '"></canvas></div>'
+			+ '<p class="bx-qr-id">#' + esc(c.number || c.id || '') + '</p>'
+			+ '<p class="bx-pill">' + esc(qrEtapa(c)) + '</p>'
+			+ '<div class="bx-qr-div"></div>'
+			+ '<div class="bx-line bx-line--top"><span>Artículos</span><b>' + esc(items.map(clerkItem).join(' · ') || 'Pedido') + '</b></div>'
+			+ '<div class="bx-line bx-line--top"><span>Cobro en puerta</span><b>' + esc(cobroClerk(c)) + '</b></div>'
+			+ '<div class="bx-line"><span>Mensajero</span><b>' + esc(mensajeroDe(m, c)) + '</b></div></section>'
+			+ '<a class="bx-ghost bx-cerrar" href="' + esc(volver) + '">Cerrar</a></main>', '', volver, topBarValeQr(volver));
 	}
 	function pantallaAlgo(m) {
 		var c = m.carrera || {};
@@ -521,6 +626,7 @@
 		if (v === 'radar') { return pantallaRadar(m); }
 		if (v === 'garmin') { return pantallaGarmin(m); }
 		if (v === 'pedido') { return pantallaVale(m); }
+		if (v === 'vale-qr') { return pantallaValeQr(m); }
 		if (v === 'algo') { return pantallaAlgo(m); }
 		if (v === 'pasar') { return pantallaPasar(m); }
 		if (v === 'cobrar') { return pantallaCobro(m); }
@@ -556,6 +662,8 @@
 				}
 			}
 			applyNoche();
+			if (typeof w.requestAnimationFrame === 'function') { w.requestAnimationFrame(paintQr); }
+			else { setTimeout(paintQr, 0); }
 			return html;
 		};
 		w.PallaUI._v2 = true;
@@ -617,7 +725,16 @@
 			var d = data(); d.fotos[id] = e.target.files[0].name; save(d);
 		}
 	});
-	w.PallaExtra = { data: data, comercio: comercio, nocheOn: nocheOn };
+	w.PallaExtra = { data: data, comercio: comercio, nocheOn: nocheOn, valeItems: valeItems, qrTexto: qrTexto, paintQr: paintQr };
+	if (w.MutationObserver) {
+		var qrObs = new w.MutationObserver(function () { paintQr(); });
+		var startQrObs = function () {
+			var app = document.getElementById('app');
+			if (app) { qrObs.observe(app, { childList: true, subtree: true }); paintQr(); }
+		};
+		if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', startQrObs); }
+		else { startQrObs(); }
+	}
 	setInterval(function () {
 		if (document.querySelector('.bx-ring') || document.querySelector('.bx-badge')) { w.dispatchEvent(new Event('palla:repaint')); }
 	}, 1000);
