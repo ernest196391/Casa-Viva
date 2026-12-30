@@ -1608,14 +1608,14 @@
 			if (history.replaceState) { history.replaceState(null, '', '#carreras'); } // qa-1712: sin hash viejo de una carrera que ya no es tuya
 		}
 		var view = r.view + '/' + r.id;
-		var scroll = view === lastView ? window.scrollY : 0;
+		var scroll = view === lastView ? readKitScroll() : { win: 0, pane: 0 };
 		var entraCuenta = r.view === 'cuenta' && lastView.indexOf('cuenta/') !== 0; // mi-cuenta-1712: al entrar, datos frescos
 		var entraTransf = r.view === 'transferir' && lastView.indexOf('transferir/') !== 0; // palla-transferencias-1712
 		var entraMiTarjeta = r.view === 'mi-tarjeta' && lastView.indexOf('mi-tarjeta/') !== 0; // palla-tarjeta-mensajero-1712
 		var entraHistorial = r.view === 'historial' && lastView.indexOf('historial/') !== 0; // palla-historial-1712
 		var entraAvisos = r.view === 'avisos' && lastView.indexOf('avisos/') !== 0; // palla-avisos-1712
 		app.innerHTML = window.PallaUI.pintar(kitModel(r));
-		window.scrollTo(0, scroll);
+		writeKitScroll(scroll);
 		lastView = view;
 		mountHomeMap();
 		mountVivo(r); // seguimiento-vivo-1712
@@ -2063,6 +2063,26 @@
 		}).catch(function () { state.tarifasLoading = false; if (state.tarifas) { render(); } });
 	}
 	var lastView = '';
+	function kitScrollPane() {
+		var cvx = app && app.querySelector('.cvx');
+		if (!cvx) { return null; }
+		var kids = cvx.children, tabs = false, pane = null, i, el;
+		for (i = 0; i < kids.length; i++) {
+			el = kids[i];
+			if (el.classList.contains('cvx-tabs')) { tabs = true; }
+			if (!pane && (el.classList.contains('bx-main') || el.classList.contains('bici-money') || el.classList.contains('bx-radar') || el.classList.contains('bici-home') || el.classList.contains('cvx-main'))) { pane = el; }
+		}
+		return tabs ? pane : null;
+	}
+	function readKitScroll() {
+		var pane = kitScrollPane();
+		return { win: window.scrollY || window.pageYOffset || 0, pane: pane ? pane.scrollTop : 0 };
+	}
+	function writeKitScroll(pos) {
+		window.scrollTo(0, (pos && pos.win) || 0);
+		var pane = kitScrollPane();
+		if (pane) { pane.scrollTop = (pos && pos.pane) || 0; }
+	}
 	window.addEventListener('palla:repaint', function () { render(); });
 	function render() {
 		if (window.PallaUI) { renderKit(); return; }
@@ -2089,12 +2109,12 @@
 			else { html = screenCarreras(); }
 		}
 		var view = r.view + '/' + r.id;
-		var scroll = view === lastView ? window.scrollY : 0;
+		var scroll = view === lastView ? readKitScroll() : { win: 0, pane: 0 };
 		var top = state.hoy && !state.blocked ? alarmBar() + waitBar() : ''; // 3.14.69.15
 		app.innerHTML = '<div class="pl-shell">' + (P ? practiceBar() : '') + top + html + '</div>'
 			+ (sheet ? '<div class="pl-scrim" data-act="scrim"><div class="pl-sheet" role="dialog" aria-modal="true" aria-labelledby="pl-sheet-t">' + sheet + '</div></div>' : '')
 			+ (state.toast ? '<div class="pl-toast" role="status">' + esc(state.toast) + '</div>' : '');
-		window.scrollTo(0, scroll);
+		writeKitScroll(scroll);
 		lastView = view;
 		mountCarreraMap();
 		mountHomeMap(); // 3.14.197
@@ -2744,16 +2764,18 @@
 			return false;
 		}
 		function ocupado() { return carreraActiva() || escribiendo() || modalAbierto(); }
+		var avisoOculto = false;
 		function pintarAvisoUpdate() {
 			var old = document.getElementById('palla-update');
 			if (old) { old.parentNode.removeChild(old); }
 			if (!pending && !demo) { return; }
 			if (!demo && !ocupado() && pending) { return; }
+			if (avisoOculto && !demo) { return; }
 			var bar = document.createElement('div');
 			bar.id = 'palla-update';
 			bar.className = 'palla-update';
 			bar.setAttribute('role', 'status');
-			bar.innerHTML = '<p>Nueva versión de Pa\'llá lista</p><button type="button" data-act="palla-update">Actualizar</button>';
+			bar.innerHTML = '<p>Nueva versión de Pa\'llá lista</p><button type="button" data-act="palla-update">Actualizar</button><button type="button" class="palla-update__cerrar" data-act="palla-update-cerrar" aria-label="Cerrar aviso">×</button>';
 			document.body.appendChild(bar);
 		}
 		function aplicar(worker) {
@@ -2799,11 +2821,20 @@
 			if (pending || demo) { ofrecer({ waiting: pending }); }
 		}
 		document.addEventListener('click', function (e) {
+			var cerrar = e.target.closest && e.target.closest('[data-act="palla-update-cerrar"]');
+			if (cerrar) {
+				e.preventDefault();
+				avisoOculto = true;
+				demo = false;
+				pintarAvisoUpdate();
+				return;
+			}
 			var el = e.target.closest && e.target.closest('[data-act="palla-update"], [data-act="palla-demo-update"]');
 			if (!el) { return; }
 			e.preventDefault();
 			if (el.getAttribute('data-act') === 'palla-demo-update') {
 				demo = true;
+				avisoOculto = false;
 				pending = pending || { postMessage: function () {} };
 				pintarAvisoUpdate();
 				return;

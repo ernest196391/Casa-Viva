@@ -53,6 +53,7 @@
 	}
 	var MARCA = '<svg viewBox="0 0 1000 1000" aria-hidden="true"><rect width="1000" height="1000" rx="220" fill="#FFC21A"/><path fill="#1A1714" fill-rule="evenodd" d="M600 240A160 160 0 0 1 760 400A160 160 0 0 1 600 560L390 560L390 732A28 28 0 0 1 362 760L268 760A28 28 0 0 1 240 732L240 268A28 28 0 0 1 268 240Z M615.67 386.42A14 14 0 0 1 615.67 413.58L407.4 465.65A14 14 0 0 1 390 452.07L390 347.93A14 14 0 0 1 407.4 334.35Z"/></svg>';
 	var MAPA = '<svg class="cvx-mapa-dibujo" viewBox="0 0 342 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="342" height="240" fill="#e6dfd3"/><path fill="#b9ced8" d="M0 0h342v72H0z"/><path fill="#e7e0d4" d="M0 58c36 16 78-10 128 4s86 22 128-2 86 10 86 10v170H0z"/><g fill="none" stroke="#d3cbbd" stroke-width="2.4"><path d="M0 96h342M0 124h342M0 152h342M0 180h342M0 208h342M36 70v170M84 70v170M132 70v170M180 70v170M228 70v170M276 70v170M324 70v170"/></g><rect x="196" y="132" width="46" height="32" rx="3" fill="#d7e0d0"/><path d="M40 48c30 8 50 2 80 12" fill="none" stroke="#c5d6df" stroke-width="7"/></svg>';
+	var PIN_CASA = '<span class="bici-dest" aria-hidden="true"><svg width="38" height="48" viewBox="0 0 38 48"><path d="M19 46.5S3 29.6 3 18a16 16 0 1 1 32 0c0 11.6-16 28.5-16 28.5z" fill="#FFC21A" stroke="#1A1714" stroke-width="2"/><path d="M19 9.6l9.4 8.2h-2.6v9.4a1 1 0 0 1-1 1h-3.6v-6h-4.4v6h-3.6a1 1 0 0 1-1-1v-9.4H9.6z" fill="#1A1714"/><circle cx="19" cy="18.6" r="1.3" fill="#FFC21A"/></svg></span>';
 	function marca() { return '<span class="cvx-marca">' + MARCA + '</span>'; }
 	function insignia() { return '<span class="cvx-insignia">' + MARCA + '</span>'; }
 
@@ -252,7 +253,7 @@
 		var items = ['1 Recoger', '2 Entregar', '3 Cobrar'];
 		return '<div class="bici-steps">' + items.map(function (lbl, i) {
 			var cls = i + 1 < n ? 'is-done' : (i + 1 === n ? 'is-on' : '');
-			return '<span class="' + cls + '">' + lbl + (i + 1 < n ? ' ✓' : '') + '</span>';
+			return '<span class="' + cls + '">' + lbl + '</span>';
 		}).join('') + '</div>';
 	}
 	function articulos(items, cuando) {
@@ -414,11 +415,18 @@
 			+ '<section class="bici-card"><div class="bici-card__top"><span class="bici-mark">' + MARCA + '</span><div><b>' + esc(linea) + '</b>'
 			+ (n ? '<a class="bici-curso" href="' + esc(cursoHref) + '">' + esc(cursoTxt) + '</a>' : '')
 			+ '</div></div>' + cta
-			+ '<div class="bici-card__links"><a href="#ajustes">Mis zonas</a>'
+			+ '<div class="bici-card__links"><a href="#radar">Radar</a><a href="#ajustes">Mis zonas</a>'
 			+ ((m.hoy && m.hoy.tester) || m.practica ? '<button type="button" data-act="probar">Probar carrera ›</button>' : '<a href="#ayuda">Ayuda ›</a>')
 			+ '</div></section></main>', '', 'carreras');
 	}
 	function miles(n) { return String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+	function cupFila(v) {
+		var raw = String(v == null ? '' : v).trim();
+		if (!raw || raw === '—') { return raw; }
+		var num = raw.replace(/\s*CUP\s*/ig, '').replace(/\./g, '').trim();
+		if (!/^\d+$/.test(num)) { return raw; }
+		return miles(+num) + ' CUP';
+	}
 	// mi-cuenta-1712 (Ernesto 17-dic, opción 1 de la tarjeta): «Carrera nueva» a pantalla crema, sin mapa. La cifra, debajo la
 	// parte de Pa'llá y lo que queda para el mensajero (solo si el pedido la lleva), recoger, entregar, la distancia por carretera
 	// (solo si OSRM la dio; si no, la fila no sale) y «No» / «Sí».
@@ -466,7 +474,9 @@
 		var snap = biciSnap();
 		var pickup = c.stage === 'pickup';
 		var arrived = !pickup && !!c.arrived;
-		var km = v.km || (m.ofKm && m.ofKm[c.id]) || (m.practica ? '4,2 km' : '—');
+		var km = v.km || (m.ofKm && m.ofKm[c.id]) || (m.practica ? '4,2 km' : '');
+		var kmVista = km || '—';
+		var bannerTitulo = km || 'En camino';
 		var min = v.min || (m.practica ? '18 min' : '—');
 		var wa = cu.phone ? ('https://wa.me/' + String(cu.phone).replace(/\D/g, '')) : '';
 		var tel = cu.phone ? ('tel:+' + String(cu.phone).replace(/\D/g, '')) : '';
@@ -475,28 +485,30 @@
 		var panel = '';
 		if (pickup) {
 			panel = pasos3(1)
-				+ '<div class="bici-hud"><div><b>' + esc(paraTi(c).replace(' CUP', '')) + '</b><span>Para ti</span></div><div><b>' + esc(km) + '</b><span>km</span></div><div><b>' + esc(min) + '</b><span>min</span></div></div>'
-				+ '<div class="bici-rowlink"><span>Casa Viva · #' + esc(c.number || '') + '</span><a href="' + esc(llegar) + '" target="_blank" rel="noopener">Cómo llegar</a></div>'
-				+ '<a class="bici-rowlink" href="#pedido/' + esc(c.id) + '"><span>Vale</span><span>›</span></a>'
+				+ '<div class="bici-hud"><div><b>' + esc(paraTi(c).replace(' CUP', '')) + '</b><span>Para ti</span></div><div><b>' + esc(kmVista) + '</b><span>Distancia</span></div><div><b>' + esc(min) + '</b><span>Tiempo</span></div></div>'
+				+ '<p class="bici-kicker">Casa Viva · #' + esc(c.number || '') + '</p>'
+				+ '<div class="bici-actbar"><a href="' + esc(llegar) + '" target="_blank" rel="noopener">' + ico('pin') + 'Cómo llegar</a>'
+				+ '<a href="#pedido/' + esc(c.id) + '">Vale ›</a></div>'
 				+ '<button type="button" class="cvx-btn" data-act="recogi" data-id="' + esc(c.id) + '">Recogí</button>';
 		} else if (!arrived) {
 			panel = pasos3(2)
-				+ '<div class="bici-hud"><div><b>' + esc(min) + '</b><span>min</span></div><div><b>' + esc(km) + '</b><span>km</span></div><div><b>En ruta</b><span>Llegada</span></div></div>'
-				+ '<button type="button" class="bici-rowlink" data-act="llegue" data-id="' + esc(c.id) + '" style="width:100%;background:none;border:0;border-top:1px solid #DDD6CA"><span>' + esc((cu.first || cu.name || 'Cliente') + ' · ' + (cu.address || cu.zone || '')) + '</span><span>›</span></button>'
-				+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '</div>';
+				+ '<div class="bici-hud"><div><b>' + esc(min) + '</b><span>Tiempo</span></div><div><b>' + esc(kmVista) + '</b><span>Distancia</span></div><div><b>En ruta</b><span>Llegada</span></div></div>'
+				+ '<a class="bici-rowlink" href="#pedido/' + esc(c.id) + '"><span>' + esc((cu.first || cu.name || 'Cliente') + ' · ' + (cu.address || cu.zone || '')) + '</span><span>›</span></a>'
+				+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">' + ico('telefono') + 'Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">' + ico('chat') + 'WhatsApp</a>' : '') + '</div>'
+				+ '<button type="button" class="cvx-btn" data-act="llegue" data-id="' + esc(c.id) + '">Llegué</button>';
 		} else {
 			panel = pasos3(2)
 				+ '<p class="bici-kicker">Llegaste al destino · #' + esc(c.number || '') + '</p>'
 				+ '<div class="bici-client"><h2>' + esc(cu.name || 'Cliente') + '</h2><p>' + esc([cu.address, cu.zone].filter(Boolean).join(', ')) + '</p>'
 				+ '<p class="bici-pay">' + esc(pago) + '</p>'
-				+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '<a href="#pedido/' + esc(c.id) + '">Ver vale ›</a></div></div>'
+				+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">' + ico('telefono') + 'Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">' + ico('chat') + 'WhatsApp</a>' : '') + '<a href="#pedido/' + esc(c.id) + '">Vale ›</a></div></div>'
 				+ '<div class="cvx-swipe bici-slide" data-swipe data-id="' + esc(c.id) + '" role="button" aria-label="Desliza para entregar"><span class="cvx-swipe__bola" aria-hidden="true">' + ico('flecha') + '</span><b>Desliza para entregar</b></div>';
 		}
 		var nav = !pickup && !arrived;
 		return '<div class="cvx"><div class="bici-vivo' + (nav ? ' is-nav' : '') + '" data-pv-tipo="carrera">' + bandas(m)
-			+ '<div class="bici-vivo__map"><div data-mapa-inicio></div><div class="pv-mapa" data-pv-app-mapa></div></div>'
+			+ '<div class="bici-vivo__map">' + MAPA + (!pickup ? PIN_CASA : '') + '<div data-mapa-inicio></div><div class="pv-mapa" data-pv-app-mapa></div></div>'
 			+ '<a class="bici-pill" data-act="atras" href="#carreras" style="position:absolute;z-index:6;top:calc(12px + env(safe-area-inset-top));left:16px;width:44px;padding:0;justify-content:center" aria-label="Atrás">' + ico('atras') + '</a>'
-			+ (nav ? '<div class="bici-banner"><span>' + ico('navegar') + '</span><div><b>' + esc(km) + '</b><span>Hacia ' + esc(cu.address || cu.zone || 'el destino') + '</span></div></div>'
+			+ (nav ? '<div class="bici-banner"><span>' + ico('navegar') + '</span><div><b>' + esc(bannerTitulo) + '</b><span>Hacia ' + esc(cu.address || cu.zone || 'el destino') + '</span></div></div>'
 				+ '<div class="bici-speed">' + esc(String(snap.speed || 0)) + ' <small>km/h</small></div>' : '')
 			+ '<button type="button" class="bici-gps" data-act="pv-centrar" aria-label="Centrar en mí">' + ico('centrar') + '</button>'
 			+ '<section class="bici-panel">' + panel + '</section>'
@@ -653,13 +665,15 @@
 		var cash = mny.prepaid ? 'Pagado por Zelle · Nada que llevar a la tienda' : (mny.bring && mny.bring !== 'Nada' ? ('Para la tienda · ' + mny.bring) : 'Nada que llevar a la tienda');
 		var d = (m.hoy && m.hoy.dinero) || {};
 		return '<div class="cvx bici-done">' + bandas(m)
-			+ '<div class="bici-check">' + ico('check') + '</div>'
+			+ '<div class="bici-done__head"><div class="bici-check">' + ico('check') + '</div><div>'
 			+ '<h1>Entrega completada</h1>'
 			+ '<p class="bici-kicker">#' + esc(c.number || '') + ' · Casa Viva → ' + esc((c.customer && (c.customer.zone || '')).split(',')[0] || '') + '</p>'
+			+ '</div></div>'
 			+ '<p class="bici-kicker" style="text-align:center;margin-top:24px">Tu mensajería</p>'
 			+ '<p class="bici-plus">+' + esc(paraTi(c).replace(' CUP', '')) + ' CUP</p>'
 			+ '<p class="bici-kicker" style="text-align:center">' + esc(cash) + '</p>'
-			+ '<section class="bici-trip"><div class="bici-trip__map" aria-hidden="true"></div>'
+			+ '<section class="bici-trip"><div class="bici-trip__map" aria-hidden="true">' + MAPA
+			+ '<svg class="bici-trip__route" viewBox="0 0 280 80" aria-hidden="true"><path d="M18 58 C70 58 78 22 140 28 S210 62 262 22" fill="none" stroke="#FFC21A" stroke-width="4" stroke-linecap="round"/><circle class="bici-trip__start" cx="18" cy="58" r="6" fill="#1A1714"/><circle cx="262" cy="22" r="7" fill="#FFC21A" stroke="#1A1714" stroke-width="2"/></svg></div>'
 			+ '<div class="bici-trip__kpis"><div><b>' + esc(snap.kmText) + ' km</b><span>Distancia</span></div><div><b>' + esc(String(snap.min || '—')) + ' min</b><span>Tiempo</span></div><div><b>' + esc(String(snap.avg || '—')) + ' km/h</b><span>Media</span></div><div><b>~' + esc(String(snap.kcal || 0)) + ' cal</b><span>Aprox.</span></div></div>'
 			+ '<p class="bici-kicker" style="text-align:center;margin-top:10px">Hoy acumulas ' + esc(snap.kmText) + ' km · ' + esc(String(d.delivered || 0)) + ' entregas</p></section>'
 			+ '<button type="button" class="cvx-btn" data-act="hecho-seguir">Seguir disponible</button>'
@@ -768,13 +782,13 @@
 		var rows = '';
 		if (tab === 'hoy') {
 			rows = (d.rows || []).map(function (r) {
-				return '<div class="cvx-row"><span class="cvx-row__txt">' + esc(r.zone || '') + '</span><span class="cvx-row__der">' + esc(r.feeText || '') + '</span></div>';
+				return '<div class="cvx-row"><span class="cvx-row__txt">' + esc(r.zone || '') + '</span><span class="cvx-row__der">' + esc(cupFila(r.feeText || '')) + '</span></div>';
 			}).join('');
 		} else {
 			var days = (m.hist && m.hist.days) || [];
 			rows = days.map(function (day) {
 				return '<p class="cvx-label" style="margin-top:12px">' + esc(day.label) + '</p>' + (day.rows || []).map(function (r) {
-					return '<div class="cvx-row"><span class="cvx-row__txt">' + esc(r.zone || ('#' + r.number)) + '<small>' + esc(day.label) + '</small></span><span class="cvx-row__der">' + esc(r.feeText || '') + '</span></div>';
+					return '<div class="cvx-row"><span class="cvx-row__txt">' + esc(r.zone || ('#' + r.number)) + '<small>' + esc(day.label) + '</small></span><span class="cvx-row__der">' + esc(cupFila(r.feeText || '')) + '</span></div>';
 				}).join('');
 			}).join('');
 			var tot = m.hist && m.hist[tab];
@@ -807,11 +821,13 @@
 		var maxKm = Math.max(0.4, Math.max.apply(null, bars.map(function (b) { return b.km || 0; }).concat([0.4])));
 		var dias = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 		var week = '<div class="bici-week">' + dias.map(function (lb, i) {
-			var h = Math.max(8, Math.round(((bars[i] && bars[i].km) || 0) * 64 / maxKm));
+			var h = Math.max(24, Math.round(((bars[i] && bars[i].km) || 0) * 64 / maxKm));
 			return '<div class="' + (bars[i] && bars[i].today ? 'is-on' : '') + '"><i style="height:' + h + 'px"></i><span>' + lb + '</span></div>';
 		}).join('') + '</div>';
 		var cupkm = snap.km > 0.2 ? Math.round((+(d.earned || String(d.earnedText || '0').replace(/\./g, '')) || 0) / snap.km) : 0;
-		var tiendaCta = d.pendingText ? '<a class="cvx-btn" href="' + esc((m.C && m.C.storeMap) || '#') + '" target="_blank" rel="noopener">Cómo llegar a la tienda</a>' : '';
+		var tiendaCta = d.pendingText
+			? '<a class="cvx-btn" href="#cobrar">Entregar efectivo en tienda</a><a class="bici-ghost-row" href="' + esc((m.C && m.C.storeMap) || '#') + '" target="_blank" rel="noopener">Cómo llegar a la tienda ›</a>'
+			: '';
 		return shell(m, '<main class="bici-money"><h1>Mi dinero</h1>'
 			+ '<div class="bici-seg" role="tablist">'
 			+ [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']].map(function (it) {
@@ -826,10 +842,15 @@
 			+ '<div class="bici-hud" style="margin-top:10px"><div><b>' + esc(snap.kmText) + ' km</b><span>Distancia</span></div><div><b>' + esc(String(snap.avg || 0).replace('.', ',')) + ' km/h</b><span>Promedio</span></div><div><b>~' + esc(String(snap.kcal || 0)) + ' cal</b><span>Calorías</span></div></div>'
 			+ (cupkm ? '<p class="bici-kicker">' + esc(miles(cupkm)) + ' CUP/km</p>' : '')
 			+ week
+			+ '</section>'
+			+ '<div class="bici-links">'
+			+ '<a class="bici-garmin" href="#libreta"><span>Mi libreta</span><span>›</span></a>'
+			+ '<a class="bici-garmin" href="#mantenimiento"><span>Mi vehículo</span><span>›</span></a>'
 			+ '<a class="bici-garmin" href="#garmin"><span>Mi Garmin y sensores</span><span>›</span></a>'
+			+ '<a class="bici-garmin" href="#parte"><span>Parte de Pa\'llá</span><span>›</span></a>'
 			+ '<a class="bici-garmin" href="#perfil"><span>Perfil</span><span>›</span></a>'
 			+ '<a class="bici-garmin" href="#historial"><span>Historial</span><span>›</span></a>'
-			+ '</section>' + rows + '</main>', '', 'dinero');
+			+ '</div>' + rows + '</main>', '', 'dinero');
 	}
 	// parte-app-1612: línea discreta con la parte de la app (acumulado y pagado), aviso suave y, si pasó del tope, la pausa.
 	function parteHtml(m) {
