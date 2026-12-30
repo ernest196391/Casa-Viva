@@ -250,7 +250,7 @@ final class CVD_Delivery {
 	}
 
 	public static function assets(): void {
-		if ( is_page( 'mensajeria' ) ) { wp_enqueue_style( 'cvd-sales', CVD_URL . 'assets/sales.css', array(), CVD_VERSION ); wp_enqueue_script( 'cvd-delivery-control', CVD_URL . 'assets/delivery.js', array(), CVD_VERSION, true ); }
+		if ( is_page( 'mensajeria' ) ) { wp_enqueue_style( 'cvd-sales', CVD_URL . 'assets/sales.css', array(), CVD_VERSION ); wp_enqueue_script( 'cvd-delivery-control', CVD_URL . 'assets/delivery.js', array(), CVD_VERSION . '-qrscan', true ); }
 		if ( is_page( 'seguimiento' ) ) { wp_enqueue_style( 'cvd-portal', CVD_URL . 'assets/portal.css', array(), CVD_VERSION ); }
 	}
 

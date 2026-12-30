@@ -97,6 +97,29 @@ final class CVD_Public_Vale {
 		return self::BASE_URL . self::ensure_code( $order );
 	}
 
+	/**
+	 * Prefijo del QR de pedido. Casa Viva usa CV; otro comercio puede fijar
+	 * la opción `cvd_order_qr_prefix` o el filtro `cvd_order_qr_prefix`.
+	 * Solo 2–6 letras: el escáner lee `<PREFIJO>-PEDIDO-<id>`.
+	 */
+	public static function qr_prefix( $order = null ): string {
+		$raw = 'CV';
+		if ( function_exists( 'get_option' ) ) {
+			$opt = strtoupper( trim( (string) get_option( 'cvd_order_qr_prefix', 'CV' ) ) );
+			if ( '' !== $opt ) { $raw = $opt; }
+		}
+		if ( function_exists( 'apply_filters' ) ) {
+			$raw = (string) apply_filters( 'cvd_order_qr_prefix', $raw, $order );
+		}
+		$prefix = strtoupper( preg_replace( '/[^A-Za-z]/', '', $raw ) );
+		return preg_match( '/^[A-Z]{2,6}$/', $prefix ) ? $prefix : 'CV';
+	}
+
+	/** Carga útil del QR público: nunca una URL ni un token firmado. */
+	public static function order_qr_payload( WC_Order $order ): string {
+		return self::qr_prefix( $order ) . '-PEDIDO-' . $order->get_id();
+	}
+
 	private static function https( string $url ): string {
 		return '' === $url ? '' : set_url_scheme( $url, 'https' );
 	}
@@ -352,7 +375,23 @@ final class CVD_Public_Vale {
 		. '.line{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:#6E6E73;margin-top:8px}'
 		. '.row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;font-size:15px}.row+.row{border-top:1px solid #ECECEE}.row .k{color:#6E6E73;flex:none}.row .v{text-align:right}'
 		. '.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border-radius:14px;background:#0D3B45;color:#fff;text-decoration:none;font-size:16px;font-weight:500;margin-top:22px}'
-		. '.foot{text-align:center;color:#6E6E73;font-size:13px;margin-top:28px}';
+		. '.foot{text-align:center;color:#6E6E73;font-size:13px;margin-top:28px}'
+		. '.qr-card{background:#F7F7F8;border-radius:18px;padding:18px 18px 16px;margin:0 0 14px;text-align:center}'
+		. '.qr-hit{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}'
+		. '.qr-frame{display:flex;align-items:center;justify-content:center;width:min(72vw,240px);height:min(72vw,240px);background:#FFFFFF;border:1px solid #ECECEE;border-radius:16px;padding:12px}'
+		. '.qr-frame svg{display:block;width:100%;height:100%}'
+		. '.qr-code{font-size:16px;font-weight:500;letter-spacing:.02em;color:#1D1D1F}'
+		. '.qr-hint{font-size:13px;color:#6E6E73}'
+		. '.qr-hit:focus-visible{outline:2px solid #0D3B45;outline-offset:4px;border-radius:16px}'
+		. '.qr-open{overflow:hidden}'
+		. '.qr-overlay{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 20px 32px;background:#FFFFFF}'
+		. '.qr-overlay[hidden]{display:none}'
+		. '.qr-overlay-frame{display:flex;align-items:center;justify-content:center;width:min(86vw,420px);height:min(86vw,420px);background:#FFFFFF}'
+		. '.qr-overlay-frame svg{display:block;width:100%;height:100%}'
+		. '.qr-overlay .qr-code{font-size:18px}'
+		. '.qr-close,.qr-back{display:flex;align-items:center;justify-content:center;min-width:160px;height:52px;padding:0 22px;border:0;border-radius:14px;background:#0D3B45;color:#FFFFFF;font:inherit;font-size:16px;font-weight:500;cursor:pointer}'
+		. '.qr-back{background:#F7F7F8;color:#1D1D1F;box-shadow:inset 0 0 0 1px #D2D2D7}'
+		. '.qr-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%}';
 	}
 
 	private static function head_tags( string $title, string $desc, string $image, string $url ): string {
@@ -439,6 +478,19 @@ final class CVD_Public_Vale {
 		echo '<div class="line"><span>Pago</span><span>' . esc_html( self::payment_label( $order ) ) . '</span></div>';
 		echo '</section>';
 
+		$qr = self::order_qr_payload( $order );
+		echo '<section class="qr-card">';
+		echo '<button type="button" class="qr-hit" data-vale-qr-open data-vale-qr="' . esc_attr( $qr ) . '" aria-haspopup="dialog" aria-controls="cvd-vale-qr-overlay">';
+		echo '<span class="qr-frame" data-vale-qr-canvas aria-hidden="true"></span>';
+		echo '<strong class="qr-code">' . esc_html( $qr ) . '</strong>';
+		echo '<span class="qr-hint">Toca para ampliar</span>';
+		echo '</button></section>';
+		echo '<div class="qr-overlay" id="cvd-vale-qr-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="cvd-vale-qr-title">';
+		echo '<div class="qr-overlay-frame" data-vale-qr-large aria-hidden="true"></div>';
+		echo '<strong class="qr-code" id="cvd-vale-qr-title">' . esc_html( $qr ) . '</strong>';
+		echo '<div class="qr-actions"><button type="button" class="qr-close" data-vale-qr-close>Cerrar</button><button type="button" class="qr-back" data-vale-qr-close>Atrás</button></div>';
+		echo '</div>';
+
 		echo '<section class="card"><h2>Datos</h2>';
 		$customer = trim( $order->get_formatted_billing_full_name() );
 		if ( '' !== $customer ) { echo '<div class="row"><span class="k">Cliente</span><span class="v">' . esc_html( $customer ) . '</span></div>'; }
@@ -469,7 +521,11 @@ final class CVD_Public_Vale {
 		echo '</section>';
 
 		echo self::wa_button( 'Hola Casa Viva, te escribo por mi pedido #' . $id . '.' );
-		echo '<p class="foot">casaviva.company · La Habana</p></main></body></html>';
+		echo '<p class="foot">casaviva.company · La Habana</p></main>';
+		$qr_ver = defined( 'CVD_VERSION' ) ? CVD_VERSION : '1';
+		echo '<script src="' . esc_url( CVD_URL . 'assets/qr-code.js?v=' . rawurlencode( (string) $qr_ver ) ) . '"></script>';
+		echo '<script src="' . esc_url( CVD_URL . 'assets/public-vale-qr.js?v=' . rawurlencode( (string) $qr_ver ) ) . '"></script>';
+		echo '</body></html>';
 		exit;
 	}
 }
