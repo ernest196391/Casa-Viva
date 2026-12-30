@@ -69,7 +69,7 @@
 				o(9001, 'hoy · por la tarde', 'Siboney, Playa', ['4× Cojín decorativo — 11 USD c/u = 44 USD'], 2800, 'cash_usd', 44, {}, { name: 'Dasiel (práctica)', address: 'Calle 15 e/ 180 y 182', ref: 'frente a la escuela', phone: '5350000001' }),
 				o(9002, 'hoy · lo antes posible', 'El Vedado, Plaza', ['1× Juego de sábanas — 25 USD', '2× Funda de almohada — 5 USD c/u = 10 USD'], 2000, 'cash_cup', 12250, { USD: 10 }, { name: 'Mairelis (práctica)', address: 'Calle 23 #1054 e/ 12 y 14', ref: 'edificio azul, 3er piso', phone: '5350000002' }),
 				o(9004, 'hoy · por la tarde', 'Alamar, Habana del Este', ['1× Cortina blackout — 18 USD'], 4250, 'transfer_cup', null, {}, { name: 'Osmany (práctica)', address: 'Zona 9, edificio 42, apto 6', ref: 'cerca del policlínico', phone: '5350000004' }),
-				o(9007, 'hoy · lo antes posible', 'Playa', ['1× Ventilador recargable'], 2200, 'cash_usd', 26, {}, { name: 'Luis (práctica)', address: 'Calle 3 #120', ref: 'portón verde', phone: '5350000007' })
+				o(9007, 'hoy · lo antes posible', 'Playa', ['1× Ventilador recargable — 26 USD'], 2200, 'cash_usd', 26, {}, { name: 'Luis (práctica)', address: 'Calle 3 #120', ref: 'portón verde', phone: '5350000007' })
 			]
 		};
 	}
@@ -120,12 +120,31 @@
 	// seguimiento-vivo-1712: puntos de práctica (aproximados, por barrio) para el mapa en vivo.
 	var GEO = { 'Siboney, Playa': [23.0905, -82.4612], 'El Vedado, Plaza': [23.1352, -82.3893], 'Lawton, 10 de Octubre': [23.0948, -82.3566], 'Alamar, Habana del Este': [23.1622, -82.2785], 'Cerro': [23.1093, -82.3787], 'Centro Habana': [23.1378, -82.3702] };
 	function geo(o) { return GEO[o.zone] || null; }
+	var FOTO_COJIN = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="56" rx="10" fill="#E8D7B8"/><rect x="10" y="14" width="36" height="28" rx="8" fill="#C9B08A"/><rect x="14" y="18" width="28" height="20" rx="6" fill="#F3E6C4"/></svg>');
+	var FOTO_VENT = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56"><rect width="56" height="56" rx="10" fill="#E4E0D6"/><circle cx="28" cy="26" r="12" fill="none" stroke="#1A1714" stroke-width="2"/><path d="M28 14v24M16 26h24" stroke="#1A1714" stroke-width="2"/><rect x="22" y="40" width="12" height="6" rx="2" fill="#1A1714"/></svg>');
+	var PRACTICA_ITEMS = {
+		9001: [{ name: 'Cojín decorativo', variation: 'Beige · 45×45 cm', quantity: 4, unit_price: 11, line_total: 44, image_url: FOTO_COJIN }],
+		9002: [{ name: 'Juego de sábanas', variation: 'Blanco · Queen', quantity: 1, unit_price: 25, line_total: 25, image_url: '' }, { name: 'Funda de almohada', variation: 'Blanco', quantity: 2, unit_price: 5, line_total: 10, image_url: '' }],
+		9003: [{ name: 'Pedido de práctica', variation: '', quantity: 1, unit_price: 20, line_total: 20, image_url: '' }],
+		9007: [{ name: 'Ventilador recargable', variation: 'Blanco', quantity: 1, unit_price: 26, line_total: 26, image_url: FOTO_VENT }]
+	};
+	function structuredOf(o) {
+		if (o.structured_items && o.structured_items.length) { return o.structured_items; }
+		if (PRACTICA_ITEMS[o.id]) { return PRACTICA_ITEMS[o.id]; }
+		return (o.items || []).map(function (line) {
+			var m = /^(\d+)×\s+(.+?)(?:\s+—\s+([\d.,]+)\s*USD(?:\s+c\/u\s+=\s+([\d.,]+)\s*USD)?)?$/.exec(String(line || ''));
+			if (!m) { return { name: String(line || 'Artículo'), variation: '', quantity: 1, unit_price: 0, line_total: 0, image_url: '' }; }
+			var q = +m[1] || 1, unit = parseFloat(String(m[3] || '0').replace(',', '.')) || 0, total = m[4] ? (parseFloat(String(m[4]).replace(',', '.')) || unit * q) : unit;
+			return { name: m[2], variation: '', quantity: q, unit_price: q > 1 && !m[4] ? unit : (q > 1 ? unit : unit), line_total: q > 1 ? (m[4] ? total : unit * q) : unit, image_url: '' };
+		});
+	}
 	function card(o) {
 		var st = stage(o);
+		var structured = structuredOf(o);
 		return {
 			id: o.id, number: String(o.id), stage: st, test: false, when: o.when, eta: o.eta || '', arrived: o.arrived || '', enTienda: o.enTienda || '', dest: geo(o), pase: o.pase && o.pase.from === W.me ? { to: o.pase.to, toName: compaName(o.pase.to), at: o.pase.at || '' } : null,
 			customer: { name: o.cust.name, first: o.cust.name.split(' ')[0], address: o.cust.address, zone: o.zone, reference: o.cust.ref, note: '', phone: o.cust.phone, phoneLabel: '+53 ' + o.cust.phone.slice(2, 6) + ' ' + o.cust.phone.slice(6), alt: '', altLabel: '' },
-			map: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.cust.address + ', ' + o.zone + ', La Habana'), items: o.items, pickup: { place: STORE, zone: 'Nuevo Vedado', hours: 'de 10:00 a. m. a 5:00 p. m.', suppliers: [] }, assembly: '',
+			map: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.cust.address + ', ' + o.zone + ', La Habana'), items: o.items, structured_items: structured, qr_url: o.qr_url || ('CV-PEDIDO-' + o.id), mensajero_nombre: 'Mensajero de práctica', foto: (structured[0] && structured[0].image_url) || '', pickup: { place: STORE, zone: 'Nuevo Vedado', hours: 'de 10:00 a. m. a 5:00 p. m.', suppliers: [] }, assembly: '',
 			money: (function () { var base = st === 'delivered' ? { after: true, prepaid: defaults(o).prepaid, bring: moneyText(bringAfter(o)) || 'Nada', sentence: sentence(o), deadline: deadline(o.atHour || hour()), fee: o.fee, feeText: money(o.fee, 'CUP') } : moneyBefore(o); var cut = o.fee > 0 ? Math.min(o.fee, Math.min(500, Math.round((o.fee * 0.10) / 10) * 10)) : 0; base.pallaCut = cut; base.gana = Math.max(0, o.fee - cut); return base; })(),
 			needsDeposit: st === 'delivered' && !!moneyText(bringAfter(o)) && !o.received,
 			depositAmountText: moneyText(bringAfter(o)) || '',

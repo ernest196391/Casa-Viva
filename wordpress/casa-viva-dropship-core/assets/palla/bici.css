@@ -672,3 +672,56 @@ body.bici-noche .maplibregl-ctrl-attrib {
 }
 body.bici-noche .maplibregl-ctrl-attrib a { color: #B8B1A6 !important; }
 body.bici-noche .bx-muni-card > button .cvx-ico { color: #B8B1A6; }
+
+/* 3.17.3 · Vale con todos los artículos y QR para el dependiente */
+.bx-vale, .bx-vale-qr { overflow-x: hidden; }
+.bx-vale-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+  min-width: 0; margin: 4px 0 8px;
+}
+.bx-vale-head h1 {
+  margin: 0; flex: 1 1 auto; min-width: 0;
+  font: 500 22px/28px Figtree, sans-serif; white-space: nowrap;
+}
+.bx-vale-head .bx-pill { flex: none; padding: 5px 8px; }
+.bx-qr-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 32px; padding: 4px 10px; border: 1.5px solid var(--bici-asfalto);
+  border-radius: 999px; background: transparent; color: var(--bici-asfalto);
+  font: 500 13px/18px Figtree, sans-serif; text-decoration: none; white-space: nowrap;
+}
+.bx-qr-btn .cvx-ico { width: 16px; height: 16px; stroke-width: 1.5; }
+.bx-arts .bx-prod { padding: 10px 0; border-top: 1px solid var(--bici-linea); }
+.bx-arts .bx-prod:first-of-type { border-top: 0; padding-top: 8px; }
+.bx-arts .bx-prod b { font: 600 15px/20px Figtree, sans-serif; }
+.bx-arts .bx-prod .cvx-ico { width: 18px; height: 18px; color: var(--bici-verde); flex: none; }
+.bx-arts-pie { margin: 8px 0 0; color: var(--bici-piedra); font: 400 13px/18px Figtree, sans-serif; }
+.bx-vale-qr h1 { font: 500 26px/32px Figtree, sans-serif; }
+.bx-qr-card { text-align: center; }
+.bx-qr-quiet {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #FFFFFF !important; padding: 16px; border-radius: 16px;
+  color-scheme: only light;
+}
+.bx-qr-quiet canvas, .bx-qr-quiet img {
+  display: block; width: 240px; height: 240px; background: #FFFFFF !important;
+  image-rendering: pixelated;
+}
+.bx-qr-id { margin: 12px 0 6px; font: 700 22px/28px Figtree, sans-serif; font-variant-numeric: tabular-nums; }
+.bx-qr-card .bx-pill { margin: 0 auto; }
+.bx-qr-div { height: 1px; background: var(--bici-linea); margin: 14px 0 4px; }
+.bx-qr-card .bx-line { text-align: left; }
+.bx-qr-card .bx-line > b { max-width: 62%; font-weight: 500; }
+.bx-cerrar { margin-top: 12px; text-decoration: none; }
+body.bici-noche .bx-qr-btn { border-color: #F6F1E6; color: #F6F1E6; }
+body.bici-noche .bx-arts .bx-prod { border-top-color: #3A342E; }
+body.bici-noche .bx-arts-pie { color: #B8B1A6; }
+body.bici-noche .bx-qr-div { background: #3A342E; }
+body.bici-noche .bx-qr-id { color: #F6F1E6; }
+body.bici-noche .bx-qr-quiet,
+body.bici-noche .bx-qr-quiet canvas,
+body.bici-noche .bx-qr-quiet img {
+  background: #FFFFFF !important;
+  filter: none !important;
+  color-scheme: only light;
+}

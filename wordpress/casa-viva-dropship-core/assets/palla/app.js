@@ -1603,7 +1603,7 @@
 	}
 	function renderKit() {
 		var r = route();
-		if (['carrera', 'pedido', 'cobrar', 'algo', 'problema', 'suelto', 'pasar', 'esperando'].indexOf(r.view) !== -1 && r.id && !findCarrera(r.id) && state.hoy) {
+		if (['carrera', 'pedido', 'vale-qr', 'cobrar', 'algo', 'problema', 'suelto', 'pasar', 'esperando'].indexOf(r.view) !== -1 && r.id && !findCarrera(r.id) && state.hoy) {
 			r = { view: 'carreras', id: '' };
 			if (history.replaceState) { history.replaceState(null, '', '#carreras'); } // qa-1712: sin hash viejo de una carrera que ya no es tuya
 		}

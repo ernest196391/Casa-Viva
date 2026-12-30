@@ -1,8 +1,22 @@
-# CURRENT — CV-PALLA-3172: rediseño visual 360×800 día y noche (2026-12-30)
+# CURRENT — CV-PALLA-3173: Vale con todos los artículos y QR de recogida (2026-12-30)
 
-- Fase: Pa'llá mensajero. Subfase: rediseño 3.17.2 tras auditoría Redmi 9A 360×800 en día y noche. Estado: en rama, sin fusionar ni desplegar.
+- Fase: Pa'llá mensajero. Subfase: Vale 3.17.3 con foto, variación y QR para el dependiente. Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `08a919d9` (PR #392, Core 3.17.2, caché `palla-3.17.3`).
+- Último SHA verificado: `08a919d9`. Producción no se toca en este PR.
+- El payload de la carrera conserva `items` de texto y añade `structured_items` (`name`, `variation`, `quantity`, `unit_price`, `line_total`, `image_url`), `qr_url` y `mensajero_nombre`.
+- `qr_url`: URL propia del comercio si existe; si no, la recogida firmada de Casa Viva; si no, `CV-PEDIDO-<id>`. El escáner de `delivery.js` reconoce las tres.
+- El Vale pinta todos los artículos, con foto 56×56 o icono, y el botón `Ver QR`. La pantalla del QR queda blanca también de noche. `qr-code.js` va en el shell y en la caché, sin CDN.
+- Práctica: `#9001`, `#9003` y `#9007` traen líneas reales y `CV-PEDIDO-<id>` para ensayar `Ver QR`.
+- Core 3.17.3. Caché SW `palla-3.17.4`.
+- Pruebas: `php -l` en Core y Pa'llá, `node --check` en los JS de Pa'llá, `palla-unificada.test.php` 12/12, `palla-vale-qr.test.php` 15/15, `test-palla-ruta.mjs` 12/12, `test-palla-vale-qr.mjs` 15/15. Capturas 360×800 en día y noche del Vale (1 y varios artículos) y del QR. `npm run lint`, `typecheck` y `build` no se ejecutaron: este entorno no tiene `node_modules`.
+- Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
+- Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
+
+# PREVIOUS — CV-PALLA-3172: rediseño visual 360×800 día y noche (2026-12-30)
+
+- Fase: Pa'llá mensajero. Subfase: rediseño 3.17.2 tras auditoría Redmi 9A 360×800 en día y noche. Estado: fusionado en main (`08a919d9`).
 - Base: `origin/main` `c92a4bed` (PR #391, Core 3.17.1, caché `palla-3.17.2`).
-- Último SHA verificado: `c92a4bed`. Producción no se toca en este PR.
+- Último SHA verificado: `08a919d9`. Producción no se toca en este PR.
 - Carreras: el mapa llena el visor detrás de la tarjeta. En noche la tarjeta usa `#26221E` y texto crema. El botón GPS queda encima de la tarjeta. `Radar`, `Mis zonas` y `Probar carrera ›` caben en una fila a 360 px. El mapa de noche oscurece solo las teselas.
 - Paso 3: la tarjeta de resumen es legible de noche. El check va junto a `Entrega completada`. El recorte de ruta ya no es un recuadro vacío.
 - Mi dinero: un solo botón amarillo (`Entregar efectivo en tienda` si hay efectivo). `Cómo llegar a la tienda ›` queda debajo, sin apilar dos amarillos. El gráfico semanal usa barras. CUP una sola vez.
