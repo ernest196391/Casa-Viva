@@ -11,7 +11,8 @@
 - Core 3.17.2. Caché SW `palla-3.17.3`. `?demo_update=1` sigue enseñando la píldora.
 - Paso 1 y Paso 2: las cifras llevan `Distancia` y `Tiempo`, sin repetir `km` ni `min`.
 - Ayuda: con la píldora de actualización, `Listo para salir` queda por encima de la barra. El reloj de horario en noche usa contraste claro. El producto del Vale deja el nombre en una línea a 360 px. El subtítulo de `Probar una carrera` cabe en una línea.
-- Pestañas: la barra queda fuera del scroll. A 390×844, `Ver aviso de actualización` y `Mi libreta` se ven enteras por encima de la barra, en día y noche. Al repintar la misma pantalla, Tarifas, Ayuda y Mi dinero conservan la posición del scroll.
+- Pestañas: la barra queda fuera del scroll. A 390×844, `Ver aviso de actualización` y `Mi libreta` se ven enteras por encima de la barra, en día y noche. Al repintar la misma pantalla, Tarifas, Ayuda y Mi dinero conservan la posición del scroll. El punto amarillo de la pestaña activa queda separado del nombre.
+- Ronda 2 a 360 px: en noche, `Cobrar`, `Mi vehículo` y `Mi libreta` vuelven a crema. En el Vale, `Llamar`, `WhatsApp` y `Cómo llegar` caben dentro de la tarjeta. `Tu vehículo` marca la bici elegida con borde amarillo y `Carro` ocupa el ancho. La hoja de Oferta monta sobre el mapa y el punto de origen se ve de noche. Tarifas y Radar desplazan los chips en una fila; Mis zonas sigue en varias. Los chevrones de Algo pasó y Ayuda quedan a la derecha.
 - Paso 3: la franja de Práctica llega de borde a borde, igual que en el resto de pantallas.
 - Pruebas: `php -l` en Core y Pa'llá, `node --check` en los JS de Pa'llá, `palla-unificada.test.php` 12/12, `test-palla-ruta.mjs` 12/12. Capturas 360×800 y 390×844 en día y noche. `npm run lint`, `typecheck` y `build` no se ejecutaron: este entorno no tiene `node_modules`.
 - Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.

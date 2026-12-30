@@ -29,11 +29,19 @@
 		garmin: '<rect x="8" y="3" width="8" height="18" rx="2"/><circle cx="12" cy="12" r="3"/>',
 		bt: '<path d="M7 7l10 10-5 4V3l5 4L7 17"/>',
 		subir: '<path d="M12 16V5M8 9l4-4 4 4"/><path d="M5 19h14"/>',
-		recibo: '<path d="M7 3h10v18l-2-1.4L13 21l-2-1.4L9 21l-2-1.4L5 21V3z"/><path d="M9 8h6M9 12h6"/>'
+		recibo: '<path d="M7 3h10v18l-2-1.4L13 21l-2-1.4L9 21l-2-1.4L5 21V3z"/><path d="M9 8h6M9 12h6"/>',
+		chev: '<path d="M9 6l6 6-6 6"/>',
+		abajo: '<path d="M6 9l6 6 6-6"/>'
 	};
 	function ico(n) { return '<svg class="cvx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (PATH[n] || '') + '</svg>'; }
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 	function miles(n) { return String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+	function cupTexto(v) {
+		var raw = String(v == null ? '' : v).replace(/\s*CUP\s*/ig, '').trim();
+		if (!raw) { return ''; }
+		if (/^\d{1,3}(\.\d{3})+$/.test(raw) || /^\d+$/.test(raw)) { return miles(+raw.replace(/\./g, '')) + ' CUP'; }
+		return String(v);
+	}
 	function load() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } }
 	function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
 	function data() {
@@ -179,7 +187,7 @@
 		var limpio = ganado + extraSum;
 		var pct = Math.min(100, Math.round(limpio * 100 / (d.meta || 5000)));
 		var rowsHoy = ((m.dinero && m.dinero.rows) || []).map(function (r) {
-			return '<div class="bx-line"><span>' + esc((r.comercio_nombre || 'Casa Viva') + ' → ' + (r.zone || '')) + '<small>Pa\'llá</small></span><b>+' + esc(r.feeText || '') + '</b></div>';
+			return '<div class="bx-line"><span>' + esc((r.comercio_nombre || 'Casa Viva') + ' → ' + (r.zone || '')) + '<small>Pa\'llá</small></span><b>+' + esc(cupTexto(r.feeText || r.fee || '')) + '</b></div>';
 		}).join('');
 		var rowsEx = extra.map(function (r) {
 			return '<div class="bx-line"><span>' + esc(r.nota || 'Carrera particular') + '<small>Por fuera</small></span><b>+' + miles(r.cup) + ' CUP</b></div>';
@@ -204,7 +212,7 @@
 			return '<button type="button" class="bx-chip' + (chip === c[0] ? ' is-on' : '') + '" data-act="v2-radar" data-v="' + c[0] + '">' + c[1] + '</button>';
 		}).join('');
 		var pins = (d.radar || []).filter(function (p) { return chip === 'calientes' || p.tipo === chip; });
-		return page(m, '<main class="bx-radar"><div class="bx-chips">' + chips + '</div>'
+		return page(m, '<main class="bx-radar"><div class="bx-chips bx-chips--row">' + chips + '</div>'
 			+ '<div class="bici-mapfill cvx-mapa" style="position:relative;height:52dvh"><svg class="cvx-mapa-dibujo" viewBox="0 0 342 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="342" height="240" fill="#e6dfd3"/><path fill="#b9ced8" d="M0 0h342v72H0z"/><path fill="#e7e0d4" d="M0 58c36 16 78-10 128 4s86 22 128-2 86 10 86 10v170H0z"/><g fill="none" stroke="#d3cbbd" stroke-width="2.4"><path d="M0 96h342M0 124h342M0 152h342M0 180h342M0 208h342M36 70v170M84 70v170M132 70v170M180 70v170M228 70v170M276 70v170M324 70v170"/></g></svg><div data-mapa-inicio></div>'
 			+ pins.map(function (p, i) { return '<span class="bx-pin" style="left:' + (20 + (i * 17) % 60) + '%;top:' + (24 + (i * 13) % 40) + '%">' + ico(p.tipo === 'carga' ? 'rayo' : 'llave') + '</span>'; }).join('')
 			+ '</div><section class="bx-card" style="margin:12px"><b>Alta demanda ahora · Vedado y Playa</b>'
@@ -213,7 +221,7 @@
 	}
 	function pantallaGarmin() {
 		return page({}, '<main class="bx-main"><h1>Mi Garmin y sensores</h1><p class="bici-kicker">Trae tus km, calorías y ascenso reales a Pa\'llá.</p>'
-			+ '<section class="bx-card bx-g"><span>' + ico('garmin') + '</span><div><b>Garmin vía Strava</b> <em>Recomendado</em><p>Sincroniza tu Garmin Edge automáticamente al terminar.</p></div></section>'
+			+ '<section class="bx-card bx-g"><span>' + ico('garmin') + '</span><div><b>Garmin vía Strava</b> <em class="bx-reco">Recomendado</em><p>Sincroniza tu Garmin Edge automáticamente al terminar.</p></div></section>'
 			+ '<section class="bx-card bx-g"><span>' + ico('bt') + '</span><div><b>Sensores Bluetooth</b><p>Conecta banda de pulso o cadencia en vivo.</p></div></section>'
 			+ '<section class="bx-card bx-g"><span>' + ico('subir') + '</span><div><b>Subir archivo .fit o .gpx</b><p>Importa un recorrido desde tu teléfono.</p></div></section>'
 			+ '<p class="bici-kicker">La conexión todavía no está activa. El GPS del teléfono ya mide tu día. No hay datos de ejemplo.</p>'
@@ -430,11 +438,11 @@
 			var subs = open ? grupos[muni].map(function (r) {
 				return '<div class="bx-line"><span>' + esc(r.z) + '</span><b>' + miles(r.fee) + ' CUP</b></div>';
 			}).join('') : '';
-			return '<section class="bx-muni-card"><button type="button" data-act="muni" data-v="' + esc(muni) + '" aria-expanded="' + open + '"><span>' + esc(muni) + '</span><span>' + (open ? '˅' : '›') + '</span></button>' + subs + '</section>';
+			return '<section class="bx-muni-card"><button type="button" data-act="muni" data-v="' + esc(muni) + '" aria-expanded="' + open + '"><span>' + esc(muni) + '</span><span aria-hidden="true">' + ico(open ? 'abajo' : 'chev') + '</span></button>' + subs + '</section>';
 		}).join('') || '<p class="bici-kicker">No hay tarifas para esa búsqueda.</p>';
 		return page(m, '<main class="bx-main"><h1>Tarifas</h1>'
 			+ '<div class="bici-busca"><span aria-hidden="true">' + ico('lupa') + '</span><input id="pl-tarifa" type="search" value="' + esc(m.tarifaQ || '') + '" data-act="busca-tarifa" placeholder="Busca tu reparto o municipio" aria-label="Busca tu reparto o municipio"></div>'
-			+ (chips ? '<div class="bx-chips">' + chips + '</div>' : '')
+			+ (chips ? '<div class="bx-chips bx-chips--row">' + chips + '</div>' : '')
 			+ html + '</main>', 'tarifas');
 	}
 	function netoPill(m, o) {

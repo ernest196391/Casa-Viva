@@ -664,7 +664,7 @@
 			+ '<p class="bici-plus">+' + esc(paraTi(c).replace(' CUP', '')) + ' CUP</p>'
 			+ '<p class="bici-kicker" style="text-align:center">' + esc(cash) + '</p>'
 			+ '<section class="bici-trip"><div class="bici-trip__map" aria-hidden="true">' + MAPA
-			+ '<svg class="bici-trip__route" viewBox="0 0 280 80" aria-hidden="true"><path d="M18 58 C70 58 78 22 140 28 S210 62 262 22" fill="none" stroke="#FFC21A" stroke-width="4" stroke-linecap="round"/><circle cx="18" cy="58" r="6" fill="#1A1714"/><circle cx="262" cy="22" r="7" fill="#FFC21A" stroke="#1A1714" stroke-width="2"/></svg></div>'
+			+ '<svg class="bici-trip__route" viewBox="0 0 280 80" aria-hidden="true"><path d="M18 58 C70 58 78 22 140 28 S210 62 262 22" fill="none" stroke="#FFC21A" stroke-width="4" stroke-linecap="round"/><circle class="bici-trip__start" cx="18" cy="58" r="6" fill="#1A1714"/><circle cx="262" cy="22" r="7" fill="#FFC21A" stroke="#1A1714" stroke-width="2"/></svg></div>'
 			+ '<div class="bici-trip__kpis"><div><b>' + esc(snap.kmText) + ' km</b><span>Distancia</span></div><div><b>' + esc(String(snap.min || '—')) + ' min</b><span>Tiempo</span></div><div><b>' + esc(String(snap.avg || '—')) + ' km/h</b><span>Media</span></div><div><b>~' + esc(String(snap.kcal || 0)) + ' cal</b><span>Aprox.</span></div></div>'
 			+ '<p class="bici-kicker" style="text-align:center;margin-top:10px">Hoy acumulas ' + esc(snap.kmText) + ' km · ' + esc(String(d.delivered || 0)) + ' entregas</p></section>'
 			+ '<button type="button" class="cvx-btn" data-act="hecho-seguir">Seguir disponible</button>'
