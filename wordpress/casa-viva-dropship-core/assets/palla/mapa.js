@@ -171,8 +171,8 @@
 			+ '<path d="M12 20.4h14v6.8a1 1 0 0 1-1 1H13a1 1 0 0 1-1-1z" fill="#121212"/><rect x="17" y="22.6" width="4" height="5.6" rx=".6" fill="#FFC21A"/>' // local y puerta
 			+ '</svg>',
 		casa: '<svg width="38" height="48" viewBox="0 0 38 48" aria-hidden="true">'
-			+ '<path d="M19 46.5S3 29.6 3 18a16 16 0 1 1 32 0c0 11.6-16 28.5-16 28.5z" fill="#121212" stroke="#fff" stroke-width="2"/>'
-			+ '<path d="M19 9.6l9.4 8.2h-2.6v9.4a1 1 0 0 1-1 1h-3.6v-6h-4.4v6h-3.6a1 1 0 0 1-1-1v-9.4H9.6z" fill="#fff"/>'
+			+ '<path d="M19 46.5S3 29.6 3 18a16 16 0 1 1 32 0c0 11.6-16 28.5-16 28.5z" fill="#FFC21A" stroke="#1A1714" stroke-width="2"/>'
+			+ '<path d="M19 9.6l9.4 8.2h-2.6v9.4a1 1 0 0 1-1 1h-3.6v-6h-4.4v6h-3.6a1 1 0 0 1-1-1v-9.4H9.6z" fill="#1A1714"/>'
 			+ '<circle cx="19" cy="18.6" r="1.3" fill="#FFC21A"/>'
 			+ '</svg>'
 	};

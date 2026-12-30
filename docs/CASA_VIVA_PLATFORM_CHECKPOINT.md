@@ -1,6 +1,22 @@
-# CURRENT — CV-PALLA-3171: pulido visual de noche y Mi dinero (2026-12-29)
+# CURRENT — CV-PALLA-3172: rediseño visual 360×800 día y noche (2026-12-30)
 
-- Fase: Pa'llá mensajero. Subfase: pulido 3.17.1 tras auditoría Redmi 720×1600 en modo noche. Estado: en rama, sin fusionar ni desplegar.
+- Fase: Pa'llá mensajero. Subfase: rediseño 3.17.2 tras auditoría Redmi 9A 360×800 en día y noche. Estado: en rama, sin fusionar ni desplegar.
+- Base: `origin/main` `c92a4bed` (PR #391, Core 3.17.1, caché `palla-3.17.2`).
+- Último SHA verificado: `c92a4bed`. Producción no se toca en este PR.
+- Carreras: el mapa llena el visor detrás de la tarjeta. En noche la tarjeta usa `#26221E` y texto crema. El botón GPS queda encima de la tarjeta. `Radar`, `Mis zonas` y `Probar carrera ›` caben en una fila a 360 px. El mapa de noche oscurece solo las teselas.
+- Paso 3: la tarjeta de resumen es legible de noche. El check va junto a `Entrega completada`. El recorte de ruta ya no es un recuadro vacío.
+- Mi dinero: un solo botón amarillo (`Entregar efectivo en tienda` si hay efectivo). `Cómo llegar a la tienda ›` queda debajo, sin apilar dos amarillos. El gráfico semanal usa barras. CUP una sola vez.
+- Vale: cabecera `Cobrar` con el monto, plazo en una línea, iconos en Llamar / WhatsApp / Cómo llegar, foto de respaldo si falta.
+- Tarifas: buscador píldora de 48 px y municipios en chips y tarjetas, sin `<select>` nativo.
+- Core 3.17.2. Caché SW `palla-3.17.3`. `?demo_update=1` sigue enseñando la píldora.
+- Paso 1 y Paso 2: las cifras llevan `Distancia` y `Tiempo`, sin repetir `km` ni `min`.
+- Pruebas: `php -l` en Core y Pa'llá, `node --check` en los JS de Pa'llá, `palla-unificada.test.php` 12/12, `test-palla-ruta.mjs` 12/12. Capturas 360×800 y 390×844 en día y noche.
+- Bloqueo: ninguno para abrir el PR. Siguiente: revisión, sin fusionar ni desplegar.
+- Chofer `/palla/chofer/` y pasajero `/palla/ir/` no se tocan. Las reglas de «La cojo» siguen en el servidor.
+
+# PREVIOUS — CV-PALLA-3171: pulido visual de noche y Mi dinero (2026-12-29)
+
+- Fase: Pa'llá mensajero. Subfase: pulido 3.17.1 tras auditoría Redmi 720×1600 en modo noche. Estado: fusionado en main (`c92a4bed`).
 - Base: `origin/main` `7c007d52` (PR #388, Core 3.17.0, caché `palla-3.17.1`).
 - Último SHA verificado: `7c007d52`. Producción no se toca en este PR.
 - Mi dinero: el total de Hoy, Semana y Mes muestra una sola vez `CUP` (`0 CUP`, `10.100 CUP`). El historial ya trae `earnedText` con moneda.

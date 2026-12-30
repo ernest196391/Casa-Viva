@@ -20,6 +20,7 @@
 		ayuda: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.2 2.4c-.6.3-.7.8-.7 1.4V14"/><path d="M12 17h.01"/>',
 		llave: '<path d="M14 7a4 4 0 1 0-3.5 6L4 19.5 6.5 22 13 15.5A4 4 0 0 0 14 7z"/>',
 		rayo: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+		lupa: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2"/>',
 		carne: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.6 1.6-2.4 3-2.4s2.5.8 3 2.4M14 10h4M14 13h4"/>',
 		play: '<circle cx="12" cy="12" r="8"/><path d="M10.5 9.5l5 2.5-5 2.5z" fill="currentColor" stroke="currentColor"/>',
 		wifi: '<path d="M2 9a14 14 0 0 1 20 0"/><path d="M6 13a8 8 0 0 1 12 0"/><path d="M10 17a3 3 0 0 1 4 0"/><path d="M3 3l18 18"/>',
@@ -204,7 +205,7 @@
 		}).join('');
 		var pins = (d.radar || []).filter(function (p) { return chip === 'calientes' || p.tipo === chip; });
 		return page(m, '<main class="bx-radar"><div class="bx-chips">' + chips + '</div>'
-			+ '<div class="bici-mapfill cvx-mapa" style="position:relative;height:52dvh"><div data-mapa-inicio></div>'
+			+ '<div class="bici-mapfill cvx-mapa" style="position:relative;height:52dvh"><svg class="cvx-mapa-dibujo" viewBox="0 0 342 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="342" height="240" fill="#e6dfd3"/><path fill="#b9ced8" d="M0 0h342v72H0z"/><path fill="#e7e0d4" d="M0 58c36 16 78-10 128 4s86 22 128-2 86 10 86 10v170H0z"/><g fill="none" stroke="#d3cbbd" stroke-width="2.4"><path d="M0 96h342M0 124h342M0 152h342M0 180h342M0 208h342M36 70v170M84 70v170M132 70v170M180 70v170M228 70v170M276 70v170M324 70v170"/></g></svg><div data-mapa-inicio></div>'
 			+ pins.map(function (p, i) { return '<span class="bx-pin" style="left:' + (20 + (i * 17) % 60) + '%;top:' + (24 + (i * 13) % 40) + '%">' + ico(p.tipo === 'carga' ? 'rayo' : 'llave') + '</span>'; }).join('')
 			+ '</div><section class="bx-card" style="margin:12px"><b>Alta demanda ahora · Vedado y Playa</b>'
 			+ '<p class="bici-kicker">Mejor franja hoy: 10 a. m.–2 p. m.</p>'
@@ -224,7 +225,7 @@
 		if (mny.prepaid) { return 'Pagado por Zelle · No cobrar'; }
 		if (mny.transfer) { return 'Transferencia · No cobrar'; }
 		var monto = mny.productsText || mny.chargeShort || '';
-		return 'Cobrar ' + (monto || 'el efectivo') + ' · Llevar antes de las ' + cierre;
+		return 'Llevar antes de las ' + cierre;
 	}
 	function pantallaVale(m) {
 		var c = m.carrera || {};
@@ -236,18 +237,19 @@
 		var wa = cu.phone ? ('https://wa.me/' + String(cu.phone).replace(/\D/g, '')) : '';
 		var tel = cu.phone ? ('tel:+' + String(cu.phone).replace(/\D/g, '')) : '';
 		var stage = c.stage === 'route' ? 'En ruta' : (c.stage === 'pickup' ? 'Recoger' : '');
+		var cobro = mny.prepaid ? 'Pagado' : ('Cobrar ' + (mny.productsText || (mny.chargeShort && mny.chargeShort !== 'Nada' ? mny.chargeShort : '') || mny.charge || mny.bring || 'el efectivo'));
 		return page(m, '<main class="bx-main"><div class="bx-line"><h1>Vale #' + esc(c.number || '') + '</h1>' + (stage ? '<span class="bx-pill">' + stage + '</span>' : '') + '</div>'
 			+ '<section class="bx-card"><p class="bici-kicker">Cobro en la puerta · Para la tienda</p>'
-			+ '<p class="bici-hero">' + esc(mny.prepaid ? 'Pagado' : ('Cobrar ' + (mny.productsText || mny.chargeShort || ''))) + '</p>'
-			+ '<p class="bx-badge">' + ico('reloj') + ' ' + esc(pagoBadge(c)) + '</p>'
+			+ '<p class="bici-hero">' + esc(cobro) + '</p>'
+			+ (mny.prepaid || mny.transfer ? '<p class="bx-badge">' + ico('reloj') + ' ' + esc(pagoBadge(c)) + '</p>' : '<p class="bx-badge">' + ico('reloj') + ' Llevar antes de las ' + esc(co.cierre) + '</p>')
 			+ '<div class="bx-line"><span>Tu mensajería</span><b>' + miles(paraTi(c)) + ' CUP</b></div></section>'
-			+ '<section class="bx-card bx-prod">' + (thumb ? '<img src="' + esc(thumb) + '" alt="">' : '<span class="bx-ph"></span>')
+			+ '<section class="bx-card bx-prod">' + (thumb ? '<img src="' + esc(thumb) + '" alt="">' : '<span class="bx-ph">' + ico('lista') + '</span>')
 			+ '<div><b>' + esc(items[0] || 'Pedido') + '</b><p class="bici-kicker">' + esc(c.variante || co.nombre + ' · Revisar en tienda') + '</p></div>' + ico('check') + '</section>'
 			+ '<section class="bx-card"><b>' + esc(cu.name || 'Cliente') + '</b><p>' + esc([cu.address, cu.zone].filter(Boolean).join(' · ')) + '</p>'
 			+ (cu.reference ? '<p class="bici-kicker">Ref: ' + esc(cu.reference) + '</p>' : '')
-			+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '')
-			+ '<a href="' + esc(m.llegar || '#') + '" target="_blank" rel="noopener">Cómo llegar</a></div></section>'
-			+ '<a class="bx-link" href="#algo/' + esc(c.id) + '">¿Algo pasó con esta entrega? Reportar problema ›</a>'
+			+ '<div class="bici-icons">' + (tel ? '<a href="' + esc(tel) + '">' + ico('tel') + 'Llamar</a>' : '') + (wa ? '<a href="' + esc(wa) + '" target="_blank" rel="noopener">' + ico('chat') + 'WhatsApp</a>' : '')
+			+ '<a href="' + esc(m.llegar || '#') + '" target="_blank" rel="noopener">' + ico('nav') + 'Cómo llegar</a></div></section>'
+			+ '<a class="bx-link" href="#algo/' + esc(c.id) + '">¿Algo pasó? Reportar problema ›</a>'
 			+ '<a class="cvx-btn" href="#carrera/' + esc(c.id) + '">Volver al mapa</a></main>', '', '#carrera/' + c.id);
 	}
 	function pantallaAlgo(m) {
@@ -402,7 +404,7 @@
 		var todas = (m.todasZonas && m.todasZonas.length) ? m.todasZonas : ['Vedado', 'Playa', 'Centro Habana', 'Miramar', 'Cerro', 'Plaza'];
 		var chips = todas.map(function (z) {
 			var on = elegidas.indexOf(z) !== -1;
-			return '<button type="button" class="bx-chip' + (on ? ' is-on' : '') + '" data-act="chip" data-zona="' + esc(z) + '" aria-pressed="' + on + '">' + (on ? '✓ ' : '') + esc(z) + '</button>';
+			return '<button type="button" class="bx-chip' + (on ? ' is-on' : '') + '" data-act="chip" data-zona="' + esc(z) + '" aria-pressed="' + on + '">' + esc(z) + '</button>';
 		}).join('');
 		return page(m, '<main class="bx-main"><h1>Mis zonas y horario</h1><p class="bici-kicker">Zonas donde trabajas</p><div class="bx-chips">' + chips + '</div>'
 			+ '<section class="bx-card"><div class="bx-line"><span>Solo mis zonas</span><button type="button" class="cvx-switch" id="pl-solo" data-act="solo" role="switch" aria-pressed="' + (m.solo ? 'true' : 'false') + '"><i></i></button></div>'
@@ -418,17 +420,22 @@
 			if (q && String(r.z).toLowerCase().indexOf(q) === -1 && String(r.m).toLowerCase().indexOf(q) === -1) { return; }
 			(grupos[r.m] = grupos[r.m] || []).push(r);
 		});
-		var abierto = m.muniAbierto || Object.keys(grupos).sort()[0] || '';
-		var html = Object.keys(grupos).sort().map(function (muni) {
+		var munis = Object.keys(grupos).sort();
+		var abierto = m.muniAbierto || munis[0] || '';
+		var chips = munis.map(function (muni) {
+			return '<button type="button" class="bx-chip' + (abierto === muni ? ' is-on' : '') + '" data-act="muni" data-v="' + esc(muni) + '">' + esc(muni) + '</button>';
+		}).join('');
+		var html = munis.map(function (muni) {
 			var open = abierto === muni || !!q;
 			var subs = open ? grupos[muni].map(function (r) {
 				return '<div class="bx-line"><span>' + esc(r.z) + '</span><b>' + miles(r.fee) + ' CUP</b></div>';
 			}).join('') : '';
-			return '<button type="button" class="bx-line" data-act="muni" data-v="' + esc(muni) + '" aria-expanded="' + open + '"><span>' + esc(muni) + '</span><span>' + (open ? '˅' : '›') + '</span></button>' + subs;
+			return '<section class="bx-muni-card"><button type="button" data-act="muni" data-v="' + esc(muni) + '" aria-expanded="' + open + '"><span>' + esc(muni) + '</span><span>' + (open ? '˅' : '›') + '</span></button>' + subs + '</section>';
 		}).join('') || '<p class="bici-kicker">No hay tarifas para esa búsqueda.</p>';
 		return page(m, '<main class="bx-main"><h1>Tarifas</h1>'
-			+ '<label class="bx-lab">Busca tu reparto o municipio<input id="pl-tarifa" type="search" value="' + esc(m.tarifaQ || '') + '" data-act="busca-tarifa"></label>'
-			+ '<section class="bx-card">' + html + '</section></main>', 'tarifas');
+			+ '<div class="bici-busca"><span aria-hidden="true">' + ico('lupa') + '</span><input id="pl-tarifa" type="search" value="' + esc(m.tarifaQ || '') + '" data-act="busca-tarifa" placeholder="Busca tu reparto o municipio" aria-label="Busca tu reparto o municipio"></div>'
+			+ (chips ? '<div class="bx-chips">' + chips + '</div>' : '')
+			+ html + '</main>', 'tarifas');
 	}
 	function netoPill(m, o) {
 		var v = data().veh, km = kmOf(m, o) * 2;
@@ -462,7 +469,9 @@
 	function patchInicio(html, m) {
 		var extra = multiPills(m);
 		if (extra) { html = html.replace('<div class="bici-pills">', extra + '<div class="bici-pills">'); }
-		html = html.replace('<a href="#ajustes">Mis zonas</a>', '<a href="#radar">Radar</a><a href="#ajustes">Mis zonas</a>');
+		if (html.indexOf('href="#radar"') === -1) {
+			html = html.replace('<a href="#ajustes">Mis zonas</a>', '<a href="#radar">Radar</a><a href="#ajustes">Mis zonas</a>');
+		}
 		return html;
 	}
 	function patchVivo(html, m) {
@@ -483,15 +492,9 @@
 			grupos[n] = (grupos[n] || 0) + 1;
 		});
 		var names = Object.keys(grupos);
-		var extra = '<a class="bici-garmin" href="#libreta"><span>Mi libreta</span><span>›</span></a>'
-			+ '<a class="bici-garmin" href="#mantenimiento"><span>Mi vehículo</span><span>›</span></a>'
-			+ '<a class="bici-garmin" href="#parte"><span>Parte de Pa\'llá</span><span>›</span></a>';
 		if (names.length > 1) {
-			extra = names.map(function (n) { return '<div class="bx-line"><span>Para ' + esc(n) + '</span><b>efectivo de esa tienda</b></div>'; }).join('') + extra;
-		}
-		html = html.replace('<a class="bici-garmin" href="#garmin">', extra + '<a class="bici-garmin" href="#garmin">');
-		if ((m.dinero && m.dinero.pendingText) && html.indexOf('Entregué el efectivo') === -1) {
-			html = html.replace('Cómo llegar a la tienda</a>', 'Cómo llegar a la tienda</a><a class="cvx-btn" href="#cobrar">Entregar efectivo en tienda</a>');
+			var extra = names.map(function (n) { return '<div class="bx-line"><span>Para ' + esc(n) + '</span><b>efectivo de esa tienda</b></div>'; }).join('');
+			html = html.replace('<div class="bici-links">', extra + '<div class="bici-links">');
 		}
 		return html;
 	}
