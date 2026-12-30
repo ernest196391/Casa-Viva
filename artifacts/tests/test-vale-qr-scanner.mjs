@@ -32,11 +32,13 @@ assert(vale.includes("apply_filters( 'cvd_order_qr_prefix'"), 'el vale no expone
 assert(vale.includes('order_qr_payload'), 'el vale no construye la carga útil del QR');
 assert(vale.includes('Toca para ampliar'), 'falta el texto Toca para ampliar');
 assert(vale.includes('>Cerrar<') && vale.includes('>Atrás<'), 'faltan Cerrar/Atrás en el overlay');
+assert(vale.indexOf('id="cvd-vale-qr-overlay"') > vale.indexOf('</main>'), 'el overlay del QR debe quedar fuera de main para no quedar inerte');
 assert(vale.includes('#FFFFFF') && vale.includes('#F7F7F8') && vale.includes('#0D3B45'), 'el vale no usa la paleta CORE 2.0');
 assert(!vale.includes('pickup_url') && !vale.includes('CVD_Delivery') && !vale.includes('cvd_delivery_pickup'), 'el vale público no debe codificar el QR firmado de recogida');
 assert(vale.includes('assets/qr-code.js') && vale.includes('assets/public-vale-qr.js'), 'el vale no carga el generador QR local');
 assert(!/chart\.googleapis|api\.qrserver|qrcode\.tec-it/i.test(vale + qrJs), 'hay una API externa de QR');
 assert(qrJs.includes('CVQRCode.toString') && qrJs.includes('type: "svg"'), 'el QR del vale no se pinta en SVG');
+assert(qrJs.includes('inert') && qrJs.includes('trapTab') && qrJs.includes('event.key !== "Tab"'), 'el overlay del QR no retiene el foco del teclado');
 
 const scan = /(?:[A-Z]{2,6}-PEDIDO-)?(\d+)/i;
 const cases = [

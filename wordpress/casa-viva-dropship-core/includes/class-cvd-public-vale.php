@@ -485,11 +485,6 @@ final class CVD_Public_Vale {
 		echo '<strong class="qr-code">' . esc_html( $qr ) . '</strong>';
 		echo '<span class="qr-hint">Toca para ampliar</span>';
 		echo '</button></section>';
-		echo '<div class="qr-overlay" id="cvd-vale-qr-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="cvd-vale-qr-title">';
-		echo '<div class="qr-overlay-frame" data-vale-qr-large aria-hidden="true"></div>';
-		echo '<strong class="qr-code" id="cvd-vale-qr-title">' . esc_html( $qr ) . '</strong>';
-		echo '<div class="qr-actions"><button type="button" class="qr-close" data-vale-qr-close>Cerrar</button><button type="button" class="qr-back" data-vale-qr-close>Atrás</button></div>';
-		echo '</div>';
 
 		echo '<section class="card"><h2>Datos</h2>';
 		$customer = trim( $order->get_formatted_billing_full_name() );
@@ -522,6 +517,11 @@ final class CVD_Public_Vale {
 
 		echo self::wa_button( 'Hola Casa Viva, te escribo por mi pedido #' . $id . '.' );
 		echo '<p class="foot">casaviva.company · La Habana</p></main>';
+		echo '<div class="qr-overlay" id="cvd-vale-qr-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="cvd-vale-qr-title">';
+		echo '<div class="qr-overlay-frame" data-vale-qr-large aria-hidden="true"></div>';
+		echo '<strong class="qr-code" id="cvd-vale-qr-title">' . esc_html( $qr ) . '</strong>';
+		echo '<div class="qr-actions"><button type="button" class="qr-close" data-vale-qr-close>Cerrar</button><button type="button" class="qr-back" data-vale-qr-close>Atrás</button></div>';
+		echo '</div>';
 		$qr_ver = defined( 'CVD_VERSION' ) ? CVD_VERSION : '1';
 		echo '<script src="' . esc_url( CVD_URL . 'assets/qr-code.js?v=' . rawurlencode( (string) $qr_ver ) ) . '"></script>';
 		echo '<script src="' . esc_url( CVD_URL . 'assets/public-vale-qr.js?v=' . rawurlencode( (string) $qr_ver ) ) . '"></script>';
