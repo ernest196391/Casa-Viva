@@ -38,7 +38,7 @@ function load() {
   window.window = window;
   window.document = document;
   const ctx = vm.createContext({
-    window, document, localStorage, navigator, console, setTimeout, clearTimeout, setInterval, Date, Math, JSON, String, Array, Object, MutationObserver: window.MutationObserver,
+    window, document, localStorage, navigator, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, Date, Math, JSON, String, Array, Object, MutationObserver: window.MutationObserver,
   });
   vm.runInContext(ui, ctx);
   vm.runInContext(extra, ctx);
@@ -144,3 +144,4 @@ if (failed) {
   process.exit(1);
 }
 console.log(checks.length + '/' + checks.length);
+process.exit(0);

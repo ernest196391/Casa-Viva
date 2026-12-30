@@ -233,7 +233,7 @@
 		var cierre = comercio(c).cierre;
 		if (mny.prepaid) { return 'Pagado por Zelle · No cobrar'; }
 		if (mny.transfer) { return 'Transferencia · No cobrar'; }
-		if (mny.zero) { return (+mny.fee > 0) ? ('Solo mensajería · ' + (mny.feeText || '')) : 'Sin cobro en puerta'; }
+		if (mny.zero) { return (+mny.fee > 0) ? ('Solo mensajería · ' + (mny.feeText || '')) : ((mny.feeKnown === false) ? 'Mensajería por confirmar' : 'Sin cobro en puerta'); }
 		var monto = mny.productsText || mny.chargeShort || '';
 		return 'Llevar antes de las ' + cierre;
 	}
@@ -292,6 +292,7 @@
 		if (!mny || mny.prepaid) { return ''; }
 		if (!(mny.zero || mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00')) { return ''; }
 		if (+mny.fee > 0) { return 'Producto pagado ($0) · Solo mensajería: ' + (mny.feeText || ''); }
+		if (mny.feeKnown === false || (mny.feeText && String(mny.feeText).indexOf('por confirmar') !== -1)) { return 'Producto pagado ($0) · Mensajería por confirmar'; }
 		return 'Ya pagado ($0) · Sin cobro en puerta';
 	}
 	function cobroVale(c) {

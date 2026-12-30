@@ -184,6 +184,7 @@ final class CVD_Tarjeta_Carrera {
 		$known = ! empty( $a['known'] );
 		$unknown = ! $a['prepaid'] && ! $known; // CUP sin tasa: el mensajero escribe la cifra
 		$zero = ! $a['prepaid'] && $known && ! $products; // 0 / 0.00 explícito: reposición o pedido sin cobro de productos
+		$fee_known = $fee > 0 || self::fee_known_zero( $order );
 		return array(
 			'payment'  => $payment,
 			'prepaid'  => (bool) $a['prepaid'],
@@ -193,6 +194,7 @@ final class CVD_Tarjeta_Carrera {
 			'kind'     => $kind,
 			'products' => $products,
 			'fee'      => $fee,
+			'fee_known'=> $fee_known,
 			'assembly' => $assembly,
 			'change'   => $change,
 			'bring'    => self::add( $a['prepaid'] || $transfer ? array() : $products, $change ),
@@ -207,7 +209,17 @@ final class CVD_Tarjeta_Carrera {
 		$products = self::money_text( $plan['products'] ?? array() );
 		if ( '' !== $products ) { return $products; }
 		$fee = (int) ( $plan['fee'] ?? 0 );
-		return $fee > 0 ? 'Solo mensajería: ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : 'Sin cobro en puerta';
+		if ( $fee > 0 ) { return 'Solo mensajería: ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ); }
+		return ! empty( $plan['fee_known'] ) ? 'Sin cobro en puerta' : 'Mensajería por confirmar';
+	}
+
+	/** true si la mensajería es 0 explícito (recogida, vale junto u otro 0 guardado). */
+	public static function fee_known_zero( WC_Order $order ): bool {
+		if ( absint( $order->get_meta( '_cvd_joined_with', true ) ) ) { return true; }
+		if ( 'pickup' === $order->get_meta( '_cvd_fulfillment_type', true ) ) { return true; }
+		$raw = $order->get_meta( '_cvd_shipping_fee_cup', true );
+		if ( null === $raw || false === $raw || '' === $raw ) { return false; }
+		return is_numeric( $raw ) && 0 === (int) $raw;
 	}
 
 	/** Frase de cobro en la puerta (vale, tarjeta, oferta). */
@@ -222,9 +234,8 @@ final class CVD_Tarjeta_Carrera {
 		}
 		if ( ! empty( $plan['zero'] ) || '' === self::money_text( $plan['products'] ?? array() ) ) {
 			$fee = (int) ( $plan['fee'] ?? 0 );
-			return $fee > 0
-				? 'Producto pagado ($0). Cobrar solo mensajería · ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' )
-				: 'Ya pagado ($0). Sin cobro en puerta.';
+			if ( $fee > 0 ) { return 'Producto pagado ($0). Cobrar solo mensajería · ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ); }
+			return ! empty( $plan['fee_known'] ) ? 'Ya pagado ($0). Sin cobro en puerta.' : 'Producto pagado ($0). Mensajería por confirmar con la tienda.';
 		}
 		$products = self::money_text( $plan['products'] );
 		$how = array( 'transfer_cup' => ' por transferencia a la tarjeta de Casa Viva (pide la captura)', 'clasica' => ' por Tarjeta Clásica en el momento (pide la captura)', 'cash_usd' => ' en efectivo', 'cash_cup' => ' en efectivo', 'eur' => ' en efectivo' )[ $plan['kind'] ?? '' ] ?? '';
@@ -238,7 +249,8 @@ final class CVD_Tarjeta_Carrera {
 		$products = self::money_text( $plan['products'] ?? array() );
 		if ( '' !== $products ) { return $products; }
 		$fee = (int) ( $plan['fee'] ?? 0 );
-		return $fee > 0 ? 'Solo mensajería · ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ) : 'Ya pagado ($0)';
+		if ( $fee > 0 ) { return 'Solo mensajería · ' . CVD_Messenger_Delivered_Link::money( (float) $fee, 'CUP' ); }
+		return ! empty( $plan['fee_known'] ) ? 'Ya pagado ($0)' : 'Mensajería por confirmar';
 	}
 
 	/** Lo que el mensajero trae a la tienda DESPUÉS de entregar (lo que quedó anotado + el vuelto de la tienda). */

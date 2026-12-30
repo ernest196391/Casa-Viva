@@ -241,6 +241,7 @@
 		if (!(mny.zero || mny.productUsd === 0 || mny.productUsd === '0' || mny.productUsd === '0.00')) { return ''; }
 		if (mny.charge) { return mny.charge; }
 		if (+mny.fee > 0) { return 'Producto pagado ($0). Cobrar solo mensajería · ' + (mny.feeText || ''); }
+		if (mny.feeKnown === false || (mny.feeText && String(mny.feeText).indexOf('por confirmar') !== -1)) { return 'Producto pagado ($0). Mensajería por confirmar con la tienda.'; }
 		return 'Ya pagado ($0). Sin cobro en puerta.';
 	}
 	function tiendaMonto(mny) {

@@ -459,11 +459,12 @@ final class CVD_Palla_Api {
 			$assembly = class_exists( 'CVD_Cuban_Checkout' ) ? CVD_Cuban_Checkout::order_assembly( $order ) : null;
 			$fee = self::fee( $order );
 			$plan = array(
-				'prepaid'  => (bool) $a['prepaid'],
-				'unknown'  => ! $a['prepaid'] && empty( $a['known'] ),
-				'zero'     => ! $a['prepaid'] && ! empty( $a['known'] ) && ! $products,
-				'products' => $products,
-				'fee'      => $fee,
+				'prepaid'   => (bool) $a['prepaid'],
+				'unknown'   => ! $a['prepaid'] && empty( $a['known'] ),
+				'zero'      => ! $a['prepaid'] && ! empty( $a['known'] ) && ! $products,
+				'products'  => $products,
+				'fee'       => $fee,
+				'fee_known' => $fee > 0 || CVD_Tarjeta_Carrera::fee_known_zero( $order ),
 			);
 			$list[] = array(
 				'id'       => $order->get_id(),
@@ -675,6 +676,7 @@ final class CVD_Palla_Api {
 			'prepaid'     => (bool) $plan['prepaid'],
 			'unknown'     => (bool) $plan['unknown'],
 			'zero'        => (bool) $plan['zero'],
+			'feeKnown'    => ! empty( $plan['fee_known'] ),
 			'transfer'    => (bool) $plan['transfer'],
 			'kind'        => (string) $plan['kind'],
 			'label'       => $payment ? (string) $payment['label'] : '',

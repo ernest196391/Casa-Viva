@@ -68,7 +68,7 @@ function pedido_cero( array $payment, float $total, $fee ): WC_Order {
 	$o->meta['_cvd_payment_amount'] = null === $payment['amount'] ? '' : (string) $payment['amount'];
 	$o->meta['_cvd_payment_usd'] = $total;
 	$o->meta['_cvd_payment_factor'] = ( null === $payment['amount'] ) ? 0 : ( 'CUP' === ( $payment['currency'] ?? '' ) ? 785 : 1 );
-	if ( '' !== (string) $fee ) { $o->meta['_cvd_shipping_fee_cup'] = $fee; }
+	if ( null !== $fee && '' !== (string) $fee ) { $o->meta['_cvd_shipping_fee_cup'] = $fee; }
 	return $o;
 }
 
@@ -86,6 +86,12 @@ ok( empty( $plan['unknown'] ) && ! empty( $plan['zero'] ), 'todo $0: zero, no un
 ok( 'Sin cobro en puerta' === CVD_Tarjeta_Carrera::door_short( $plan ), 'todo $0: Sin cobro en puerta' );
 ok( false !== strpos( CVD_Tarjeta_Carrera::door_charge( $plan ), 'Ya pagado ($0)' ), 'todo $0: Ya pagado ($0)' );
 ok( 'Ya pagado ($0)' === CVD_Tarjeta_Carrera::offer_collect( $plan ), 'todo $0: oferta Ya pagado ($0)' );
+
+$o = pedido_cero( $cash0, 0.0, '' );
+$plan = CVD_Tarjeta_Carrera::money_plan( $o );
+ok( ! empty( $plan['zero'] ) && empty( $plan['fee_known'] ), '$0 con mensajería sin tarifa: fee no confirmada' );
+ok( 'Mensajería por confirmar' === CVD_Tarjeta_Carrera::door_short( $plan ), '$0 sin tarifa: no dice Sin cobro en puerta' );
+ok( false !== strpos( CVD_Tarjeta_Carrera::door_charge( $plan ), 'Mensajería por confirmar' ), '$0 sin tarifa: pide confirmar la mensajería' );
 
 $o = pedido_cero( $cod, 95.0, 1800 );
 $plan = CVD_Tarjeta_Carrera::money_plan( $o );
