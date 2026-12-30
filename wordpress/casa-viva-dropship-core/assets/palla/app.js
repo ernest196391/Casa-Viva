@@ -2764,16 +2764,18 @@
 			return false;
 		}
 		function ocupado() { return carreraActiva() || escribiendo() || modalAbierto(); }
+		var avisoOculto = false;
 		function pintarAvisoUpdate() {
 			var old = document.getElementById('palla-update');
 			if (old) { old.parentNode.removeChild(old); }
 			if (!pending && !demo) { return; }
 			if (!demo && !ocupado() && pending) { return; }
+			if (avisoOculto && !demo) { return; }
 			var bar = document.createElement('div');
 			bar.id = 'palla-update';
 			bar.className = 'palla-update';
 			bar.setAttribute('role', 'status');
-			bar.innerHTML = '<p>Nueva versión de Pa\'llá lista</p><button type="button" data-act="palla-update">Actualizar</button>';
+			bar.innerHTML = '<p>Nueva versión de Pa\'llá lista</p><button type="button" data-act="palla-update">Actualizar</button><button type="button" class="palla-update__cerrar" data-act="palla-update-cerrar" aria-label="Cerrar aviso">×</button>';
 			document.body.appendChild(bar);
 		}
 		function aplicar(worker) {
@@ -2819,11 +2821,20 @@
 			if (pending || demo) { ofrecer({ waiting: pending }); }
 		}
 		document.addEventListener('click', function (e) {
+			var cerrar = e.target.closest && e.target.closest('[data-act="palla-update-cerrar"]');
+			if (cerrar) {
+				e.preventDefault();
+				avisoOculto = true;
+				demo = false;
+				pintarAvisoUpdate();
+				return;
+			}
 			var el = e.target.closest && e.target.closest('[data-act="palla-update"], [data-act="palla-demo-update"]');
 			if (!el) { return; }
 			e.preventDefault();
 			if (el.getAttribute('data-act') === 'palla-demo-update') {
 				demo = true;
+				avisoOculto = false;
 				pending = pending || { postMessage: function () {} };
 				pintarAvisoUpdate();
 				return;

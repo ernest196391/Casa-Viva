@@ -171,7 +171,7 @@
 			+ '<section class="bx-card"><p class="bici-kicker">Ganancia neta hoy' + (fuel ? ' (tras gasolina)' : '') + '</p>'
 			+ '<p class="bici-hero">' + miles(neto) + ' <small>CUP</small></p>'
 			+ (fuel ? '<p class="bici-kicker">Gasolina hoy: -' + miles(fuel) + ' CUP · ' + esc(v.pcup) + ' CUP/L · ' + esc(v.kml) + ' km/L</p>' : '')
-			+ '<div class="bx-line"><span>Hucha mantenimiento</span><b>Aparta ' + miles(hucha) + ' CUP hoy</b></div></section>'
+			+ '<div class="bx-line bx-line--fit"><span>Hucha mantenimiento</span><b class="bx-amt">Aparta ' + miles(hucha) + ' CUP hoy</b></div></section>'
 			+ '<section class="bx-card"><div class="bx-line"><span>Cambio de aceite</span><b>Faltan ' + faltan + ' km</b></div>'
 			+ '<div class="bici-bar"><i style="width:' + pct + '%"></i></div>'
 			+ '<div class="bx-line"><span>Frenos y gomas</span><b>Al día · ' + miles((snap.km || 0) * 10) + ' km</b></div>'
@@ -378,7 +378,7 @@
 		var pct = tope > 0 ? Math.min(100, Math.round(pend * 1000 / tope) / 10) : 0;
 		var rows = ((m.dinero && m.dinero.rows) || []).map(function (r) {
 			var cut = Math.min(500, Math.round(((+String(r.feeText || '0').replace(/\D/g, '') || 0) * 0.1) / 10) * 10);
-			return '<div class="bx-line"><span>#' + esc(r.number || '') + ' · ' + esc((r.comercio_nombre || 'Casa Viva') + ' → ' + (r.zone || '')) + '<small>Hoy</small></span><b>' + miles(cut || 250) + ' CUP</b></div>';
+			return '<div class="bx-line bx-line--top"><span>#' + esc(r.number || '') + ' · ' + esc((r.comercio_nombre || 'Casa Viva') + ' → ' + (r.zone || '')) + '<small>Hoy</small></span><b class="bx-amt">' + miles(cut || 250) + ' CUP</b></div>';
 		}).join('') || '<p class="bici-kicker">Cuando cierres carreras, aquí sale de cuáles viene la parte.</p>';
 		var barra = (p && tope > 0)
 			? ('<section class="bx-card"><p class="bici-kicker">Saldo pendiente</p><p class="bici-hero">' + miles(pend) + ' <small>CUP</small></p>'
